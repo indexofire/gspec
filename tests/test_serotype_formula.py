@@ -39,15 +39,26 @@ def _import(*args: str) -> None:
     assert result.returncode == 0, result.stderr
 
 
-def _call(gene: str, *, identity: float = 100.0, coverage: float = 100.0) -> GeneCall:
+def _call(
+    gene: str,
+    *,
+    identity: float = 100.0,
+    coverage: float = 100.0,
+    contig: str | None = None,
+    start: int = 1,
+    end: int = 600,
+    phase: float | None = None,
+) -> GeneCall:
     return GeneCall(
         gene_id=gene,
-        start=1,
-        end=600,
+        start=start,
+        end=end,
         strand="+",
         coverage_pct=coverage,
         identity_pct=identity,
         verdict="present",
+        contig=contig,
+        phase_pct=phase,
     )
 
 
@@ -1250,3 +1261,66 @@ def test_a_naming_rule_does_not_touch_a_third_serovar() -> None:
     # rest in RUNNER_UP) without any nomenclature note.
     assert not any(note.startswith("nomenclature priority") for note in call.notes)
     assert call.runner_up is not None and call.runner_up.phenotype == "Bardo"
+
+
+def _phase_document() -> SerotypeDocumentV2:
+    """Minimal Newport/Z39 panel: H1 z39 and e,h, H2 1,2, O:6,8."""
+    return _document(
+        antigens=[
+            {"key": "o", "entries": [{"name": "6,8", "genes": ["o_68"]}]},
+            {
+                "key": "h1",
+                "entries": [
+                    {"name": "z39", "genes": ["h1_z39"]},
+                    {"name": "e,h", "genes": ["h1_e_h"]},
+                ],
+            },
+            {"key": "h2", "entries": [{"name": "1,2", "genes": ["h2_12"]}]},
+        ],
+        formulas=[
+            {"o": "6,8", "h1": "e,h", "h2": "1,2", "serovar": "Newport"},
+            {"o": "6,8", "h1": "z39", "h2": "1,2", "serovar": "Z39"},
+        ],
+    )
+
+
+def test_phase_ends_demote_a_cross_reacting_h1_locus() -> None:
+    """H1 z39 and H2 1,2 at one locus: the ends say H2 (phase 100 vs 54), so
+    the z39 reading is removed and the real e,h fliC elsewhere is called."""
+    calls = {
+        "invA": _call("invA"),
+        "o_68": _call("o_68"),
+        "h1_z39": _call(
+            "h1_z39", identity=96.4, coverage=100.0,
+            contig="ctg1", start=100, end=1500, phase=54.0,
+        ),
+        "h2_12": _call(
+            "h2_12", identity=99.9, coverage=100.0,
+            contig="ctg1", start=100, end=1500, phase=100.0,
+        ),
+        "h1_e_h": _call(
+            "h1_e_h", identity=99.9, coverage=90.0,
+            contig="ctg2", start=100, end=1400, phase=100.0,
+        ),
+    }
+    call = evaluate_serotype(calls, _phase_document())
+    assert call.phenotype == "Newport"
+
+
+def test_inconclusive_phase_leaves_both_names_alone() -> None:
+    """Different antigens at one locus with equal phase affinity: no silent
+    demotion (the conservative pre-existing behaviour)."""
+    calls = {
+        "invA": _call("invA"),
+        "o_68": _call("o_68"),
+        "h1_z39": _call(
+            "h1_z39", identity=96.4, coverage=100.0,
+            contig="ctg1", start=100, end=1500, phase=100.0,
+        ),
+        "h2_12": _call(
+            "h2_12", identity=99.9, coverage=100.0,
+            contig="ctg1", start=100, end=1500, phase=100.0,
+        ),
+    }
+    call = evaluate_serotype(calls, _phase_document())
+    assert call.phenotype == "Z39"

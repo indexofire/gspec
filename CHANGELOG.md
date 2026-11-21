@@ -21,6 +21,23 @@
 
 ### Fixed
 
+- **H1/H2 phase assignment reaches table-only workflows, and a cross-reacting
+  phase locus can no longer name both phases.** `gspec typing` re-derives the
+  `phase_pct` head/tail affinity from the genome and the panel's allele sketches
+  when a 15-column screen table cannot carry it (the JSON path already did).
+  A shared physical locus with different antigen names is resolved only when
+  the phase ends separate the readings by `PHASE_END_GAP`; otherwise both are
+  kept, preserving the previous conservative behaviour. Measured on 22
+  Newport/Bardo genomes mis-called `6,8:z39:1,2`: all 22 now report
+  `6,8,20:e,h:1,2` (H1=e,h; the z39 hit was the phase-2 `fljB` locus).
+- **A near-perfect partial outranks a long forced alignment, and ≥99 % identity
+  partials are scored by identity.** A divergent reference can be forced into
+  one long gapped HSP across a cross-reacting locus; that HSP used to hide the
+  true near-identical partial. The block picker now prefers a ≥99.5 %-identity
+  block covering ≥50 % of the reference over a <90 %-identity block with ≥10
+  gap openings, and the antigen scorer no longer discounts a ≥99 %-identity
+  partial for covering 90–100 % of the reference. Measured on 472 genomes:
+  31 group-correct improvements, 0 group-correct regressions.
 - **The antigenic formula uses the serovar's own WHO O when the evidence pins one
   serovar.** `B:l,v:e,n,z15` is Brandenburg alone → `4,[5],12:l,v:e,n,z15`;
   `B:d:1,2` is Stanley alone → `1,4,[5],12,[27]:d:1,2` (the table's brackets are

@@ -264,11 +264,24 @@ _SAME_LOCUS_OVERLAP = 0.3
 
 def _distinct_loci(blocks: list[tuple["BlastRow", int, int]]) -> list[tuple["BlastRow", int, int]]:
     """Drop blocks that re-cover an already accepted block of the same reference."""
-    ranked = sorted(
-        blocks,
-        key=lambda block: (block[0].length - block[0].gaps) * block[0].pident,
-        reverse=True,
-    )
+    # Overlapping blocks are alternative loci for the same reference. A
+    # near-perfect partial is stronger evidence than a long, heavily gapped
+    # alignment forced through a divergent locus: measured on 22 genomes
+    # (20 Newport, 2 Bardo), the fljB 1,2 locus was forced into an 85.5 % e,h
+    # alignment over 1510 bp while the true e,h fliC was 99.9 % over 1123 bp,
+    # and ranking by length x identity hid the real gene behind a z39 call.
+    def _block_rank(block: tuple["BlastRow", int, int]) -> tuple[int, float, float]:
+        row = block[0]
+        aligned = row.length - row.gaps
+        if row.pident >= 99.5 and aligned >= 0.5 * row.slen:
+            tier = 2
+        elif row.pident < 90.0 and row.gapopen >= 10:
+            tier = 0
+        else:
+            tier = 1
+        return (tier, aligned * row.pident, row.pident)
+
+    ranked = sorted(blocks, key=_block_rank, reverse=True)
     kept: list[tuple[BlastRow, int, int]] = []
     for block in ranked:
         _, start, end = block

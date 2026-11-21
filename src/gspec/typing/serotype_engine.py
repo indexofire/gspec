@@ -81,6 +81,10 @@ def _antigen_score(call: GeneCall, document: SerotypeDocumentV2) -> float:
     """
     identity = call.identity_pct / 100.0
     if _present(call, document.coverage_floor, document.identity_floor):
+        # A near-identical partial is a broken locus, not a weak match: trust it
+        # even when the assembly still covers 90-100 % of the reference.
+        if call.identity_pct >= 99.0:
+            return identity
         if call.coverage_pct < TRUNCATED_COVERAGE and call.identity_pct >= TRUNCATED_IDENTITY:
             return identity
         return _evidence(call)
@@ -873,13 +877,19 @@ def _separate_phases(
             continue
         family_a_score, family_a_genes, phase_a = families["h1"]
         family_b_score, family_b_genes, phase_b = families["h2"]
+        by_ends = _phase_by_ends(phase_a, phase_b)
         if not _same_antigen(family_a_genes, family_b_genes):
-            # Different antigens matched at one locus is ordinary cross-reactivity
-            # between flagellin alleles, not a duplicated reference: leave it.
-            continue
-        loser = _phase_by_ends(phase_a, phase_b) or _phase_loser(
-            loci, key, ("h1", family_a_score), ("h2", family_b_score)
-        )
+            # Different antigens at one locus are usually cross-reactivity, but a
+            # physical gene is still one phase. The head/tail affinity is direct
+            # evidence; act on it when it separates the two readings, otherwise
+            # leave both (the conservative pre-existing behaviour).
+            if by_ends is None:
+                continue
+            loser = by_ends
+        else:
+            loser = by_ends or _phase_loser(
+                loci, key, ("h1", family_a_score), ("h2", family_b_score)
+            )
         if loser is None:
             continue
         for gene in family_a_genes if loser == "h1" else family_b_genes:
