@@ -319,6 +319,43 @@ def test_union_ignores_a_paralogous_duplicate_of_the_same_reference() -> None:
     assert hit.sequence == "contig1"
 
 
+def test_union_prefers_identity_over_length_for_overlapping_blocks() -> None:
+    """Given a long divergent HSP and a near-perfect partial over the same
+    reference, When union coverage picks the locus, Then it keeps the faithful
+    partial. Measured on 22 genomes (20 Newport, 2 Bardo) whose fljB 1,2 locus
+    is forced into an 85.5 % full-length e,h alignment while the true e,h fliC
+    is 99.9 % over 74 %: ranking by length x identity chose the fljB locus and
+    hid the real gene behind a z39 call."""
+    from gspec.align.blast import union_hits
+
+    rows = [
+        row(
+            qseqid="fljB_locus",
+            qstart=1,
+            qend=1500,
+            sstart=1,
+            send=1500,
+            slen=1500,
+            length=1500,
+            pident=85.5,
+        ),
+        row(
+            qseqid="fliC_locus",
+            qstart=1,
+            qend=1123,
+            sstart=388,
+            send=1510,
+            slen=1510,
+            length=1123,
+            pident=99.9,
+        ),
+    ]
+    (hit,) = union_hits(rows, mincov=60.0, min_aligned_len=None, default_db="panel")
+    assert hit.sequence == "fliC_locus"
+    assert hit.identity_pct == 99.9
+    assert hit.coverage_pct == pytest.approx(74.37, abs=0.05)
+
+
 def test_union_still_adds_disjoint_blocks_of_one_split_locus() -> None:
     """Given two blocks covering different halves of one reference, When union
     coverage folds them, Then both count (a split assembly still reads 100 %)."""

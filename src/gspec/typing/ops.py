@@ -39,6 +39,7 @@ from gspec.screening.contigs import find_database
 from gspec.typing.cluster_input import read_cluster_typing_input
 from gspec.typing.gene import evaluate_gene_calls
 from gspec.typing.input import STDIN_LABEL, FileGeneCalls, read_typing_input
+from gspec.typing.phase import annotate_phase_calls
 from gspec.typing.serotype_engine import evaluate_serotype
 from gspec.typing.serotype_models import (
     AnySerotypeDocument,
@@ -148,7 +149,15 @@ def run_typing(
                 f"Typing {len(table.files)} file(s) against {table.database} (serotype)",
                 err=True,
             )
-        results = [_serotype_result(entry, serotype_document) for entry in table.files]
+        results = [
+            _serotype_result(
+                annotate_phase_calls(entry, database)
+                if isinstance(serotype_document, SerotypeDocumentV2)
+                else entry,
+                serotype_document,
+            )
+            for entry in table.files
+        ]
     else:
         document = require_typing(database)
         if not quiet:

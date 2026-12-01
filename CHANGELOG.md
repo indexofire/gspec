@@ -397,6 +397,24 @@
   called subspecies (94.73 on a typical *enterica* genome) — instead of the
   recovery fraction, which the early stop truncates to a lower bound; the call
   itself is unchanged.
+
+- **H1/H2 phase assignment reaches table-only workflows.** `gspec typing`
+  re-derives the `phase_pct` head/tail affinity from the genome and the panel's
+  allele sketches when a 15-column screen table cannot carry it
+  (`typing/phase.py`; the screen's JSON document already did), so the engine's
+  phase guard has the same evidence on a table as on a screen document. Only a
+  contested locus — hits of both phase families on one stretch of a contig — is
+  worth the genome: a table gspec's own screen produced has none (every block is
+  assigned to its gene before the table is written), so typing one stays as fast
+  as before (300 genomes, 2.6 s; annotating every H hit instead took 80 s and
+  changed no call). A genome that is not there, or a family without allele
+  sketches, leaves the calls unannotated and the guard falls back as before. (The
+  branch this comes from
+  also tiered the block picker and settled different-antigen loci by the ends
+  signal alone; by the time it was merged the engine ranked blocks by identity
+  and settled such a locus by ownership — see "A reference's union sums only the
+  blocks on the gene it lies on" and "A flagellin locus that one phase matches
+  near-identically is that phase's gene" — so those two parts did not land.)
 - **The antigenic formula uses the serovar's own WHO O when the evidence pins one
   serovar.** `B:l,v:e,n,z15` is Brandenburg alone → `4,[5],12:l,v:e,n,z15`;
   `B:d:1,2` is Stanley alone → `1,4,[5],12,[27]:d:1,2` (the table's brackets are

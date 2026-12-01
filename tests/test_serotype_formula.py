@@ -44,15 +44,26 @@ def _import(*args: str) -> None:
     assert result.returncode == 0, result.stderr
 
 
-def _call(gene: str, *, identity: float = 100.0, coverage: float = 100.0) -> GeneCall:
+def _call(
+    gene: str,
+    *,
+    identity: float = 100.0,
+    coverage: float = 100.0,
+    contig: str | None = None,
+    start: int = 1,
+    end: int = 600,
+    phase: float | None = None,
+) -> GeneCall:
     return GeneCall(
         gene_id=gene,
-        start=1,
-        end=600,
+        start=start,
+        end=end,
         strand="+",
         coverage_pct=coverage,
         identity_pct=identity,
         verdict="present",
+        contig=contig,
+        phase_pct=phase,
     )
 
 
@@ -2941,3 +2952,97 @@ def test_a_genome_with_neither_o_nor_phase_1_read_is_not_named() -> None:
     # With the O antigen read, the non-motile formula is evidence and stands.
     named = evaluate_serotype({"invA": _call("invA"), "o_D1": _call("o_D1")}, document)
     assert named.phenotype == "Gallinarum"
+
+
+def _phase_document() -> SerotypeDocumentV2:
+    """Minimal Newport/Z39 panel: H1 z39 and e,h, H2 1,2, O:6,8."""
+    return _document(
+        antigens=[
+            {"key": "o", "entries": [{"name": "6,8", "genes": ["o_68"]}]},
+            {
+                "key": "h1",
+                "entries": [
+                    {"name": "z39", "genes": ["h1_z39"]},
+                    {"name": "e,h", "genes": ["h1_e_h"]},
+                ],
+            },
+            {"key": "h2", "entries": [{"name": "1,2", "genes": ["h2_12"]}]},
+        ],
+        formulas=[
+            {"o": "6,8", "h1": "e,h", "h2": "1,2", "serovar": "Newport"},
+            {"o": "6,8", "h1": "z39", "h2": "1,2", "serovar": "Z39"},
+        ],
+    )
+
+
+def test_phase_ends_demote_a_cross_reacting_h1_locus() -> None:
+    """H1 z39 and H2 1,2 at one locus: the ends say H2 (phase 100 vs 54), so
+    the z39 reading is removed and the real e,h fliC elsewhere is called."""
+    calls = {
+        "invA": _call("invA"),
+        "o_68": _call("o_68"),
+        "h1_z39": _call(
+            "h1_z39",
+            identity=96.4,
+            coverage=100.0,
+            contig="ctg1",
+            start=100,
+            end=1500,
+            phase=54.0,
+        ),
+        "h2_12": _call(
+            "h2_12",
+            identity=99.9,
+            coverage=100.0,
+            contig="ctg1",
+            start=100,
+            end=1500,
+            phase=100.0,
+        ),
+        "h1_e_h": _call(
+            "h1_e_h",
+            identity=99.9,
+            coverage=90.0,
+            contig="ctg2",
+            start=100,
+            end=1400,
+            phase=100.0,
+        ),
+    }
+    call = evaluate_serotype(calls, _phase_document())
+    assert call.phenotype == "Newport"
+
+
+def test_a_locus_one_family_matches_near_identically_is_its_gene_without_the_ends() -> None:
+    """Different antigens at one locus and an ends signal that does not separate
+    them: the locus is still one physical gene, and it is the family's whose hit
+    is near-identical — the other family's hit there is the conserved flagellin
+    middle cross-reacting. (The typing-stage phase guard once left both names in
+    place in this case; the engine now settles such a locus by ownership, so the
+    z39 reading is demoted and the genome, with no phase 1 read, carries a
+    formula the table does not list, at low confidence.)"""
+    calls = {
+        "invA": _call("invA"),
+        "o_68": _call("o_68"),
+        "h1_z39": _call(
+            "h1_z39",
+            identity=96.4,
+            coverage=100.0,
+            contig="ctg1",
+            start=100,
+            end=1500,
+            phase=100.0,
+        ),
+        "h2_12": _call(
+            "h2_12",
+            identity=99.9,
+            coverage=100.0,
+            contig="ctg1",
+            start=100,
+            end=1500,
+            phase=100.0,
+        ),
+    }
+    call = evaluate_serotype(calls, _phase_document())
+    assert call.phenotype == "Salmonella 6,8:-:1,2 (serovar not in the formula table)"
+    assert call.confidence == "low"
