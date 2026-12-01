@@ -152,8 +152,9 @@ CLI 显式参数 > `screen.json` > 全局默认值。内置 `cje_cps` 使用 MAP
 
 ## 这个 "MISSING_DEPENDENCY" 错误是什么？
 
-某个外部二进制（blastn、makeblastdb、blastdbcmd、minimap2）不在 PATH 上。gspec 以
-退出码 3 结束，信封指明是哪个二进制：
+某个外部二进制（blastn、makeblastdb、blastdbcmd、minimap2、mash）不在 PATH 上。gspec 以
+退出码 3 结束，信封指明是哪个二进制。缺的是 `mash` 时，消息还会说明是哪个 sketch 库需要它
+（随包库会自动开启初筛）以及出路：安装 `mash`，或加 `-N`/`--no-mash` 不带初筛筛表：
 
 ```text
 {"schema":"gspec.error/1","code":"MISSING_DEPENDENCY","message":"required binary not found on PATH: blastn","context":{"binary":"blastn"}}

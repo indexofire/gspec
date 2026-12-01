@@ -15,7 +15,7 @@ pixi run typecheck
 pixi run test
 ```
 
-External BLAST+ and minimap2 binaries arrive through the pixi environment.
+External BLAST+, minimap2 and mash binaries arrive through the pixi environment.
 The optional `gseek` engine is covered by the default environment; legacy
 (`GSPEC_ENGINE=legacy`) is always available.
 

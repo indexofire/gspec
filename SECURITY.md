@@ -29,7 +29,7 @@ We will acknowledge and coordinate disclosure through the advisory.
   not a security boundary. Writers serialize with a per-database lock, but
   readers/users share the same database state and trust assumptions. Use
   per-project `--datadir` or `GSPEC_DATADIR` where isolation matters.
-- **External binaries.** gspec invokes BLAST+ and minimap2 with argv lists (no
+- **External binaries.** gspec invokes BLAST+, minimap2 and mash with argv lists (no
   shell). Their integrity and PATH resolution are the host's responsibility.
 - **MCP.** `gspec mcp` is a local stdio server. It does not authenticate clients;
   do not expose it as a network service without an authenticating proxy.

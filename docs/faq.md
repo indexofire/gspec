@@ -172,8 +172,11 @@ Install with `gspec db build NAME INPUT --screen FILE`; details in
 
 ## What is this "MISSING_DEPENDENCY" error?
 
-An external binary (blastn, makeblastdb, blastdbcmd, minimap2) is
-not on PATH. gspec exits 3 with the envelope naming the binary:
+An external binary (blastn, makeblastdb, blastdbcmd, minimap2, mash) is
+not on PATH. gspec exits 3 with the envelope naming the binary. For `mash` the message
+also names the sketch library that asked for it (a bundled one turns the prescreen on by
+itself) and the way out: install `mash`, or pass `-N`/`--no-mash` to screen without the
+prescreen:
 
 ```text
 {"schema":"gspec.error/1","code":"MISSING_DEPENDENCY","message":"required binary not found on PATH: blastn","context":{"binary":"blastn"}}

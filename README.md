@@ -15,8 +15,10 @@ first-class outputs. Python 3.12.
 pip install gspec
 ```
 
-BLAST+ (`blastn`, `blastx`, `makeblastdb`, `blastdbcmd`) and `minimap2` must be on
-`PATH`. The pixi/conda paths install them for you; see
+BLAST+ (`blastn`, `blastx`, `makeblastdb`, `blastdbcmd`), `minimap2` and `mash` must be
+on `PATH` — `mash` for the sketch-library prescreen that `sen_sero`, which ships its
+library, runs on every screen (`-N` screens without it). The pixi/conda paths install
+them for you; see
 [installation](docs/installation.md) for those, Docker, and pinned setups.
 
 ```bash

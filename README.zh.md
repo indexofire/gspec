@@ -14,8 +14,9 @@ Python 3.12。
 pip install gspec
 ```
 
-需要在 `PATH` 上提供 BLAST+（`blastn`、`blastx`、`makeblastdb`、`blastdbcmd`）和
-`minimap2`；pixi / conda 安装方式会自动管理这些二进制。pixi、conda、Docker 和固定版本
+需要在 `PATH` 上提供 BLAST+（`blastn`、`blastx`、`makeblastdb`、`blastdbcmd`）、
+`minimap2` 和 `mash`——`mash` 用于 sketch 库初筛，随包自带库的 `sen_sero` 每次筛表都会运行它
+（`-N` 可不带初筛）；pixi / conda 安装方式会自动管理这些二进制。pixi、conda、Docker 和固定版本
 安装见[安装文档](docs/installation.zh.md)。
 
 ```bash
