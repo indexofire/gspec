@@ -16,15 +16,15 @@ seven audited, permissively licensed, gspec-curated database bundles that materi
 the datadir on first use (see
 [Bundled databases](./databases.md#bundled-databases-install-time-ready)); every other
 provider downloads from upstream at fetch time, because several upstream licenses forbid
-redistribution. It does **not** bundle BLAST+ or minimap2 either — install
+redistribution. It does **not** bundle BLAST+, minimap2 or mash either — install
 them first ([External binaries](#external-binaries), e.g. `conda create -n gspec-env -c
-conda-forge -c bioconda blast minimap2`).
+conda-forge -c bioconda blast minimap2 mash`).
 
 ## From conda (environment.yml)
 
 If you want conda to manage the external binaries too, use the repository's
 [`environment.yml`](https://github.com/indexofire/gspec/blob/main/environment.yml). It pins
-Python 3.12, installs BLAST+ and minimap2 from conda-forge/bioconda, and installs gspec
+Python 3.12, installs BLAST+, minimap2 and mash from conda-forge/bioconda, and installs gspec
 from PyPI in the same environment:
 
 ```bash
@@ -34,8 +34,8 @@ conda activate gspec-env
 ```
 
 gspec is not on bioconda yet (recipe submission is deferred), so it arrives through the
-file's `pip:` subsection; BLAST+ and minimap2 have no PyPI distribution, which is why they
-must be conda dependencies.
+file's `pip:` subsection; BLAST+, minimap2 and mash have no PyPI distribution, which is why
+they must be conda dependencies.
 
 ## From source (pixi)
 
@@ -80,10 +80,12 @@ gseek; `py312` is the 3.12 baseline feature, not a separate environment. See [gs
 
 ## External binaries
 
-gspec shells out to BLAST+ (`blastn`, `blastx`, `makeblastdb`, `blastdbcmd`) and `minimap2`.
-Both come from the pixi environment or `environment.yml` (conda-forge and bioconda), so
-there is nothing to install by hand on those paths. If you installed gspec with plain
-`pip`, make sure these binaries are on PATH yourself. Input normalization (plain/gz/bz2
+gspec shells out to BLAST+ (`blastn`, `blastx`, `makeblastdb`, `blastdbcmd`) and `minimap2`,
+and to `mash` (>=2.3) for the sketch-library prescreen a database that ships one declares
+— `sen_sero` does, so every `gspec screen -d sen_sero` runs it; `-N`/`--no-mash` screens
+without it. All of them come from the pixi environment or `environment.yml` (conda-forge
+and bioconda), so there is nothing to install by hand on those paths. If you installed gspec
+with plain `pip`, make sure these binaries are on PATH yourself. Input normalization (plain/gz/bz2
 FASTA, FASTQ, GenBank, EMBL) is native — no `any2fasta` needed.
 
 ## Database bootstrap
@@ -175,7 +177,7 @@ the conda-managed binaries as needed:
 ```bash
 conda activate gspec-env
 pip install --upgrade gspec
-conda update blast minimap2
+conda update blast minimap2 mash
 ```
 
 Database content does not update with the code: re-run `gspec db fetch -d <name> --force`

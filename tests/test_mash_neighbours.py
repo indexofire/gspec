@@ -239,3 +239,8 @@ def test_without_mash_on_path_the_screen_names_the_missing_binary(
     with pytest.raises(DependencyError) as missing:
         screen_neighbours(load_sketch_library(_library(tmp_path)), tmp_path / "g.fna")
     assert missing.value.code == "MISSING_DEPENDENCY"
+    # a bundled library turns the prescreen on by itself: the error says which
+    # library asked for mash and how to screen without it
+    assert "sketch library 'tiny'" in str(missing.value)
+    assert "-N / --no-mash" in str(missing.value)
+    assert missing.value.context == {"binary": "mash", "library": "tiny"}

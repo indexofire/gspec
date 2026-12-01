@@ -47,7 +47,7 @@ from typing import Literal, NamedTuple
 from pydantic import BaseModel, ConfigDict, Field
 
 from gspec.cluster.core import GeneCall
-from gspec.errors import DatabaseError, InputError, ensure_input_file
+from gspec.errors import DatabaseError, DependencyError, InputError, ensure_input_file
 from gspec.jsonio import read_json
 from gspec.proctools import run_tool
 from gspec.report import Hit
@@ -302,18 +302,30 @@ def mash_dist(library: SketchLibrary, genome: Path, *, threads: int = 1) -> str:
     compares correctly, with the query sketched at that k).
     """
     ensure_input_file(genome)
-    result = run_tool(
-        [
-            "mash",
-            "dist",
-            "-p",
-            str(max(1, threads)),
-            "-s",
-            str(library.hashes),
-            library.sketches,
-            str(genome),
-        ]
-    )
+    try:
+        result = run_tool(
+            [
+                "mash",
+                "dist",
+                "-p",
+                str(max(1, threads)),
+                "-s",
+                str(library.hashes),
+                library.sketches,
+                str(genome),
+            ]
+        )
+    except DependencyError as exc:
+        # A bundled library turns the prescreen on by itself, so a machine that
+        # upgrades gspec meets this before it has installed mash: say which
+        # library asked, where mash comes from, and how to screen without it.
+        raise DependencyError(
+            f"mash is not on PATH, and the sketch library {library.name!r} needs it for the"
+            " prescreen: install mash (>=2.3; conda-forge/bioconda), or screen without the"
+            " prescreen (-N / --no-mash)",
+            code="MISSING_DEPENDENCY",
+            context={"binary": "mash", "library": library.name},
+        ) from exc
     if result.returncode != 0:
         raise InputError(
             "mash dist failed",

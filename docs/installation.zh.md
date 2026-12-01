@@ -14,14 +14,14 @@ wheel 里打包了 Python 包和 `gspec`/`gspec-mcp` console script，外加五�
 许可宽松、由 gspec 策划的数据库内置包，首次使用时物化进数据目录（见数据库指南的
 [内置数据库一节](./databases.zh.md)）；其余每个提供商都在抓取时从
 上游下载，因为多家上游许可禁止再分发。它也**不**打包
-BLAST+ 和 minimap2：请先装好它们（见下文 "外部二进制" 一节，例如
-`conda create -n gspec-env -c conda-forge -c bioconda blast minimap2`）。
+BLAST+、minimap2 和 mash：请先装好它们（见下文"外部二进制"一节，例如
+`conda create -n gspec-env -c conda-forge -c bioconda blast minimap2 mash`）。
 
 ## 从 conda 安装（environment.yml）
 
 如果希望 conda 一并管理外部二进制，可以使用仓库根目录的
 [`environment.yml`](https://github.com/indexofire/gspec/blob/main/environment.yml)。
-它锁定 Python 3.12，从 conda-forge/bioconda 安装 BLAST+ 和 minimap2，并在同一环境中
+它锁定 Python 3.12，从 conda-forge/bioconda 安装 BLAST+、minimap2 和 mash，并在同一环境中
 从 PyPI 安装 gspec：
 
 ```bash
@@ -31,7 +31,7 @@ conda activate gspec-env
 ```
 
 gspec 目前还没有提交到 bioconda（recipe 提交暂缓），因此通过文件里的 `pip:` 子节安装；
-BLAST+ 和 minimap2 没有 PyPI 发行版，所以必须作为 conda 依赖。
+BLAST+、minimap2 和 mash 没有 PyPI 发行版，所以必须作为 conda 依赖。
 
 ## 从源码安装（pixi）
 
@@ -76,8 +76,8 @@ Python >= 3.12 时，`pip install "gspec[gseek]"` 可启用
 
 ## 外部二进制
 
-gspec 会调用 BLAST+（`blastn`、`blastx`、`makeblastdb`、`blastdbcmd`）和 `minimap2`。
-两者都来自 pixi 环境或 `environment.yml`（conda-forge 和 bioconda），走这两条路径时
+gspec 会调用 BLAST+（`blastn`、`blastx`、`makeblastdb`、`blastdbcmd`）和 `minimap2`；带 sketch 库的数据库（随包的 `sen_sero` 就是）做初筛时还要 `mash`（>=2.3），所以每次 `gspec screen -d sen_sero` 都会运行它，`-N`/`--no-mash` 可以不带初筛筛表。
+它们都来自 pixi 环境或 `environment.yml`（conda-forge 和 bioconda），走这两条路径时
 无需手动安装。如果你只是用 `pip` 安装了 gspec，请自行确保这些二进制在 PATH 上。
 输入归一化（plain/gz/bz2 的 FASTA、FASTQ、GenBank、EMBL）是原生的，不需要
 `any2fasta`。
@@ -167,7 +167,7 @@ pixi install
 ```bash
 conda activate gspec-env
 pip install --upgrade gspec
-conda update blast minimap2
+conda update blast minimap2 mash
 ```
 
 数据库内容不会随代码更新：重新运行 `gspec db fetch -d <name> --force`，从上游重建

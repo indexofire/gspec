@@ -30,6 +30,7 @@ requirements:
     - rich >=13
     - blast >=2.15
     - minimap2 >=2.24
+    - mash >=2.3,<3
 
 test:
   # The repo's pytest suite is NOT run here: bioconda-recipes
