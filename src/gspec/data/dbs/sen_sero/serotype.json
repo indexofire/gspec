@@ -2958,7 +2958,7 @@
       "o": "B",
       "h1": "i",
       "h2": "-",
-      "serovar": "I 1,4,[5],12:i:-",
+      "serovar": "Typhimurium monophasic variant",
       "subspecies": "enterica"
     },
     {
@@ -20201,6 +20201,2172 @@
       "h2": "z53",
       "serovar": "IIIb 50:z52:z53",
       "subspecies": "diarizonae"
+    },
+    {
+      "o": "B",
+      "h1": "g,m,t",
+      "h2": "z67",
+      "serovar": "California",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "B",
+      "h1": "z41",
+      "h2": "1,(2),5",
+      "serovar": "Thayngen",
+      "subspecies": "enterica",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "B",
+      "h1": "z91",
+      "h2": "-",
+      "serovar": "Mygdal",
+      "subspecies": "enterica",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "C1",
+      "h1": "(k)",
+      "h2": "z",
+      "serovar": "IIIb 6,7:(k):z:[z55]",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "C1",
+      "h1": "a",
+      "h2": "z42",
+      "serovar": "II 6,7:a:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "C1",
+      "h1": "d",
+      "h2": "z42",
+      "serovar": "II 6,7:d:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "C1",
+      "h1": "g,(t)",
+      "h2": "-",
+      "serovar": "Riggil",
+      "subspecies": "enterica",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "C1",
+      "h1": "g,[m],s,t",
+      "h2": "z42",
+      "serovar": "II 6,7:g,[m],s,t:[z42]",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "C1",
+      "h1": "l,w",
+      "h2": "z42",
+      "serovar": "II 6,7:l,w:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "C1",
+      "h1": "m,t",
+      "h2": "z64",
+      "serovar": "Oakey",
+      "subspecies": "enterica",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "C1",
+      "h1": "z",
+      "h2": "1,6,7",
+      "serovar": "Oakland",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "C1",
+      "h1": "z",
+      "h2": "z42",
+      "serovar": "II 6,7:z:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "C1",
+      "h1": "z29",
+      "h2": "z42",
+      "serovar": "II 6,7:z29:[z42]",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "C1",
+      "h1": "z36",
+      "h2": "z42",
+      "serovar": "II 6,7:z36:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "C1",
+      "h1": "z4,z24",
+      "h2": "z42",
+      "serovar": "II 6,7:z4,z24:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "C1",
+      "h1": "z42",
+      "h2": "1,5,7",
+      "serovar": "II 6,7:z42:1,[5],7",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "C1",
+      "h1": "z44",
+      "h2": "-",
+      "serovar": "Bulovka",
+      "subspecies": "enterica",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "C2-C3",
+      "h1": "(k)",
+      "h2": "z35",
+      "serovar": "IIIb 8:(k):z35",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "C2-C3",
+      "h1": "z60",
+      "h2": "1,2",
+      "serovar": "Aesch",
+      "subspecies": "enterica",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "D1",
+      "h1": "a",
+      "h2": "z42",
+      "serovar": "II 1,9,12:a:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "D1",
+      "h1": "g,z63",
+      "h2": "-",
+      "serovar": "Antarctica",
+      "subspecies": "enterica",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "D1",
+      "h1": "g,z85",
+      "h2": "-",
+      "serovar": "Rosenberg",
+      "subspecies": "enterica",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "D1",
+      "h1": "z42",
+      "h2": "1,5,7",
+      "serovar": "II 1,9,12:z42:1,[5],7",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "D1",
+      "h1": "z42",
+      "h2": "1,5,7",
+      "serovar": "II 9:z42:1,5,7",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "D1",
+      "h1": "z6",
+      "h2": "z67",
+      "serovar": "Franken",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "E1",
+      "h1": "z38",
+      "h2": "z42",
+      "serovar": "II 3,10:z38:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "E1",
+      "h1": "z41",
+      "h2": "1,2,5",
+      "serovar": "Dortmund",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "E4",
+      "h1": "f,g,t",
+      "h2": "1,(2),7",
+      "serovar": "Bilu",
+      "subspecies": "enterica",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "G",
+      "h1": "[z42]",
+      "h2": "1,5,7",
+      "serovar": "II 1,13,23:[z42]:1,[5],7",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "G",
+      "h1": "a",
+      "h2": "z42",
+      "serovar": "II 1,13,23:a:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "G",
+      "h1": "a",
+      "h2": "z42",
+      "serovar": "II 13:a:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "G",
+      "h1": "b",
+      "h2": "z42",
+      "serovar": "II 1,13,22:b:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "G",
+      "h1": "g,[s],t",
+      "h2": "z42",
+      "serovar": "II 1,13,23:g,[s],t:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "G",
+      "h1": "g,m,s,t",
+      "h2": "z42",
+      "serovar": "II 1,13,23:g,m,s,t:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "G",
+      "h1": "k",
+      "h2": "z41",
+      "serovar": "II 13,23:k:z41",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "G",
+      "h1": "l,z28",
+      "h2": "z42",
+      "serovar": "II 1,13,23:l,z28:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "G",
+      "h1": "m,t",
+      "h2": "z42",
+      "serovar": "II 13,22:m,t:z42:z39",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "G",
+      "h1": "z",
+      "h2": "z42",
+      "serovar": "II 1,13,23:z:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "G",
+      "h1": "z4,z23,[z32]",
+      "h2": "-",
+      "serovar": "IIIa 13:z4,z23,z32:-",
+      "subspecies": "arizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "H",
+      "h1": "l,v",
+      "h2": "z88",
+      "serovar": "VI 6,14:l,v:z88",
+      "subspecies": "indica",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "H",
+      "h1": "z10",
+      "h2": "1,(2),7",
+      "serovar": "VI 1,6,14,25:z10:1,(2),7",
+      "subspecies": "indica",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "H",
+      "h1": "z42",
+      "h2": "1,6",
+      "serovar": "II 1,6,14:z42:1,6",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "H",
+      "h1": "z42",
+      "h2": "1,6",
+      "serovar": "II 6,14:z42:1,6",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "I",
+      "h1": "(k)",
+      "h2": "e,n,x,z15",
+      "serovar": "IIIb 16:(k):e,n,x,z15",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "I",
+      "h1": "(k)",
+      "h2": "z35",
+      "serovar": "IIIb 16:(k):z35",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "I",
+      "h1": "b",
+      "h2": "1,2,5",
+      "serovar": "Melaka",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "I",
+      "h1": "b",
+      "h2": "z42",
+      "serovar": "II 16:b:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "I",
+      "h1": "e,n,x",
+      "h2": "1,(5),7",
+      "serovar": "II 16:e,n,x:1,(5),7",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "I",
+      "h1": "l,z28",
+      "h2": "z42",
+      "serovar": "II 16:l,z28:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "I",
+      "h1": "m,t",
+      "h2": "z42",
+      "serovar": "II 16:m,t:[z42]",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "I",
+      "h1": "z",
+      "h2": "z42",
+      "serovar": "II 16:z:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "I",
+      "h1": "z42",
+      "h2": "1,(5),7",
+      "serovar": "II 16:z42:1,(5),7",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h1",
+        "h2"
+      ]
+    },
+    {
+      "o": "I",
+      "h1": "z42",
+      "h2": "1,6",
+      "serovar": "II 16:z42:1,6",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "K",
+      "h1": "(k)",
+      "h2": "z53",
+      "serovar": "IIIb 18:(k):z53",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "K",
+      "h1": "(k)",
+      "h2": "z53",
+      "serovar": "IIIb 18:k:z53",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "K",
+      "h1": "(k)",
+      "h2": "z54",
+      "serovar": "IIIb 18:(k):z54",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1",
+        "h2"
+      ]
+    },
+    {
+      "o": "K",
+      "h1": "(k)",
+      "h2": "z54",
+      "serovar": "IIIb 18:k:z54",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1",
+        "h2"
+      ]
+    },
+    {
+      "o": "K",
+      "h1": "z4,z23",
+      "h2": "z64",
+      "serovar": "Aarhus",
+      "subspecies": "enterica",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "K",
+      "h1": "z71",
+      "h2": "-",
+      "serovar": "Delmenhorst",
+      "subspecies": "enterica",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "l",
+      "h1": "(k)",
+      "h2": "e,n,x,z15",
+      "serovar": "IIIb 16:k:e,n,x,z15",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "o",
+        "h1"
+      ]
+    },
+    {
+      "o": "l",
+      "h1": "(k)",
+      "h2": "z35",
+      "serovar": "IIIb 16:k:z35",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "o",
+        "h1"
+      ]
+    },
+    {
+      "o": "l",
+      "h1": "e,n,x",
+      "h2": "1,(5),7",
+      "serovar": "II 16:e,n,x:1,5,7",
+      "subspecies": "salamae",
+      "unreachable": [
+        "o",
+        "h2"
+      ]
+    },
+    {
+      "o": "l",
+      "h1": "e,n,x",
+      "h2": "1,6",
+      "serovar": "II 16:e,n,x:1,6",
+      "subspecies": "salamae",
+      "unreachable": [
+        "o"
+      ]
+    },
+    {
+      "o": "l",
+      "h1": "g,[m],[s],t",
+      "h2": "1,5",
+      "serovar": "II 16:g,m,s,t:1,5",
+      "subspecies": "salamae",
+      "unreachable": [
+        "o"
+      ]
+    },
+    {
+      "o": "l",
+      "h1": "g,[m],[s],t",
+      "h2": "-",
+      "serovar": "II 16:g,m,s,t:1,5",
+      "subspecies": "salamae",
+      "unreachable": [
+        "o"
+      ]
+    },
+    {
+      "o": "l",
+      "h1": "g,[m],[s],t",
+      "h2": "e,n,x",
+      "serovar": "II 16:g,m,s,t:e,n,x",
+      "subspecies": "salamae",
+      "unreachable": [
+        "o"
+      ]
+    },
+    {
+      "o": "l",
+      "h1": "g,[m],[s],t",
+      "h2": "-",
+      "serovar": "II 16:g,m,s,t:e,n,x",
+      "subspecies": "salamae",
+      "unreachable": [
+        "o"
+      ]
+    },
+    {
+      "o": "L",
+      "h1": "k",
+      "h2": "1,(2),5",
+      "serovar": "Surrey",
+      "subspecies": "enterica",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "l",
+      "h1": "l,v",
+      "h2": "z",
+      "serovar": "IIIb 16:l,v:z",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "o"
+      ]
+    },
+    {
+      "o": "l",
+      "h1": "m,t",
+      "h2": "z42",
+      "serovar": "II 16:m,t:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "o",
+        "h2"
+      ]
+    },
+    {
+      "o": "l",
+      "h1": "m,t",
+      "h2": "-",
+      "serovar": "II 16:m,t:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "o"
+      ]
+    },
+    {
+      "o": "l",
+      "h1": "z42",
+      "h2": "1,(5),7",
+      "serovar": "II 16:z42:1,5,7",
+      "subspecies": "salamae",
+      "unreachable": [
+        "o",
+        "h1",
+        "h2"
+      ]
+    },
+    {
+      "o": "M",
+      "h1": "e,n,z15",
+      "h2": "z87",
+      "serovar": "II 28:e,n,z15:z87",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "O",
+      "h1": "(k)",
+      "h2": "z35",
+      "serovar": "IIIb 35:(k):z35",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "O",
+      "h1": "(k)",
+      "h2": "z35",
+      "serovar": "IIIb 35:k:z35",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "O",
+      "h1": "g,t",
+      "h2": "z42",
+      "serovar": "II 35:g,t:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "O",
+      "h1": "r",
+      "h2": "z61",
+      "serovar": "IIIb 35:r:z61",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "O:52",
+      "h1": "z44",
+      "h2": "1,5,7",
+      "serovar": "II 52:z44:1,5,7",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "O:53",
+      "h1": "(k)",
+      "h2": "z35",
+      "serovar": "IIIb 53:k:z35",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "O:53",
+      "h1": "(k)",
+      "h2": "z35",
+      "serovar": "IIIb 53:(k):z35",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "O:53",
+      "h1": "d",
+      "h2": "z42",
+      "serovar": "II 53:d:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "O:53",
+      "h1": "r",
+      "h2": "z68",
+      "serovar": "IIIb 53:r:z68",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "O:53",
+      "h1": "z",
+      "h2": "1,5,(7)",
+      "serovar": "IIIb 53:z:1,5,(7)",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "O:54",
+      "h1": "b",
+      "h2": "e,n,x",
+      "serovar": "Tonev",
+      "subspecies": "enterica",
+      "unreachable": [
+        "o"
+      ]
+    },
+    {
+      "o": "O:54",
+      "h1": "e,h",
+      "h2": "1,5",
+      "serovar": "Winnipeg",
+      "subspecies": "enterica",
+      "unreachable": [
+        "o"
+      ]
+    },
+    {
+      "o": "O:54",
+      "h1": "e,h",
+      "h2": "1,6",
+      "serovar": "Rossleben",
+      "subspecies": "enterica",
+      "unreachable": [
+        "o"
+      ]
+    },
+    {
+      "o": "O:54",
+      "h1": "f,g,s",
+      "h2": "-",
+      "serovar": "Borreze",
+      "subspecies": "enterica",
+      "unreachable": [
+        "o"
+      ]
+    },
+    {
+      "o": "O:54",
+      "h1": "g,s,t",
+      "h2": "-",
+      "serovar": "Uccle",
+      "subspecies": "enterica",
+      "unreachable": [
+        "o"
+      ]
+    },
+    {
+      "o": "O:54",
+      "h1": "i",
+      "h2": "z6",
+      "serovar": "Poeseldorf",
+      "subspecies": "enterica",
+      "unreachable": [
+        "o"
+      ]
+    },
+    {
+      "o": "O:54",
+      "h1": "k",
+      "h2": "1,5",
+      "serovar": "Ochsenwerder",
+      "subspecies": "enterica",
+      "unreachable": [
+        "o"
+      ]
+    },
+    {
+      "o": "O:54",
+      "h1": "m,t",
+      "h2": "-",
+      "serovar": "Newholland",
+      "subspecies": "enterica",
+      "unreachable": [
+        "o"
+      ]
+    },
+    {
+      "o": "O:54",
+      "h1": "r",
+      "h2": "1,5",
+      "serovar": "Czernyring",
+      "subspecies": "enterica",
+      "unreachable": [
+        "o"
+      ]
+    },
+    {
+      "o": "O:54",
+      "h1": "y",
+      "h2": "1,5",
+      "serovar": "Steinwerder",
+      "subspecies": "enterica",
+      "unreachable": [
+        "o"
+      ]
+    },
+    {
+      "o": "O:54",
+      "h1": "z10",
+      "h2": "e,n,x",
+      "serovar": "Canton",
+      "subspecies": "enterica",
+      "unreachable": [
+        "o"
+      ]
+    },
+    {
+      "o": "O:54",
+      "h1": "z10",
+      "h2": "e,n,z15",
+      "serovar": "Barry",
+      "subspecies": "enterica",
+      "unreachable": [
+        "o"
+      ]
+    },
+    {
+      "o": "O:54",
+      "h1": "z29",
+      "h2": "-",
+      "serovar": "Mundubbera",
+      "subspecies": "enterica",
+      "unreachable": [
+        "o"
+      ]
+    },
+    {
+      "o": "O:54",
+      "h1": "z4,z23",
+      "h2": "-",
+      "serovar": "Yerba",
+      "subspecies": "enterica",
+      "unreachable": [
+        "o"
+      ]
+    },
+    {
+      "o": "O:57",
+      "h1": "a",
+      "h2": "z42",
+      "serovar": "II 57:a:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "O:57",
+      "h1": "g,[m],s,t",
+      "h2": "z42",
+      "serovar": "II 57:g,[m],s,t:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "O:57",
+      "h1": "g,[m],s,t",
+      "h2": "z42",
+      "serovar": "II 57:g,m,s,t:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "O:57",
+      "h1": "z29",
+      "h2": "z42",
+      "serovar": "II 57:z29:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "O:57",
+      "h1": "z42",
+      "h2": "1,6",
+      "serovar": "II 57:z42:1,6",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "O:57",
+      "h1": "z42",
+      "h2": "1,6",
+      "serovar": "II 57:z42:1,6:z53",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "O:59",
+      "h1": "(k)",
+      "h2": "e,n,x,z15",
+      "serovar": "IIIb 59:k:e,n,x,z15",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "O:59",
+      "h1": "(k)",
+      "h2": "z",
+      "serovar": "IIIb 59:k:z",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "O:59",
+      "h1": "(k)",
+      "h2": "z35",
+      "serovar": "IIIb 59:k:z35",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "O:60",
+      "h1": "(k)",
+      "h2": "z53",
+      "serovar": "IIIb 60:k:z53",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "O:60",
+      "h1": "(k)",
+      "h2": "z53",
+      "serovar": "IIIb 60:(k):z53",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "O:61",
+      "h1": "(k)",
+      "h2": "z53",
+      "serovar": "IIIb 61:k:z53",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "O:61",
+      "h1": "(k)",
+      "h2": "z53",
+      "serovar": "IIIb 61:(k):z53",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "O:61",
+      "h1": "c",
+      "h2": "1,5,(7)",
+      "serovar": "IIIb 61:c:1,5,7",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "O:61",
+      "h1": "c",
+      "h2": "1,5,(7)",
+      "serovar": "IIIb 61:c:1,5,(7)",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "O:61",
+      "h1": "k",
+      "h2": "1,5,(7)",
+      "serovar": "IIIb 61:k:1,5,7",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "O:63",
+      "h1": "(k)",
+      "h2": "z",
+      "serovar": "IIIb 63:k:z",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "O:63",
+      "h1": "(k)",
+      "h2": "z",
+      "serovar": "IIIb 63:(k):z",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "O:65",
+      "h1": "(k)",
+      "h2": "z",
+      "serovar": "IIIb 65:k:z",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "O:65",
+      "h1": "(k)",
+      "h2": "z",
+      "serovar": "IIIb 65:(k):z",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "O:65",
+      "h1": "(k)",
+      "h2": "z35",
+      "serovar": "IIIb 65:k:z35",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "O:65",
+      "h1": "(k)",
+      "h2": "z35",
+      "serovar": "IIIb 65:(k):z35",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "O:65",
+      "h1": "(k)",
+      "h2": "z53",
+      "serovar": "IIIb 65:k:z53",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "O:65",
+      "h1": "(k)",
+      "h2": "z53",
+      "serovar": "IIIb 65:(k):z53",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "P",
+      "h1": "(k)",
+      "h2": "-",
+      "serovar": "IIIb 38:k:-",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "P",
+      "h1": "(k)",
+      "h2": "1,5,7",
+      "serovar": "IIIb 38:(k):1,5,7",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "P",
+      "h1": "(k)",
+      "h2": "z35",
+      "serovar": "IIIb 38:k:z35",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "P",
+      "h1": "(k)",
+      "h2": "z55",
+      "serovar": "IIIb 38:k:z55",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1",
+        "h2"
+      ]
+    },
+    {
+      "o": "P",
+      "h1": "z53",
+      "h2": "-",
+      "serovar": "IIIb 38:z53:-:[z47],[z50],[z76]",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "P",
+      "h1": "z53",
+      "h2": "-",
+      "serovar": "IIIb 38:z53:-",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "P",
+      "h1": "z61",
+      "h2": "z53",
+      "serovar": "IIIb 38:z61:[z53]",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "P",
+      "h1": "z61",
+      "h2": "-",
+      "serovar": "IIIb 38:z61:[z53]",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "P",
+      "h1": "z61",
+      "h2": "z53",
+      "serovar": "IIIb 38:z61:z53",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "P",
+      "h1": "z61",
+      "h2": "-",
+      "serovar": "IIIb 38:z61:z53",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "R",
+      "h1": "[z42]",
+      "h2": "1,(5),7",
+      "serovar": "II 1,40:[z42]:1,(5),7",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h1",
+        "h2"
+      ]
+    },
+    {
+      "o": "R",
+      "h1": "g,[m],[s],t",
+      "h2": "z42",
+      "serovar": "II 1,40:g,[m],[s],t:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "R",
+      "h1": "m,t",
+      "h2": "z42",
+      "serovar": "II 1,40:m,t:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "R",
+      "h1": "z",
+      "h2": "z42",
+      "serovar": "II 40:z:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "R",
+      "h1": "[z42]",
+      "h2": "1,(5),7",
+      "serovar": "II 40:z42:1,5,7",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h1",
+        "h2"
+      ]
+    },
+    {
+      "o": "R",
+      "h1": "g,[m],[s],t",
+      "h2": "z42",
+      "serovar": "II 40:g,m,s,t:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "R",
+      "h1": "m,t",
+      "h2": "z42",
+      "serovar": "II 40:m,t:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "R",
+      "h1": "z42",
+      "h2": "1,6",
+      "serovar": "II 40:z42:1,6",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "S",
+      "h1": "(k)",
+      "h2": "z35",
+      "serovar": "IIIb 41:k:z35",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "T",
+      "h1": "(k)",
+      "h2": "z35",
+      "serovar": "IIIb 42:k:z35",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "T",
+      "h1": "z10",
+      "h2": "z67",
+      "serovar": "IIIb 42:z10:z67",
+      "subspecies": "diarizonae"
+    },
+    {
+      "o": "T",
+      "h1": "z57",
+      "h2": "1,5",
+      "serovar": "IIIb 42:z57:1,5",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "U",
+      "h1": "b",
+      "h2": "z42",
+      "serovar": "II 43:b:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "U",
+      "h1": "d",
+      "h2": "z42",
+      "serovar": "II 43:d:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "U",
+      "h1": "e,n,x,z15",
+      "h2": "1,(5),7",
+      "serovar": "II 43:e,n,x,z15:1,5,7",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "U",
+      "h1": "g,m,[s],t",
+      "h2": "z42",
+      "serovar": "II 43:g,m,s,t:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "U",
+      "h1": "l,w",
+      "h2": "z44",
+      "serovar": "Epalinges",
+      "subspecies": "enterica",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "U",
+      "h1": "z29",
+      "h2": "z42",
+      "serovar": "II 43:z29:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "U",
+      "h1": "z42",
+      "h2": "1,5,7",
+      "serovar": "II 43:z42:1,5,7",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "U",
+      "h1": "z42",
+      "h2": "-",
+      "serovar": "II 43:z42:1,5,7",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "V",
+      "h1": "g,t",
+      "h2": "z42",
+      "serovar": "II 44:g,t:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "V",
+      "h1": "m,t",
+      "h2": "z42",
+      "serovar": "II 44:m,t:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "W",
+      "h1": "z29",
+      "h2": "z42",
+      "serovar": "II 45:z29:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "X",
+      "h1": "z44",
+      "h2": "-",
+      "serovar": "Quinhon",
+      "subspecies": "enterica",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "X",
+      "h1": "z53",
+      "h2": "-",
+      "serovar": "IIIb 47:z53:-",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "Y1",
+      "h1": "a",
+      "h2": "1,5,7",
+      "serovar": "Hisingen",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "Y1",
+      "h1": "a",
+      "h2": "z39",
+      "serovar": "II 48:a:z39",
+      "subspecies": "salamae"
+    },
+    {
+      "o": "Y1",
+      "h1": "a",
+      "h2": "z6",
+      "serovar": "II 48:a:z6",
+      "subspecies": "salamae"
+    },
+    {
+      "o": "Y1",
+      "h1": "b",
+      "h2": "-",
+      "serovar": "V 48:b:-",
+      "subspecies": "bongori"
+    },
+    {
+      "o": "Y1",
+      "h1": "b",
+      "h2": "e,n,x,z15",
+      "serovar": "II 48:b:e,n,x,z15",
+      "subspecies": "salamae"
+    },
+    {
+      "o": "Y1",
+      "h1": "b",
+      "h2": "z6",
+      "serovar": "II 48:b:z6",
+      "subspecies": "salamae"
+    },
+    {
+      "o": "Y1",
+      "h1": "c",
+      "h2": "z",
+      "serovar": "IIIb 48:c:z",
+      "subspecies": "diarizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "d",
+      "h2": "-",
+      "serovar": "Buckeye",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "Y1",
+      "h1": "d",
+      "h2": "1,2",
+      "serovar": "II 48:d:1,2",
+      "subspecies": "salamae"
+    },
+    {
+      "o": "Y1",
+      "h1": "d",
+      "h2": "z6",
+      "serovar": "II 48:d:z6",
+      "subspecies": "salamae"
+    },
+    {
+      "o": "Y1",
+      "h1": "e,h",
+      "h2": "1,5",
+      "serovar": "Fitzroy",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "Y1",
+      "h1": "e,n,x,z15",
+      "h2": "z6",
+      "serovar": "II 48:e,n,x,z15:z6",
+      "subspecies": "salamae"
+    },
+    {
+      "o": "Y1",
+      "h1": "g,m,t",
+      "h2": "-",
+      "serovar": "II 48:g,m,t:-",
+      "subspecies": "salamae"
+    },
+    {
+      "o": "Y1",
+      "h1": "g,z51",
+      "h2": "-",
+      "serovar": "IIIa 48:g,z51:-",
+      "subspecies": "arizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "g,z51",
+      "h2": "-",
+      "serovar": "IV 48:g,z51:-",
+      "subspecies": "houtenae"
+    },
+    {
+      "o": "Y1",
+      "h1": "i",
+      "h2": "-",
+      "serovar": "V 48:i:-",
+      "subspecies": "bongori"
+    },
+    {
+      "o": "Y1",
+      "h1": "i",
+      "h2": "z",
+      "serovar": "IIIb 48:i:z",
+      "subspecies": "diarizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "i",
+      "h2": "z35",
+      "serovar": "IIIb 48:i:z35",
+      "subspecies": "diarizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "i",
+      "h2": "z53",
+      "serovar": "IIIb 48:i:z53",
+      "subspecies": "diarizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "i",
+      "h2": "z61",
+      "serovar": "IIIb 48:i:z61",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "Y1",
+      "h1": "k",
+      "h2": "1,5,(7)",
+      "serovar": "IIIb 48:k:1,5,7",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "Y1",
+      "h1": "k",
+      "h2": "e,n,x,z15",
+      "serovar": "II 48:k:e,n,x,z15",
+      "subspecies": "salamae"
+    },
+    {
+      "o": "Y1",
+      "h1": "k",
+      "h2": "e,n,x,z15",
+      "serovar": "IIIb 48:k:e,n,x,z15",
+      "subspecies": "diarizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "k",
+      "h2": "e,n,z15",
+      "serovar": "Dahlem",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "Y1",
+      "h1": "k",
+      "h2": "z",
+      "serovar": "IIIb 48:k:z",
+      "subspecies": "diarizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "k",
+      "h2": "z35",
+      "serovar": "IIIb 48:k:z35",
+      "subspecies": "diarizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "k",
+      "h2": "z39",
+      "serovar": "II 48:k:z39",
+      "subspecies": "salamae"
+    },
+    {
+      "o": "Y1",
+      "h1": "k",
+      "h2": "z53",
+      "serovar": "IIIb 48:k:z53",
+      "subspecies": "diarizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "l,v",
+      "h2": "1,5",
+      "serovar": "Australia",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "Y1",
+      "h1": "l,v",
+      "h2": "1,5,(7)",
+      "serovar": "IIIb 48:l,v:1,5,7",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "Y1",
+      "h1": "l,v",
+      "h2": "z",
+      "serovar": "IIIb 48:l,v:z",
+      "subspecies": "diarizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "l,w",
+      "h2": "1,5,7",
+      "serovar": "IIIb 48:l,w:1,5,7",
+      "subspecies": "diarizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "r",
+      "h2": "e,n,x,z15",
+      "serovar": "IIIb 48:r:e,n,x,z15",
+      "subspecies": "diarizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "r",
+      "h2": "z",
+      "serovar": "IIIb 48:r:z",
+      "subspecies": "diarizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z",
+      "h2": "1,5",
+      "serovar": "II 48:z:1,5",
+      "subspecies": "salamae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z",
+      "h2": "1,5",
+      "serovar": "Toucra",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "Y1",
+      "h1": "z",
+      "h2": "1,5,7",
+      "serovar": "IIIb 48:z:1,5,7",
+      "subspecies": "diarizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z10",
+      "h2": "1,5",
+      "serovar": "II 48:z10:1,5",
+      "subspecies": "salamae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z10",
+      "h2": "-",
+      "serovar": "II 48:z10:1,5",
+      "subspecies": "salamae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z10",
+      "h2": "1,5",
+      "serovar": "VI 48:z10:1,5",
+      "subspecies": "indica"
+    },
+    {
+      "o": "Y1",
+      "h1": "z10",
+      "h2": "1,6",
+      "serovar": "II 48:z10:1,6",
+      "subspecies": "salamae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z10",
+      "h2": "e,n,x",
+      "serovar": "Isaszeg",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "Y1",
+      "h1": "z10",
+      "h2": "e,n,x,z15",
+      "serovar": "IIIb 48:z10:e,n,x,z15",
+      "subspecies": "diarizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z10",
+      "h2": "z",
+      "serovar": "IIIb 48:z10:z",
+      "subspecies": "diarizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z29",
+      "h2": "-",
+      "serovar": "II 48:z29:-",
+      "subspecies": "salamae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z29",
+      "h2": "-",
+      "serovar": "IIIa 48:z29:-",
+      "subspecies": "arizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z29",
+      "h2": "-",
+      "serovar": "IV 48:z29:-",
+      "subspecies": "houtenae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z35",
+      "h2": "-",
+      "serovar": "V 48:z35:-",
+      "subspecies": "bongori"
+    },
+    {
+      "o": "Y1",
+      "h1": "z35",
+      "h2": "z52",
+      "serovar": "IIIb 48:z35:z52",
+      "subspecies": "diarizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z36",
+      "h2": "-",
+      "serovar": "IIIa 48:z36:-",
+      "subspecies": "arizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z36,[z38]",
+      "h2": "-",
+      "serovar": "IV 48:z36,z38:-",
+      "subspecies": "houtenae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z39",
+      "h2": "-",
+      "serovar": "V 48:z39:-",
+      "subspecies": "bongori"
+    },
+    {
+      "o": "Y1",
+      "h1": "z39",
+      "h2": "z81",
+      "serovar": "II 48:z39:z81",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "Y1",
+      "h1": "z4,z23",
+      "h2": "-",
+      "serovar": "IIIa 48:z4,z23:-",
+      "subspecies": "arizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z4,z23",
+      "h2": "-",
+      "serovar": "IV 48:z4,z23:-",
+      "subspecies": "houtenae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z4,z23,z32",
+      "h2": "-",
+      "serovar": "IIIa 48:z4,z23,z32:-",
+      "subspecies": "arizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z4,z24",
+      "h2": "-",
+      "serovar": "Djakarta",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "Y1",
+      "h1": "z4,z24",
+      "h2": "-",
+      "serovar": "IIIa 48:z4,z24:-",
+      "subspecies": "arizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z4,z24",
+      "h2": "-",
+      "serovar": "IIIb 48:z4,z24:_",
+      "subspecies": "diarizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z4,z32",
+      "h2": "-",
+      "serovar": "IIIa 48:z4,z32:-",
+      "subspecies": "arizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z4,z32",
+      "h2": "-",
+      "serovar": "IV 48:z4,z32:-",
+      "subspecies": "houtenae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z41",
+      "h2": "-",
+      "serovar": "V 48:z41:-",
+      "subspecies": "bongori"
+    },
+    {
+      "o": "Y1",
+      "h1": "z52",
+      "h2": "e,n,x,z15",
+      "serovar": "IIIb 48:z52:e,n,x,z15",
+      "subspecies": "diarizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z52",
+      "h2": "z",
+      "serovar": "IIIb 48:z52:z",
+      "subspecies": "diarizonae"
+    },
+    {
+      "o": "Y1",
+      "h1": "z65",
+      "h2": "-",
+      "serovar": "V 48:z65:-",
+      "subspecies": "bongori"
+    },
+    {
+      "o": "Y1",
+      "h1": "z81",
+      "h2": "-",
+      "serovar": "V 48:z81:-",
+      "subspecies": "bongori"
+    },
+    {
+      "o": "Z",
+      "h1": "l,v",
+      "h2": "z67",
+      "serovar": "VI 50:l,v:z67",
+      "subspecies": "indica"
+    },
+    {
+      "o": "Z",
+      "h1": "l,z28",
+      "h2": "z42",
+      "serovar": "II 50:l,z28:z42",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "Z",
+      "h1": "r",
+      "h2": "1,5,(7)",
+      "serovar": "IIIb 50:r:1,5,7",
+      "subspecies": "diarizonae",
+      "unreachable": [
+        "h2"
+      ]
+    },
+    {
+      "o": "Z",
+      "h1": "z42",
+      "h2": "1,7",
+      "serovar": "II 50:z42:1,7",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "D3",
+      "h1": "w",
+      "h2": "e,n,x",
+      "serovar": "II 9,46:l,w:e,n,x",
+      "subspecies": "salamae",
+      "unreachable": [
+        "h1"
+      ]
+    },
+    {
+      "o": "H",
+      "h1": "l,v",
+      "h2": "1,7",
+      "serovar": "Amberg",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "E1",
+      "h1": "a",
+      "h2": "1,2",
+      "serovar": "Aminatu",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "H",
+      "h1": "e,h",
+      "h2": "1,5",
+      "serovar": "Bahrenfeld",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "H",
+      "h1": "z4,z24",
+      "h2": "-",
+      "serovar": "Chichiri",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "H",
+      "h1": "d",
+      "h2": "e,n,x",
+      "serovar": "Lindern",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "H",
+      "h1": "y",
+      "h2": "1,7",
+      "serovar": "Madelia",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "H",
+      "h1": "d",
+      "h2": "1,5",
+      "serovar": "Martonos",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "E1",
+      "h1": "a",
+      "h2": "e,n,x",
+      "serovar": "Masembe",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "H",
+      "h1": "d",
+      "h2": "1,7",
+      "serovar": "Midway",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "H",
+      "h1": "i",
+      "h2": "e,n,z15",
+      "serovar": "Moussoro",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "E1",
+      "h1": "a",
+      "h2": "1,7",
+      "serovar": "Oxford",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "B",
+      "h1": "b",
+      "h2": "-",
+      "serovar": "Schleissheim",
+      "subspecies": "enterica"
+    },
+    {
+      "o": "H",
+      "h1": "z",
+      "h2": "e,n,x",
+      "serovar": "Soahanina",
+      "subspecies": "enterica"
     }
   ],
   "similarity_groups": {
@@ -20221,6 +22387,10 @@
       [
         "S",
         "62"
+      ],
+      [
+        "Y",
+        "Y1"
       ]
     ],
     "h1": [
@@ -20328,20 +22498,6 @@
     ],
     "h2": [
       [
-        "1,2",
-        "1,2,7",
-        "1,[2],7",
-        "1,5",
-        "1,[2],5",
-        "1,5,[7]",
-        "[1,5]",
-        "[1,2]"
-      ],
-      [
-        "1,6",
-        "1,6,[7]"
-      ],
-      [
         "1,7",
         "1,[2],7",
         "1,[5],7"
@@ -20369,6 +22525,26 @@
       [
         "z35",
         "z52"
+      ],
+      [
+        "z6",
+        "z67"
+      ],
+      [
+        "1,6",
+        "1,6,7",
+        "1,6,[7]"
+      ],
+      [
+        "1,2",
+        "1,2,5",
+        "1,2,7",
+        "1,5",
+        "1,5,[7]",
+        "1,[2],5",
+        "1,[2],7",
+        "[1,2]",
+        "[1,5]"
       ]
     ]
   },
@@ -20510,7 +22686,7 @@
       "note": "oafA absent/truncated: Typhimurium O5- variant (4,[5],12 antigen)"
     },
     {
-      "serovar": "I 1,4,[5],12:i:-",
+      "serovar": "Typhimurium monophasic variant",
       "markers": [
         "special_oafA"
       ],
@@ -20537,6 +22713,12 @@
         "special_gntR_dtminus"
       ],
       "note": "STM3356 (gntR) d-tartrate fermenting allele (dt+): Paratyphi B var. L(+) tartrate+"
+    },
+    {
+      "serovar": "I 1,4,[5],12:r:-",
+      "markers": [],
+      "versus": [],
+      "note": "unnamed antigenic formula: strains of this formula are described in the literature as the monophasic variant of Heidelberg (4,[5],12:r:1,2), their fljB-fljA region replaced by plasmid DNA (Li et al. 2021, Front Microbiol 12:777817)"
     }
   ],
   "o_numeric": {
@@ -20874,7 +23056,7 @@
     "Budapest": "_1_,4,12,[27]",
     "Travis": "4,[5],12",
     "Tennyson": "4,[5],12",
-    "I 1,4,[5],12:i:-": "_1_,4,[5],12",
+    "Typhimurium monophasic variant": "_1_,4,[5],12",
     "Typhimurium": "_1_,4,[5],12",
     "Lagos": "_1_,4,[5],12",
     "Agama": "4,12",
@@ -23463,7 +25645,20 @@
     "IIIb 50:z52:1,5,7": "50",
     "IIIb 50:z52:z35": "50",
     "IIIb 50:z52:z53": "50",
-    "II 9,46:l,w:e,n,x": "l"
+    "II 9,46:l,w:e,n,x": "l",
+    "Amberg": "6,_14_,24",
+    "Aminatu": "3,10",
+    "Bahrenfeld": "6,_14_,[24]",
+    "Chichiri": "6,_14_,24",
+    "Lindern": "6,_14_,[24]",
+    "Madelia": "_1_,6,_14_,25",
+    "Martonos": "6,_14_,24",
+    "Masembe": "3,10",
+    "Midway": "6,_14_,24",
+    "Moussoro": "_1_,6,_14_,25",
+    "Oxford": "3,{10}{_15_}{_15_,_34_}",
+    "Schleissheim": "4,12,27",
+    "Soahanina": "6,_14_,24"
   },
   "naming_priority": [
     {
@@ -23500,6 +25695,58 @@
       "evidence": [
         "SeqSero2 Initial_Conditions.rename_dict",
         "WHO 2007 formula table row order"
+      ]
+    },
+    {
+      "primary": "Panama",
+      "others": [
+        "Houston"
+      ],
+      "report": "all",
+      "formula": "9,12:l,v:1,5",
+      "note": "9,12:l,v:1,5 \u2014 Panama and Houston are one formula. SISTR names Panama by cgMLST and SeqSero2 by a curated rename (Houston \u2192 Panama in Initial_Conditions.rename_dict); neither is antigen evidence, so both names are reported.",
+      "evidence": [
+        "SeqSero2 Initial_Conditions.rename_dict",
+        "WHO 2007 antigenic formulae table"
+      ]
+    },
+    {
+      "primary": "Paratyphi C",
+      "others": [
+        "Choleraesuis",
+        "Typhisuis"
+      ],
+      "report": "all",
+      "formula": "6,7:c:1,5",
+      "note": "6,7:c:1,5 \u2014 Choleraesuis, Paratyphi C and Typhisuis are one formula; which one an isolate is takes a biochemical test, so all three names are reported.",
+      "evidence": [
+        "WHO 2007 antigenic formulae table"
+      ]
+    },
+    {
+      "primary": "Gallinarum",
+      "others": [
+        "Pullorum"
+      ],
+      "formula": "D1:-:-",
+      "note": "D1:-:- \u2014 Gallinarum and Pullorum are one antigenic formula: the biovars differ biochemically, not by antigens, and the White-Kauffmann-Le Minor scheme no longer lists Pullorum as a serovar of its own (it is Gallinarum biovar Pullorum). Gallinarum is the only name reported (panel decision 2026-11-29).",
+      "evidence": [
+        "White-Kauffmann-Le Minor scheme: Pullorum is a biovar of Gallinarum, not a serovar",
+        "SISTR antigen table (WHO 2007): both rows carry 1,9,12:-:-"
+      ]
+    },
+    {
+      "primary": "Corvallis",
+      "others": [
+        "Chailey"
+      ],
+      "scope": "h2_absent",
+      "formula": "C2-C3:z4,z23:-",
+      "note": "C2-C3:z4,z23:- \u2014 the read of a strain with H1 z4,z23 and no phase 2. Both rows are reached through the table's 'H2 may be missing' alias (Corvallis is 8,20:z4,z23:z6, Chailey 6,8:z4,z23:e,n,z15), and the O call stops at the group \u2014 factors 6 and 20 have no marker in the panel \u2014 so the antigens cannot separate them. Corvallis is reported: of 18,970 RefSeq assemblies typed on 2026-11-27 the 56 of this read include 28 labelled genomes, all labelled Corvallis and none Chailey, and SeqSero2 reads their O as 8. The rule is scoped to that read: a Chailey whose phase 2 e,n,z15 was read stays Chailey. The call is capped at medium with Chailey as RUNNER_UP; a monophasic Chailey would be reported as Corvallis (panel decision 2026-11-29).",
+      "evidence": [
+        "RefSeq (18,970 assemblies typed 2026-11-27): 28 labelled genomes of this read, all labelled Corvallis, none labelled Chailey",
+        "SeqSero2 on the same genomes: Corvallis, O 8",
+        "SISTR antigen table (WHO 2007): can_h2_be_missing on both rows"
       ]
     }
   ],

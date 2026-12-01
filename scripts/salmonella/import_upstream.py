@@ -45,7 +45,7 @@ import csv
 import json
 import re
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
@@ -342,6 +342,47 @@ def _formula_rows(path: Path) -> list[dict[str, str]]:
         return rows
 
 
+def curated_reference_entries(
+    references: Sequence[Mapping[str, str]],
+) -> list[dict[str, str]]:
+    """One ``references`` entry per distinct publication behind curated references."""
+    entries: dict[str, dict[str, str]] = {}
+    for reference in references:
+        entry = entries.setdefault(
+            str(reference["citation"]),
+            {"citation": str(reference["citation"]), "note": "gspec-curated antigen"},
+        )
+        antigen = f"{reference['family']} {reference['antigen']}"
+        if antigen not in entry["note"]:
+            entry["note"] += ("" if entry["note"].endswith("antigen") else ",") + f" {antigen}"
+    for entry in entries.values():
+        entry["note"] += " reference(s) taken from INSDC records"
+    return list(entries.values())
+
+
+def curated_reference_caveats(references: Sequence[Mapping[str, str]]) -> list[str]:
+    """The caveat that says which references are gspec's and how far each sits
+    from the nearest antigen the upstream database declares."""
+    if not references:
+        return []
+    described = []
+    for reference in references:
+        text = f"{reference['family']} {reference['antigen']} ({reference['accession']}"
+        if reference.get("serovar"):
+            text += f", {reference['serovar']}"
+        if reference.get("note"):
+            text += f"; {reference['note']}"
+        described.append(text + ")")
+    return [
+        f"{len(references)} antigen reference(s) are gspec-curated, not upstream — INSDC"
+        " records, no restrictions on use or redistribution: "
+        + "; ".join(described)
+        + ". Each note gives the measured distance to the nearest antigen declared"
+        " upstream: a reference inside the 1 % ranking margin names its antigen only"
+        " through the allele-sketch tie-break, at reduced confidence."
+    ]
+
+
 def _write_bundle_metadata(
     dest: Path,
     *,
@@ -350,7 +391,9 @@ def _write_bundle_metadata(
     licence: str,
     source_url: str,
     attribution: str,
-    dropped_serovars: set[str] | None = None,
+    unreachable_serovars: set[str] | None = None,
+    supplement: tuple[int, list[str], str] | None = None,
+    curated_references: Sequence[Mapping[str, str]] | None = None,
     dbtype: str = "nucl",
 ) -> None:
     """``bundled.json`` + ``screen.json``: make ``dest`` a wheel-eligible bundle.
@@ -405,11 +448,12 @@ def _write_bundle_metadata(
                                 " Research on Salmonella, Institut Pasteur."
                             ),
                             "note": (
-                                "The antigenic-formula scheme the table encodes;"
-                                " bracket and parenthesis notation in the tokens is"
-                                " the scheme's."
+                                "The antigenic-formula scheme the table encodes"
+                                " (9th edition, 2007); bracket and parenthesis"
+                                " notation in the tokens is the scheme's."
                             ),
                         },
+                        *curated_reference_entries(curated_references or ()),
                     ],
                     "caveats": [
                         "Converted upstream data: see `attribution` for the upstream"
@@ -419,15 +463,26 @@ def _write_bundle_metadata(
                         " re-calibrate after an upstream refresh.",
                         *(
                             [
-                                f"{len(dropped_serovars)} upstream serovar rows were"
-                                " dropped at conversion because no reference allele"
-                                " can reach their formula: "
-                                + ", ".join(sorted(dropped_serovars)[:10])
-                                + ("…" if len(dropped_serovars) > 10 else "")
+                                f"{len(unreachable_serovars)} upstream serovar rows carry"
+                                " an antigen without a reference sequence; they are"
+                                " kept, marked `unreachable`, and can never be called: "
+                                + ", ".join(sorted(unreachable_serovars)[:10])
+                                + ("…" if len(unreachable_serovars) > 10 else "")
                             ]
-                            if dropped_serovars
+                            if unreachable_serovars
                             else []
                         ),
+                        *(
+                            [
+                                f"{supplement[0]} formula row(s) are gspec-curated, not"
+                                f" upstream: {supplement[2]} ({', '.join(supplement[1])})."
+                                " They follow the upstream rows, so a formula the two"
+                                " share keeps its upstream serovar as the call."
+                            ]
+                            if supplement
+                            else []
+                        ),
+                        *curated_reference_caveats(curated_references or ()),
                     ],
                 },
             },
@@ -508,6 +563,57 @@ def _apply_group_fixes(groups: dict[str, list[list[str]]]) -> None:
                 fixed += 1
     if fixed:
         print(f"  corrected {fixed} upstream similarity-group typo(s)")
+
+
+#: Serovar labels the panel renames at import time, recorded here so the deviation
+#: from the upstream table is deliberate and auditable: ``upstream label -> (name,
+#: WHO O formula)``. SISTR's table carries ``1,4,[5],12:i:-`` — the monophasic
+#: variant of Typhimurium — under its own formula as the serovar name, so the call
+#: read as a bare formula while the literature, RefSeq's label and SISTR's own
+#: output all say Typhimurium (measured on 18,970 RefSeq assemblies: 1,710 carry
+#: this formula, the most common single call after the major serovars). The O is
+#: the Typhimurium row's (factor 1 is lysogenic), so the rename leaves the
+#: formula column as it was.
+SEROVAR_RENAMES: dict[str, tuple[str, str]] = {
+    "I 1,4,[5],12:i:-": ("Typhimurium monophasic variant", "_1_,4,[5],12"),
+}
+
+
+def _apply_serovar_renames(document: dict[str, object]) -> int:
+    """Rename the curated serovar labels everywhere the document keys on them.
+
+    The formula row is only the first place: ``special_checks`` and the
+    ``naming_priority`` rules name serovars too, and a check left keyed on the
+    old label would silently never fire. ``serovar_o`` gains the new name with
+    the WHO O from the table above.
+    """
+
+    def named(label: str) -> str:
+        target = SEROVAR_RENAMES.get(label)
+        return target[0] if target is not None else label
+
+    renamed = 0
+    for row in document.get("formulas", []):
+        if row["serovar"] in SEROVAR_RENAMES:
+            row["serovar"] = named(row["serovar"])
+            renamed += 1
+    for check in document.get("special_checks", []):
+        check["serovar"] = named(check["serovar"])
+    for rule in document.get("naming_priority", []):
+        if "primary" in rule:
+            rule["primary"] = named(rule["primary"])
+        if "others" in rule:
+            rule["others"] = [named(other) for other in rule["others"]]
+    serovar_o = document.get("serovar_o")
+    if isinstance(serovar_o, dict):
+        for old, (name, who_o) in SEROVAR_RENAMES.items():
+            if old in serovar_o and old != name:
+                # Keep the entry where the upstream label stood, so a rebuild
+                # reorders nothing.
+                serovar_o = {name if key == old else key: value for key, value in serovar_o.items()}
+                document["serovar_o"] = serovar_o
+            serovar_o[name] = who_o
+    return renamed
 
 
 def _merge_cross_labels(
@@ -632,6 +738,8 @@ def _read_naming_priority(path: Path) -> list[dict[str, object]]:
             {
                 "primary": rule["primary"],
                 "others": list(rule["others"]),
+                "report": rule.get("report", "primary"),
+                "scope": rule.get("scope", "any"),
                 "formula": rule.get("formula", ""),
                 "note": rule.get("note", ""),
                 "evidence": list(rule.get("evidence", [])),
@@ -647,8 +755,11 @@ def _write_database(
     licence: str,
     source_url: str,
     markers: dict[str, dict[str, list[str]]],
-    formulas: list[dict[str, str]],
+    formulas: Sequence[Mapping[str, object]],
     dest: Path,
+    supplement_note: str | None = None,
+    curated_note: str | None = None,
+    neighbours: Mapping[str, object] | None = None,
     similarity_groups: dict[str, list[list[str]]] | None = None,
     o_discriminator: dict[str, object] | None = None,
     o_discriminators: list[dict[str, object]] | None = None,
@@ -678,6 +789,7 @@ def _write_database(
         "margin": 0.01,
         "antigens": families,
         "formulas": formulas,
+        **({"neighbours": dict(neighbours)} if neighbours else {}),
         **({"similarity_groups": similarity_groups} if similarity_groups else {}),
         **({"o_discriminator": o_discriminator} if o_discriminator else {}),
         **({"o_discriminators": o_discriminators} if o_discriminators else {}),
@@ -690,6 +802,10 @@ def _write_database(
         "unresolved": "Salmonella subsp. enterica (no antigen set resolved)",
         "partial": "Salmonella {formula} (serovar not in the formula table)",
     }
+    renamed = _apply_serovar_renames(document)
+    if renamed:
+        labels = ", ".join(f"{old!r} -> {name!r}" for old, (name, _o) in SEROVAR_RENAMES.items())
+        print(f"  renamed {renamed} curated serovar label(s): {labels}")
     (dest / "serotype.json").write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
     (dest / "info.json").write_text(
         json.dumps(
@@ -709,7 +825,12 @@ def _write_database(
                     f" {datetime.now(UTC).strftime('%Y-%m-%d')} from {source_url}."
                     f" Upstream licence: {licence}. This is a converted copy, not"
                     " gspec-curated content: verify the upstream terms before"
-                    " redistributing it. If any author or rights holder objects to"
+                    " redistributing it."
+                    + (f" {supplement_note}" if supplement_note else "")
+                    + (f" {curated_note}" if curated_note else "")
+                    + " Formula rows marked unreachable carry an antigen without a"
+                    " reference sequence: kept for their name, never called."
+                    " If any author or rights holder objects to"
                     " the use or redistribution of this database, please contact"
                     " indexofire@gmail.com and the content will be removed or"
                     " adjusted promptly upon verification."
@@ -847,80 +968,218 @@ def _renumber(
     return (markers_out, pairs, loci_out) if loci is not None else (markers_out, pairs)
 
 
-def _drop_unreachable(
-    families: dict[str, dict[str, list[str]]],
-    formulas: list[dict[str, str]],
-    *,
-    groups: dict[str, list[list[str]]] | None = None,
-) -> tuple[list[dict[str, str]], set[str]]:
-    """Keep only rows an antigen reference can actually reach.
+def _unreachable_families(
+    markers: dict[str, dict[str, list[str]]],
+    row: Mapping[str, object],
+    groups: Mapping[str, list[list[str]]] | None = None,
+) -> list[str]:
+    """The families of a formula row whose token no genome can resolve.
 
-    A row whose token has no reference sequence (directly or through a
-    similarity class) can never fire, so shipping it is dead weight that also
-    inflates the apparent coverage. The dropped serovars are returned so the
-    bundle can record them instead of losing them silently.
+    A token is resolvable when it is an antigen with a reference sequence or
+    sits in a similarity class that has one (the lookup's widening can then
+    reach it); ``-`` is what an absent phase reads as. Anything else is never
+    read, so a row that needs it can never be called.
     """
-    known = {key: set(family) | {FALLBACK_PHASE} for key, family in families.items()}
+    known = {key: set(family) | {FALLBACK_PHASE} for key, family in markers.items()}
 
     def reachable(family: str, token: str) -> bool:
         if token in known[family]:
             return True
-        for group in (groups or {}).get(family, []):
-            if token in group and any(member in known[family] for member in group):
-                return True
-        return False
+        return any(
+            token in group and any(member in known[family] for member in group)
+            for group in (groups or {}).get(family, [])
+        )
 
-    kept: list[dict[str, str]] = []
-    dropped: set[str] = set()
-    for row in formulas:
-        if reachable("o", row["o"]) and reachable("h1", row["h1"]) and reachable("h2", row["h2"]):
-            kept.append(row)
-        else:
-            dropped.add(row["serovar"])
-    return kept, dropped
+    return [
+        family
+        for family in ("o", "h1", "h2")
+        if not reachable(family, str(row.get(family) or FALLBACK_PHASE))
+    ]
+
+
+def _mark_unreachable(
+    markers: dict[str, dict[str, list[str]]],
+    rows: Sequence[Mapping[str, object]],
+    *,
+    groups: Mapping[str, list[list[str]]] | None = None,
+) -> tuple[list[dict[str, object]], set[str]]:
+    """Mark, not drop: every formula row is kept, and one whose token has no
+    reference sequence carries ``unreachable`` with the families concerned.
+
+    Such a row can never fire, so shipping it used to be called dead weight and
+    it was dropped. But dropping it made the serovar vanish from the panel and
+    from everything that reads names from it: staged-library label rules, alias
+    resolution, the ``serovar_o`` backfill. It is kept now — the name stays
+    known and the gap stays visible — and the engine cannot reach it because an
+    unresolvable token is never read. The serovars concerned are returned for
+    the report.
+    """
+    marked: list[dict[str, object]] = []
+    unreachable: set[str] = set()
+    for row in rows:
+        families = _unreachable_families(markers, row, groups)
+        clean = {key: value for key, value in row.items() if key != "unreachable"}
+        if families:
+            unreachable.add(str(row["serovar"]))
+            clean["unreachable"] = families
+        marked.append(clean)
+    return marked, unreachable
 
 
 def _report_reachability(
-    families: dict[str, dict[str, list[str]]],
-    formulas: list[dict[str, str]],
+    markers: dict[str, dict[str, list[str]]],
+    rows: Sequence[Mapping[str, object]],
     *,
-    groups: dict[str, list[list[str]]] | None = None,
+    groups: Mapping[str, list[list[str]]] | None = None,
 ) -> None:
-    """How many formula rows can actually be reached from the declared antigens.
-
-    A row whose O/H1/H2 token has no reference sequence is unreachable: the
-    genome can never resolve that token, so the row is dead weight. Printing the
-    number (and the worst offenders) keeps the gap visible instead of shipping a
-    table that silently never fires.
-    """
-    known = {key: set(family) | {FALLBACK_PHASE} for key, family in families.items()}
-
-    def reachable_token(family: str, token: str) -> bool:
-        if token in known[family]:
-            return True
-        for group in (groups or {}).get(family, []):
-            if token in group and any(member in known[family] for member in group):
-                return True
-        return False
-
-    dead = [
-        row
-        for row in formulas
-        if not (
-            reachable_token("o", row["o"])
-            and reachable_token("h1", row["h1"])
-            and reachable_token("h2", row["h2"])
-        )
-    ]
-    total = len(formulas)
+    """How many formula rows a genome can actually reach, so that the rows
+    which never fire are counted and shown, not carried in silence."""
+    total = len(rows)
     if total == 0:
         print("  formula rows: 0 (the table produced no rows — check the input columns)")
         return
-    reachable = total - len(dead)
-    print(f"  formula rows: {total} reachable: {reachable} ({100 * reachable / total:.1f}%)")
+    dead = [row for row in rows if _unreachable_families(markers, row, groups)]
+    callable_rows = total - len(dead)
+    print(f"  formula rows: {total} callable: {callable_rows} ({100 * callable_rows / total:.1f}%)")
     if dead:
-        sample = sorted({(row["o"], row["h1"], row["h2"], row["serovar"]) for row in dead})[:5]
-        print(f"  unreachable rows reference antigens with no reference sequence, e.g. {sample}")
+        sample = sorted(
+            {(str(row["o"]), str(row["h1"]), str(row["h2"]), str(row["serovar"])) for row in dead}
+        )
+        print(f"  kept but unreachable (marked, never called), e.g. {sample[:5]}")
+
+
+SUPPLEMENT_COLUMNS = ("serovar", "serogroup", "o_antigen", "h1", "h2")
+
+
+def _supplement_rows(path: Path) -> tuple[list[dict[str, object]], dict[str, str], str]:
+    """A curated supplement to the upstream table, as formula rows.
+
+    A tab-separated table with the columns ``serovar``, ``serogroup`` (spelled
+    the way the panel keys O groups: SISTR's letters), ``o_antigen`` (the
+    scheme's own O formula, brackets preserved, for ``serovar_o``), ``h1`` and
+    ``h2``. Lines starting with ``#`` are comments; a ``# source:`` line is
+    required and travels into the bundle's note, because these rows are
+    gspec-curated content and their provenance must be on record.
+    """
+    lines = path.read_text(encoding="utf-8").splitlines()
+    source = next(
+        (line[len("# source:") :].strip() for line in lines if line.startswith("# source:")), ""
+    )
+    if not source:
+        raise SystemExit(f"{path}: no '# source:' line; the supplement's provenance must be stated")
+    reader = csv.DictReader([line for line in lines if not line.startswith("#")], delimiter="\t")
+    missing = [column for column in SUPPLEMENT_COLUMNS if column not in (reader.fieldnames or ())]
+    if missing:
+        raise SystemExit(f"{path}: missing column(s) {missing}; expected {SUPPLEMENT_COLUMNS}")
+    rows: list[dict[str, object]] = []
+    o_of: dict[str, str] = {}
+    for line in reader:
+        serovar = (line.get("serovar") or "").strip()
+        if not serovar:
+            continue
+        serogroup = (line.get("serogroup") or "").strip()
+        if not serogroup:
+            raise SystemExit(f"{path}: {serovar}: empty serogroup")
+        rows.append(
+            {
+                "o": serogroup,
+                "h1": (line.get("h1") or FALLBACK_PHASE).strip() or FALLBACK_PHASE,
+                "h2": (line.get("h2") or FALLBACK_PHASE).strip() or FALLBACK_PHASE,
+                "serovar": serovar,
+                "subspecies": "enterica",
+            }
+        )
+        o_of[serovar] = (line.get("o_antigen") or "").strip()
+    return rows, o_of, source
+
+
+#: A curated antigen reference's required keys: the family and antigen it proves, the
+#: sequence, the record it was taken from (``insdc:<accession>``), what that record is,
+#: and the publication it comes from. ``serovar`` (the reference strain's) and ``note``
+#: (the measured distance to the nearest declared antigen) are optional and travel
+#: into the bundle's caveat.
+ANTIGEN_REFERENCE_KEYS = ("family", "antigen", "sequence", "accession", "source", "citation")
+ANTIGEN_REFERENCE_OPTIONAL = ("serovar", "note")
+
+
+def _antigen_references(path: Path) -> list[dict[str, str]]:
+    """Curated antigen references that may ride the wheel (``gspec.antigen_references/1``).
+
+    A JSON document listing reference sequences gspec itself selected for an
+    antigen the upstream databases carry no reference for, each with the INSDC
+    record (or genome assembly) it was taken from, the serovar it characterises
+    and the publication. INSDC records carry no restrictions on use or
+    redistribution, so — unlike ``--extra-refs`` — these are allowed with
+    ``--bundle``; ``source`` and ``citation`` travel into the bundle's note,
+    because these records are gspec-curated content and their provenance must
+    be on record. The gene id is not the document's to choose: it follows the
+    family, the antigen and the antigen's existing references, like every other.
+    """
+    document = json.loads(path.read_text(encoding="utf-8"))
+    if document.get("schema") != "gspec.antigen_references/1":
+        raise SystemExit(f"{path}: schema must be gspec.antigen_references/1")
+    references: list[dict[str, str]] = []
+    seen: set[tuple[str, str, str]] = set()
+    for index, raw in enumerate(document.get("references", []), 1):
+        missing = [key for key in ANTIGEN_REFERENCE_KEYS if not str(raw.get(key) or "").strip()]
+        if missing:
+            raise SystemExit(f"{path}: reference {index}: missing {missing}")
+        reference = {key: str(raw[key]).strip() for key in ANTIGEN_REFERENCE_KEYS}
+        reference.update(
+            {key: str(raw.get(key) or "").strip() for key in ANTIGEN_REFERENCE_OPTIONAL}
+        )
+        reference["sequence"] = reference["sequence"].upper()
+        if reference["family"] not in {"o", "h1", "h2"}:
+            raise SystemExit(f"{path}: reference {index}: family {reference['family']!r}")
+        if set(reference["sequence"]) - set("ACGT"):
+            raise SystemExit(f"{path}: reference {index}: sequence must be ACGT only")
+        if not 300 <= len(reference["sequence"]) <= 6000:
+            raise SystemExit(f"{path}: reference {index}: {len(reference['sequence'])} bp")
+        identity = (reference["family"], reference["antigen"], reference["sequence"])
+        if identity in seen:
+            raise SystemExit(
+                f"{path}: reference {index} ({reference['accession']}) is listed twice"
+            )
+        seen.add(identity)
+        references.append(reference)
+    if not references:
+        raise SystemExit(f"{path}: no references")
+    return references
+
+
+#: Keys of the neighbour-rules document that are documentation, not rules.
+NEIGHBOUR_RULES_NOTE = ("note",)
+
+
+def _neighbour_rules(path: Path) -> dict[str, object]:
+    """The panel's ``neighbours`` rules (``NeighbourRules``) from their JSON source.
+
+    ``note`` is provenance for the reader and is dropped; the rest must be what
+    the model declares (typing/neighbours.py says what each rule does).
+    """
+    from gspec.typing.serotype_models import NeighbourRules
+
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    rules = NeighbourRules.model_validate(
+        {k: v for k, v in raw.items() if k not in NEIGHBOUR_RULES_NOTE}
+    )
+    return rules.model_dump(mode="json")
+
+
+def _curated_accessions(
+    references: Sequence[Mapping[str, str]], pairs: Sequence[tuple[str, str, str]]
+) -> dict[str, str]:
+    """Gene id -> accession for the curated references, after the renumber.
+
+    The renumbering renames gene ids, so the curated records are followed by
+    what cannot change — their antigen and their sequence.
+    """
+    by_sequence = {(str(r["antigen"]), str(r["sequence"])): str(r["accession"]) for r in references}
+    return {
+        gene: by_sequence[antigen, sequence]
+        for gene, antigen, sequence in pairs
+        if (antigen, sequence) in by_sequence
+    }
 
 
 def import_sistr(
@@ -939,6 +1198,9 @@ def import_sistr(
     naming_priority: Path | None = None,
     cross_labels: Path | None = None,
     extra_refs: Path | None = None,
+    supplement: Path | None = None,
+    antigen_references: Path | None = None,
+    neighbour_rules: Path | None = None,
 ) -> None:
     antigen_dir = source / "antigens" if (source / "antigens").is_dir() else source
     files = sorted(antigen_dir.glob("*.fasta"))
@@ -1023,6 +1285,27 @@ def import_sistr(
             genes.append(gene)
             pairs.append((gene, antigen, str(reference["sequence"])))
         print(f"  extra references from {extra_refs.name}: {len(document['references'])}")
+    curated: list[dict[str, str]] = []
+    if antigen_references is not None:
+        # gspec's own references for antigens upstream has none (INSDC gene
+        # records, or a gene read off an INSDC assembly): they close formula
+        # rows that were unreachable for want of a reference. Redistributable,
+        # so `--bundle` is allowed; their provenance is written into the bundle.
+        curated = _antigen_references(antigen_references)
+        for reference in curated:
+            family, antigen = reference["family"], reference["antigen"]
+            genes = markers[family].setdefault(antigen, [])
+            gene = (
+                _gene_id(f"{family}_{antigen}")
+                if not genes
+                else f"{_gene_id(f'{family}_{antigen}')}__{len(genes) + 1}"
+            )
+            genes.append(gene)
+            pairs.append((gene, antigen, reference["sequence"]))
+        print(
+            f"  curated references from {antigen_references.name}: {len(curated)}"
+            + (f" ({', '.join(sorted({r['antigen'] for r in curated}))})" if curated else "")
+        )
     sequences = {gene: sequence for gene, _, sequence in pairs}
     markers, kept = _collapse_references(markers, sequences, floor=collapse_floor)
     renumbered = _renumber(markers, kept, gene_locus)
@@ -1030,6 +1313,7 @@ def import_sistr(
         markers, pairs, gene_locus = renumbered
     else:
         markers, pairs = renumbered
+    accessions = _curated_accessions(curated, pairs)
     # After the renumber: the discriminators are standalone records, not antigen
     # alleles, so the collapse and the allele renumbering must not see them.
     discriminators = (
@@ -1056,7 +1340,7 @@ def import_sistr(
             f" {len(subfactor['pairs'])} pairs,"
             f" {len(special_checks)} special check(s)"
         )
-    rows = _sistr_formulas(table, subspecies=subspecies)
+    rows: Sequence[Mapping[str, object]] = _sistr_formulas(table, subspecies=subspecies)
     if subfactor is not None:
         serovar_names = {row["serovar"] for row in rows}
         kept_pairs = [
@@ -1079,14 +1363,37 @@ def import_sistr(
     _apply_group_fixes(groups)
     if cross_labels is not None:
         groups = _merge_cross_labels(groups, cross_labels)
-    rows, dropped_serovars = _drop_unreachable(markers, rows, groups=groups)
-    _report_reachability(markers, rows, groups=groups)
-    if dropped_serovars:
+    supplement_note = None
+    extra_o: dict[str, str] = {}
+    supplement_added: list[dict[str, object]] = []
+    source_line = ""
+    if supplement is not None:
+        # gspec-curated rows the upstream table lacks. They follow the upstream
+        # rows on purpose: a formula the two share keeps its upstream serovar as
+        # the primary (the first-declared name) and the new one as the runner-up.
+        extra, extra_o, source_line = _supplement_rows(supplement)
+        present = {str(row["serovar"]) for row in rows}
+        supplement_added = [row for row in extra if str(row["serovar"]) not in present]
+        skipped = [str(row["serovar"]) for row in extra if str(row["serovar"]) in present]
+        rows = [*rows, *supplement_added]
         print(
-            f"  dropped {len(dropped_serovars)} unreachable serovar row(s), e.g."
-            f" {sorted(dropped_serovars)[:5]}"
+            f"  supplement {supplement.name}: {len(supplement_added)} row(s) added"
+            + (f"; {len(skipped)} already upstream ({', '.join(skipped)})" if skipped else "")
         )
-    _write_fasta(dest, name, pairs)
+        names = ", ".join(str(row["serovar"]) for row in supplement_added)
+        supplement_note = (
+            f"{len(supplement_added)} formula row(s) were added by gspec curation, not"
+            f" converted: {source_line} ({names})."
+        )
+    rows, unreachable_serovars = _mark_unreachable(markers, rows, groups=groups)
+    _report_reachability(markers, rows, groups=groups)
+    if unreachable_serovars:
+        print(
+            f"  {len(unreachable_serovars)} serovar row(s) kept as unreachable"
+            f" (no reference sequence for an antigen), e.g."
+            f" {sorted(unreachable_serovars)[:5]}"
+        )
+    _write_fasta(dest, name, pairs, accessions=accessions)
     _write_database(
         name=name,
         source_label="SISTR antigen database",
@@ -1095,13 +1402,21 @@ def import_sistr(
         markers=markers,
         formulas=rows,
         dest=dest,
+        supplement_note=supplement_note,
         similarity_groups=groups,
         o_discriminators=discriminators,
         o_subfactor=subfactor,
         special_checks=special_checks,
         o_numeric=_serogroup_numeric_o(table),
-        serovar_o=_serovar_o(table),
+        serovar_o={**_serovar_o(table), **extra_o},
         gene_locus=gene_locus,
+        neighbours=_neighbour_rules(neighbour_rules) if neighbour_rules is not None else None,
+        curated_note=(
+            f" {len(curated)} antigen reference(s) are gspec-curated, not"
+            f" upstream: {'; '.join(r['accession'] for r in curated)}."
+            if curated
+            else None
+        ),
         naming_priority=(
             _read_naming_priority(naming_priority) if naming_priority is not None else None
         ),
@@ -1113,6 +1428,7 @@ def import_sistr(
             markers=markers,
             sequences={gene: sequence for gene, _, sequence in pairs},
             k=kmer_k,
+            accessions=accessions,
         )
     if bundle:
         _write_bundle_metadata(
@@ -1121,7 +1437,17 @@ def import_sistr(
             source_label="SISTR antigen database",
             licence="Apache-2.0",
             source_url="https://zenodo.org/records/15078586",
-            dropped_serovars=dropped_serovars,
+            unreachable_serovars=unreachable_serovars,
+            supplement=(
+                (
+                    len(supplement_added),
+                    [str(row["serovar"]) for row in supplement_added],
+                    source_line,
+                )
+                if supplement is not None and supplement_added
+                else None
+            ),
+            curated_references=curated or None,
             attribution=(
                 "SISTR (Salmonella In Silico Typing Resource), PHAC-NML"
                 " (https://github.com/phac-nml/sistr_cmd), database"
@@ -1184,6 +1510,7 @@ def _write_kmerdb(
     markers: dict[str, dict[str, list[str]]],
     sequences: dict[str, str],
     k: int = 27,
+    accessions: Mapping[str, str] | None = None,
 ) -> None:
     """One differential k-mer set per antigen (`gspec.kmerdb/1`).
 
@@ -1202,14 +1529,18 @@ def _write_kmerdb(
             # One representative per other antigen keeps the sidecar small; the
             # subtraction is therefore approximate (documented in the caveats).
             against = [
-                encode_seqid(name, member, f"upstream:{other}", ("antigen",))
+                encode_seqid(
+                    name, member, (accessions or {}).get(member, f"upstream:{other}"), ("antigen",)
+                )
                 for other, member in reps.items()
                 if other != antigen
             ]
             # Set names carry the antigen verbatim (``h2_1,2``), so a caller can
             # report the antigen as the table spells it; ids stay sanitized.
             sets[f"{family}_{antigen}"] = {
-                "of": encode_seqid(name, gene, f"upstream:{antigen}", ("antigen",)),
+                "of": encode_seqid(
+                    name, gene, (accessions or {}).get(gene, f"upstream:{antigen}"), ("antigen",)
+                ),
                 "against": against,
                 "n": 0,
             }
@@ -1242,12 +1573,24 @@ def _family_entries(
     return entries
 
 
-def _write_fasta(dest: Path, name: str, pairs: list[tuple[str, str, str]]) -> None:
-    """gspec/v1 FASTA: id carries db/gene/accession/function, description the antigen."""
+def _write_fasta(
+    dest: Path,
+    name: str,
+    pairs: list[tuple[str, str, str]],
+    *,
+    accessions: Mapping[str, str] | None = None,
+) -> None:
+    """gspec/v1 FASTA: id carries db/gene/accession/function, description the antigen.
+
+    An upstream reference's accession is its antigen under ``upstream:``; a
+    curated one's is the record it was taken from (``accessions`` by gene id).
+    """
     dest.mkdir(parents=True, exist_ok=True)
     with (dest / "sequences").open("w", encoding="utf-8", newline="\n") as handle:
         for gene, antigen, sequence in pairs:
-            header = encode_seqid(name, gene, f"upstream:{antigen}", ("antigen",))
+            header = encode_seqid(
+                name, gene, (accessions or {}).get(gene, f"upstream:{antigen}"), ("antigen",)
+            )
             handle.write(f">{header} antigen {antigen}\n")
             for offset in range(0, len(sequence), 60):
                 handle.write(sequence[offset : offset + 60] + "\n")
@@ -1346,6 +1689,35 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument(
+        "--supplement",
+        type=Path,
+        help=(
+            "SISTR only: a gspec-curated TSV of formula rows the upstream table"
+            " lacks (serovar, serogroup, o_antigen, h1, h2; a '# source:' line is"
+            " required). Appended after the upstream rows, so a shared formula"
+            " keeps its upstream serovar as the call"
+        ),
+    )
+    parser.add_argument(
+        "--antigen-references",
+        type=Path,
+        help=(
+            "SISTR only: a gspec.antigen_references/1 document (scripts/salmonella/"
+            "antigen_references.json) of reference sequences gspec curated for antigens"
+            " upstream has no reference for, each with its INSDC record and citation;"
+            " allowed with --bundle"
+        ),
+    )
+    parser.add_argument(
+        "--neighbour-rules",
+        type=Path,
+        help=(
+            "SISTR only: the panel's neighbour rules (scripts/salmonella/"
+            "neighbour_rules.json) — how the mash neighbours a screen records steer"
+            " the call; without them the panel ignores such rows"
+        ),
+    )
+    parser.add_argument(
         "--bundle",
         action="store_true",
         help=(
@@ -1369,8 +1741,11 @@ def main(argv: list[str] | None = None) -> int:
             o_discriminators=args.o_discriminators,
             o_subfactor=args.o_subfactor,
             naming_priority=args.naming_priority,
+            supplement=args.supplement,
             cross_labels=args.cross_labels,
             extra_refs=args.extra_refs,
+            antigen_references=args.antigen_references,
+            neighbour_rules=args.neighbour_rules,
         )
     else:
         if args.formulas is None:

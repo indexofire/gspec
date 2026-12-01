@@ -32,7 +32,7 @@ call while ``key_kmers`` delivers SNP-level resolution.
 from __future__ import annotations
 
 import struct
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Literal
 
@@ -42,6 +42,10 @@ from gspec.errors import DatabaseError
 from gspec.jsonio import read_json_optional
 
 _BASE_INDEX = {"A": 0, "C": 1, "G": 2, "T": 3}
+
+#: Public read-only view of the two-bit base codes, for hot loops that inline
+#: the rolling hash instead of calling ``iter_canonical_kmer_codes``.
+BASE_INDEX: Mapping[str, int] = _BASE_INDEX
 
 
 def iter_canonical_kmer_codes(sequence: str, k: int) -> Iterator[int]:
@@ -236,6 +240,7 @@ def locus_containment(query: set[int], db_dir: Path, locus_id: str) -> float:
 
 
 __all__ = [
+    "BASE_INDEX",
     "KmerDbDocument",
     "KmerSetSpec",
     "containment_to_identity",

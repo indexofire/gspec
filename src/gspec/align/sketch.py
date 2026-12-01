@@ -23,8 +23,9 @@ allele sketches.
 from __future__ import annotations
 
 import struct
+import threading
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
@@ -81,11 +82,69 @@ def _split_gene(gene: str) -> tuple[str, str]:
 
 
 @dataclass(frozen=True)
+class FamilyMasks:
+    """The bitmask layer over one family's sketches: the fast scoring path.
+
+    Every distinct k-mer code of the family becomes a bit index, and each
+    allele becomes a Python big-int mask over that universe, so a
+    window-versus-allele containment is one C-level ``&`` plus
+    ``int.bit_count`` instead of a set intersection over ~1.5 K hashed probes
+    per allele. Real panels have hundreds of alleles per family (``sen_sero``:
+    651 ``h1`` alleles over a 60 K-bit universe), and a screen scores dozens of
+    windows, which is why the set path measured 1.2 s per genome and this
+    layer runs in milliseconds.
+    """
+
+    bit_of: dict[int, int]
+    entries: tuple[tuple[str, int, int], ...]
+
+
+def _build_masks(sketches: tuple[AlleleSketch, ...]) -> FamilyMasks:
+    """Build one family's bitmask layer (once, with the index)."""
+    universe = sorted({code for sketch in sketches for code in sketch.codes})
+    bit_of: dict[int, int] = {code: bit for bit, code in enumerate(universe)}
+    nbytes = (len(universe) + 7) // 8
+    entries: list[tuple[str, int, int]] = []
+    for sketch in sketches:
+        buf = bytearray(nbytes)
+        for code in sketch.codes:
+            bit = bit_of[code]
+            buf[bit >> 3] |= 1 << (bit & 7)
+        entries.append((sketch.antigen, int.from_bytes(buf, "little"), len(sketch.codes)))
+    return FamilyMasks(bit_of=bit_of, entries=tuple(entries))
+
+
+def _to_mask(codes: frozenset[int], masks: FamilyMasks) -> int:
+    """A window's (or ends') k-mer set as a bitmask over the family universe."""
+    bit_of = masks.bit_of
+    buf = bytearray((len(bit_of) + 7) // 8)
+    for code in codes:
+        bit = bit_of.get(code)
+        if bit is not None:
+            buf[bit >> 3] |= 1 << (bit & 7)
+    return int.from_bytes(buf, "little")
+
+
+@dataclass(frozen=True)
 class SketchIndex:
-    """Every reference allele of one database, grouped by antigen family."""
+    """Every reference allele of one database, grouped by antigen family.
+
+    The bitmask layer (``FamilyMasks``) is built with the index rather than
+    memoized on the sketches: a content-keyed cache of these tuples is a trap
+    under ``--jobs`` — equal-but-distinct index objects make every lookup
+    compare hundreds of ``AlleleSketch`` frozensets (~1 M set probes, ~2.5 s
+    per genome, GIL-serialized), which is what flattened batch parallelism
+    before this field existed.
+    """
 
     k: int
     families: tuple[tuple[str, tuple[AlleleSketch, ...]], ...]
+    masks: Mapping[str, FamilyMasks] = field(init=False, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "masks", {name: _build_masks(sketches) for name, sketches in self.families}
+        )
 
     def of(self, family: str) -> tuple[AlleleSketch, ...]:
         """The sketches of one family (empty when the family is not a panel)."""
@@ -94,12 +153,55 @@ class SketchIndex:
                 return sketches
         return ()
 
+    def scores(self, family: str, window: frozenset[int]) -> dict[str, float]:
+        """``antigen_scores`` over the bitmask layer (identical result)."""
+        masks = self.masks.get(family)
+        if masks is None or not window:
+            return {}
+        wmask = _to_mask(window, masks)
+        best: dict[str, float] = {}
+        for antigen, allele_mask, n_codes in masks.entries:
+            shared = (wmask & allele_mask).bit_count()
+            if not shared:
+                continue
+            fraction = shared / n_codes
+            if fraction > best.get(antigen, 0.0):
+                best[antigen] = fraction
+        return best
 
-@lru_cache(maxsize=8)
+    def affinity(self, family: str, ends: frozenset[int]) -> float | None:
+        """``phase_affinity`` over the bitmask layer (identical result)."""
+        masks = self.masks.get(family)
+        if masks is None or not ends:
+            return None
+        emask = _to_mask(ends, masks)
+        denom = len(ends)
+        return max(
+            ((emask & allele_mask).bit_count() / denom for _, allele_mask, _ in masks.entries),
+            default=0.0,
+        )
+
+
+#: Guards the index build: a thread pool's first genome used to miss the
+#: cache in every worker at once and each build its own copy (GIL-serialized,
+#: so ``--jobs 16`` paid 16x the build before any BLAST ran).
+_INDEX_LOCK = threading.Lock()
+
+
 def allele_sketches(db_dir: Path) -> SketchIndex | None:
     """Per-family allele sketches for one database, plus the k they use.
 
-    Reads the packed ``.full.u64`` arrays ``db build --kmerdb`` materializes: one
+    Built at most once per database per process, under ``_INDEX_LOCK``; the
+    lock wraps the cached lookup so late arrivals find the entry instead of
+    rebuilding it.
+    """
+    with _INDEX_LOCK:
+        return _index_uncached(db_dir)
+
+
+@lru_cache(maxsize=8)
+def _index_uncached(db_dir: Path) -> SketchIndex | None:
+    """Read the packed ``.full.u64`` arrays ``db build --kmerdb`` materializes: one
     entry per reference allele, which is what makes an anchored comparison an
     allele-level question instead of a pool-level one.
     """

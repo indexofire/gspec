@@ -52,6 +52,10 @@ class ScreeningParams(BaseModel, frozen=True):
     - ``allele_sketch`` — annotate each hit with its anchored allele-sketch score
       (``align/sketch.py``), the alignment-free evidence the serotype ranker uses
       to break near-ties. Off by default: it costs one k-mer count per hit.
+    - ``blast_task``/``blast_word_size`` — the BLAST search itself. The defaults
+      are SPEC.md §3 (``blastn`` at BLAST's own word size); a panel may opt into
+      ``megablast``/``dc-megablast`` or a larger word, which changes the
+      alignment shapes every later threshold reads.
     """
 
     db: str
@@ -66,6 +70,8 @@ class ScreeningParams(BaseModel, frozen=True):
     dedup: Literal["query", "subject"] = "query"
     min_aligned_len: int | None = Field(default=None, ge=1)
     allele_sketch: bool = False
+    blast_task: Literal["blastn", "megablast", "dc-megablast"] = "blastn"
+    blast_word_size: int | None = Field(default=None, ge=4, le=30)
 
 
 class Fragment(BaseModel, frozen=True):

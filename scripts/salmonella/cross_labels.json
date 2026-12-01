@@ -30,6 +30,24 @@
       [
         "z35",
         "z52"
+      ],
+      [
+        "z6",
+        "z67"
+      ],
+      [
+        "1,6",
+        "1,6,7"
+      ],
+      [
+        "1,2",
+        "1,2,5"
+      ]
+    ],
+    "o": [
+      [
+        "Y",
+        "Y1"
       ]
     ]
   },
@@ -83,6 +101,38 @@
       "second": "i",
       "containment": 0.9819,
       "shared_kmers": 1465
+    },
+    {
+      "family": "o",
+      "first": "Y",
+      "second": "Y1",
+      "containment": 1.0,
+      "shared_kmers": 0,
+      "note": "hand-registered 2026-11-30: the same O group under two spellings. The White-Kauffmann-Le Minor scheme (9th edition) has one group 'O:48 (Y)'; SISTR's O-antigen FASTAs name their single O:48 allele 'Y' (wzy '36|gb|48|Y'), while its WHO-2007 table spells the serogroup 'Y1' on 66 of the 67 O:48 rows ('Y' only on 'II 48:d:z6'), so SISTR's own antigen-gene step cannot name an O:48 enterica serovar either (Djakarta, Isaszeg and Toucra genomes read 'Y:...' there). Measured on the 24,939-genome corpus: 3 genomes change, each from 'serovar not in the formula table' to its label (Djakarta, Isaszeg, Toucra)."
+    },
+    {
+      "family": "h2",
+      "first": "1,6",
+      "second": "1,6,7",
+      "containment": 1.0,
+      "shared_kmers": 1501,
+      "note": "hand-registered 2026-11-30: the fljB of eight serovar Oakland genomes (6,7:z:1,6,7; 6 NCBI assemblies and 2 PubMLST, cgMLST Oakland) is identical to the declared 1,6 reference h2_1_6__2 (SISTR 'HM142055.1|1,6', GenBank HM142055.1, strain CDC_02_51, 3,10:-:1,6; McQuiston et al. 2011, J Clin Microbiol 49:565): BLAST identity 100 pct over 1,521 bp, 1,501 shared 21-mers; the nearest other 1,6 reference shares 0.986. The 1,6 and 1,6,7 antigens are one sequence under two labels, so no reference can separate them. Measured on the 24,939-genome corpus: 9 genomes change, all '6,7:z:1,6 (serovar not in the formula table)' -> Oakland; Kentucky-like and Poona-like 1,6 reads keep their own rows (exact match first)."
+    },
+    {
+      "family": "h2",
+      "first": "z6",
+      "second": "z67",
+      "containment": 1.0,
+      "shared_kmers": 1483,
+      "note": "hand-registered 2026-11-30: the phase-2 flagellin of serovar Franken's reference strain (GenBank AY353354, CDC str.2570, /note='flagellin antigen z67'; McQuiston et al. 2004, J Clin Microbiol 42:1923) is identical to the declared z6 reference h2_z6__21 (SISTR 'SRR1643114|z6'): 1,503 bp, 1,483 shared 21-mers; the nearest other z6 reference shares 0.972. z67 is a z6 flagellin under another label. Measured on the 24,939-genome corpus: no PHENOTYPE changes (no genome reads the formula of a z67 row with a z6 phase 2; Franken's own row z6:z67 stays out of reach because two phases reading one antigen name are one gene seen twice, and the 8 NCBI California genomes carry no second flagellin gene at all)."
+    },
+    {
+      "family": "h2",
+      "first": "1,2",
+      "second": "1,2,5",
+      "containment": 0.641,
+      "shared_kmers": 962,
+      "note": "hand-registered 2026-11-30: the fljB of three serovar Dortmund genomes (3,10:z41:1,2,5; GCA_007258805.1, GCA_007414785.1, PubMLST 14052, identical to each other) reads as 1,2 at 97.70 pct identity to the nearest declared 1,2 reference (h2_1_2__29; 21-mer containment 0.641, 962 shared), and a serovar Detmold genome (1,9,46:a:1,2) carries the same allele at 99.74 pct: the sequence is a 1,2 allele under both labels. Tried as a reference of its own on the 24,939-genome corpus it stole 10 calls (Detmold -> Paratyphi A, two monophasic Typhimurium -> unnamed, four monophasic genomes gained a spurious phase 2, Typhimurium and Stanley lost phase 1), so it is not a reference; as a widening class it changes 3 genomes, all '3,10:z41:1,2 (serovar not in the formula table)' -> Dortmund. Melaka (1,6,14,25:b:1,2,5) keeps reading Hull, whose row 16:b:1,2 matches first."
     }
   ]
 }

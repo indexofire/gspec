@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, TypeVar, cast
 
 from gspec.db.core import Database
-from gspec.errors import DependencyError, GspecError
+from gspec.errors import DependencyError, GspecError, UsageError
 from gspec.report import ScreeningParams
 
 if TYPE_CHECKING:
@@ -404,6 +404,19 @@ def run_blast_gseek(
     debug: bool = False,
 ) -> list[BlastRow]:
     """Run one normalized query through gseek's BLAST adapter."""
+    if params.blast_task != "blastn" or params.blast_word_size is not None:
+        # The bridge issues the SPEC.md §3 invocation only; silently screening
+        # with another task than the panel asked for is not an option.
+        raise UsageError(
+            "blast_task/blast_word_size are not supported by the gseek engine",
+            code="BLAST_OPTION_UNSUPPORTED",
+            context={
+                "blast_task": params.blast_task,
+                "blast_word_size": ""
+                if params.blast_word_size is None
+                else str(params.blast_word_size),
+            },
+        )
     max_targets = 10000
     gseek_params: dict[str, object] = {
         "task": "blastx-fast" if dbtype == "prot" else "blastn",

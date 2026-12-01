@@ -92,10 +92,11 @@ Two conversion steps keep the panel usable:
   before it: the `1,2` class also reaches `1,5` rows).
 
 The remaining 41 rows name alleles that SISTR's reference FASTAs themselves do
-not contain (`z67`, `z91`, `g,m,t`, …). `gspec db info -d sen_sero` shows
-the Apache-2.0 attribution; `tests/test_sen_sero.py` pins the numbers and
-exercises Typhimurium, the phase-off alias (Paratyphi A) and the partial
-formula end to end.
+not contain (`z67`, `z91`, `g,m,t`, …); since 2026-11-30 they are kept and
+marked `unreachable` instead of being dropped — see the dated section below.
+`gspec db info -d sen_sero` shows the Apache-2.0 attribution;
+`tests/test_sen_sero_v2.py` pins the numbers and exercises Typhimurium, the
+phase-off alias (Paratyphi A) and the partial formula end to end.
 
 (The SISTR database is distributed as the Zenodo tarball
 `SISTR_V_1.1.3_db.tar.gz`; zenodo.org answered **403** from the environment this
@@ -1051,9 +1052,20 @@ cluster (see the comparative-genomics result above).
 1. Report **both names** for a one-to-many formula, and declare which one is the
    primary so the behaviour does not depend on row order. Shipped as
    `scripts/salmonella/naming_priority.json` (three rules, each with the papers
-   that justify it); the engine renames a twin (`Hindmarsh → Bovismorbificans`,
-   `Bardo → Newport`) and prefers the primary when one row carries both names,
-   capping the call at `medium` because a renamed twin is a resolved ambiguity.
+   that justify it, plus two added on 2026-11-27 with `report: all` that name
+   every serovar of the formula — `Panama or Houston`, `Paratyphi C or
+   Choleraesuis or Typhisuis`, plus two added on 2026-11-29 — `Gallinarum over
+   Pullorum`, the scheme listing Pullorum as a biovar of Gallinarum, and
+   `Corvallis over Chailey` for the read `C2-C3:z4,z23:-`); the engine renames a
+   twin (`Hindmarsh → Bovismorbificans`, `Bardo → Newport`) and prefers the primary
+   when one row carries both names, capping the call at `medium` because a renamed
+   twin is a resolved ambiguity. The Corvallis rule is the first with a scope
+   (`scope: h2_absent`): `C2-C3:z4,z23:-` is reached through the H2-may-be-missing
+   rows of Corvallis (`8,20:z4,z23:z6`) and Chailey (`6,8:z4,z23:e,n,z15`) alike
+   and the O call stops at the group, so row order used to name Chailey with its
+   O (`6,8`) on every such read (56 of 18,970 RefSeq assemblies; the 28 labelled
+   ones are all Corvallis, and SeqSero2 reads their O as 8). Unscoped the rule
+   would also take a Chailey read on its own phase 2, which stays Chailey.
 2. Pick a **primary** by nomenclature convention only, and say so:
    `Goldcoast` before `Brikama`, `Bovismorbificans` before `Hindmarsh`,
    `Newport` before `Bardo` (WHO-2007 lists the common member first), with the
@@ -1142,6 +1154,208 @@ O rows differ: Litchfield `6,8` / Pakistan `8`; Albany `8,20` / Duesseldorf
 `8,20`. So 26SAL0523 stays `C2-C3:l,v:1,2` until an O:6 marker exists, and the
 13-genome twins stay `C2-C3`. The panel carries a `serovar_o` map (2,659 WHO
 rows) written by `import_upstream.py`. Full suite: 1663 passed.
+
+## 2026-11-24: the monophasic Typhimurium formula is named
+
+SISTR's WHO-2007 table carries `1,4,[5],12:i:-` — the monophasic variant of
+Typhimurium — with its own formula in the `Serovar` column, so the import shipped
+the row as `I 1,4,[5],12:i:-` and every such genome came back as a bare formula.
+On the 18,970 RefSeq assemblies of `refseq_all` that was the single most common
+call after the major serovars (1,710 genomes, 9.0 %). Of the 872 that carry a
+label, RefSeq writes `Typhimurium` for 418 and the formula itself — in one of
+several spellings (`4,[5],12:i:-`, `1,4,[5],12:i:-`, `4,5,12:i`, …) — for 450;
+SISTR says `Typhimurium`, and SeqSero2 prints the bare formula (`I 4,[5],12:i:-`).
+
+`import_upstream.py` now renames the label through `SEROVAR_RENAMES` (the
+`SIMILARITY_GROUP_FIXES` pattern: a deliberate, auditable deviation from the
+upstream table): the formula row, the `oafA` special check keyed on it, any
+`naming_priority` rule, and `serovar_o`, which already mapped the formula to
+`_1_,4,[5],12` and now maps the name. The name is `Typhimurium monophasic variant`.
+Re-typing the saved `refseq_all` screen tables changed exactly those 1,710 calls
+(plus the candidate order in 217 unresolved rows, which sort by name) and no
+`FORMULA` or `CONFIDENCE`; the bundled `serotype.json` was patched with the same
+function, and its formatting is byte-identical to the importer's writer.
+
+## 2026-11-27: the monophasic Heidelberg formula keeps its formula and gains a note
+
+`1,4,[5],12:r:-` sits in the WHO-2007 table next to Heidelberg (`4,[5],12:r:1,2`)
+without a serovar name of its own, so the panel reports it as the formula
+`I 1,4,[5],12:r:-`. The question was whether genomes that read `r:-` carry a
+phase-2 allele the panel cannot see. They do not. Six RefSeq genomes labelled
+`4,[5],12:r:-` (all ST15) split three/three. Three carry `fljB(1,2)` and `fljA`,
+100 % identical to the panel's references, and read `r:1,2` — the assembler only
+splits the gene over 3–4 contigs, because `fliC` and `fljB` share their ends.
+The other three carry a single flagellin gene, `fliC(r)`, and no `fljB` or `fljA`
+sequence at all (the `fljA` probe finds nothing even at 60 % identity); `hin` is
+intact but inverted relative to LT2, flanked by an IS26-family transposase and an
+integrase, and the strains carry `aadA1`, `aac(3)-VIa` and `arsC`. That is the
+event Li et al. 2021 (*Front. Microbiol.* 12:777817) closed with PacBio in two
+`I 4,[5],12:r:-` strains: an IncHI2 plasmid fragment integrated in the chromosome
+where Heidelberg carries `fljB`.
+
+It is an individual case, so the formula is not given a serovar name; the row
+carries the literature name of its strains as a note instead. `o_subfactor.json`
+→ `special_checks` gains an entry for `I 1,4,[5],12:r:-` with no `markers`. The
+engine annotates a marker-less check whenever its serovar is the call; such a
+check must name a formula row and leave `when`/`versus` unset. The bundled
+`serotype.json` was patched with the same entry, written with the importer's
+serialisation (the file round-trips byte for byte through
+`json.dumps(document, indent=2)`).
+
+Lessons for the next case of this kind. A locus script anchored on the gene that
+is missing locates its paralog instead: anchored on `fljB`, the first pass read
+the `fliC` locus (the 5' ends of flagellin genes are ~95 % identical) and looked
+like a truncated `fljB`. Anchor on a gene that is always there (`hin`), and probe
+for the gene itself at low stringency before calling a new allele. The three
+`r:-` assemblies come from one submission, so the deletion rests on the absent
+single-copy `fljA` and on the long-read study, not on read data of these strains.
+The analysis scripts, NCBI annotations and outputs are archived outside the
+repository (`heidelberg_fljb/` in the local data tree).
+
+## 2026-11-30: unresolvable rows are kept and marked; the scheme's missing 13 serovars are added
+
+Two changes to the bundled panel's formula table (2,541 -> 2,781 rows), both about names the
+panel did not know:
+
+**Rows that cannot be called stay in the table.** The conversion dropped every row whose
+antigen has no reference sequence in SISTR's antigen FASTAs — 227 rows, 220 serovars (Uccle,
+Buckeye, Dortmund, Oakland, Aarhus, ...: the O:54 and O:48 groups, phase 1 `z44`/`z60`/`z91`,
+phase 2 `1,2,5`/`1,6,7`/`z64`) — on the ground that a row nothing can reach is dead weight.
+But the names vanished with them, from the panel and from everything that reads names from
+it (a staged-library label rule that resolves NCBI labels through the panel left these 52
+scheme names as "kept as labelled"). They are kept now and carry `unreachable` with the
+families concerned (an optional field of a formula row, in family order). The guarantee that
+such a row is never called is structural, not a filter: a token with no reference is never
+read, and an undecided O widens only to the declared serogroups, so the lookup cannot reach
+the row. The document refuses a mark that is not true (`unreachable` on a token a reference
+or a similarity class can reach), so a reference added later cannot leave a stale mark.
+
+**13 serovars of the White-Kauffmann-Le Minor scheme, 9th edition (2007), are added.**
+SISTR's WHO-2007 table has 2,660 rows and is not the complete scheme: the scheme's
+alphabetical list of subsp. enterica names has 13 that the table lacks — Amberg, Aminatu,
+Bahrenfeld, Chichiri, Lindern, Madelia, Martonos, Masembe, Midway, Moussoro, Oxford,
+Schleissheim, Soahanina. They are gspec-curated rows (`wkl9_2007_supplement.tsv`, read with
+`--supplement`; its `# source:` line travels into `info.json` and `bundled.json`) and go
+**after** the upstream rows, because ten of them are twins of an upstream serovar: the same
+H phases with O factors that differ inside serogroup H or E1 (Midway `6,14,24:d:1,7` beside
+Florida `[1],6,14,[25]:d:1,7`; Bahrenfeld beside Onderstepoort; Soahanina beside Sundsvall).
+The panel keys O by serogroup letter and cannot tell such twins apart, so the first-declared
+name stays the call and the twin rides in RUNNER_UP — the same convention the panel already
+applies to Muenchen/Virginia. Only Aminatu, Masembe and Oxford have a formula of their own.
+Their O formulas (the scheme's spelling, lysogenic factors underlined) go into `serovar_o`.
+
+How it was done, and how to redo it:
+
+```bash
+# a converted panel: mark, restore the dropped upstream rows, append the supplement, in place
+python scripts/salmonella/complete_formulas.py --dest src/gspec/data/dbs/sen_sero \
+    --source .../site-packages/sistr/data --supplement scripts/salmonella/wkl9_2007_supplement.tsv
+# widening classes, any curated reference and the neighbour rules, in place: marks recomputed,
+# notes updated, idempotent
+python scripts/salmonella/add_antigen_references.py --dest src/gspec/data/dbs/sen_sero \
+    --cross-labels scripts/salmonella/cross_labels.json \
+    --neighbour-rules scripts/salmonella/neighbour_rules.json
+# a fresh conversion does the same by itself (no row is dropped any more)
+python scripts/salmonella/import_upstream.py sistr --source .../sistr/data \
+    --dest <dir> --name sen_sero --bundle --supplement scripts/salmonella/wkl9_2007_supplement.tsv \
+    --o-discriminators scripts/salmonella/o_discriminators.json \
+    --o-subfactor scripts/salmonella/o_subfactor.json \
+    --naming-priority scripts/salmonella/naming_priority.json \
+    --cross-labels scripts/salmonella/cross_labels.json \
+    --neighbour-rules scripts/salmonella/neighbour_rules.json
+```
+
+Both routes give the same formula table (checked row by row, marks included). The in-place
+route exists because **a fresh import does not reproduce the committed panel**: the committed
+`serotype.json` carries edits made after its conversion — 613 `serovar_o` entries with the
+lysogenic O factors underlined by hand, and hand-set `screen.json` — which the importer does
+not (yet) generate. Rebuild by import only after those edits are moved into the importer.
+
+Measured on the saved screen tables (18,970 RefSeq assemblies; the 5,969 assemblies fetched
+for the rare serovars), old panel against new:
+
+| | PHENOTYPE | FORMULA | CONFIDENCE | RUNNER_UP |
+|---|---|---|---|---|
+| RefSeq 18,970 | 2 | 2 | 44 | 44 |
+| fetched 5,969 | 0 | 0 | 151 | 177 |
+
+The two PHENOTYPE changes: `3,10:a:1,7` is Oxford (was "serovar not in the formula table"),
+and one assembly whose phase 1 ties between `a` and `l,v` at identical evidence is now
+ambiguous (Give 0.9994, Oxford 0.9994) where the `a` reading used to match no row and `l,v`
+won by default. The confidence changes are the shared-row rule doing its work: an assembly of
+one of the ten twin formulas now reads medium instead of high, with the twin as RUNNER_UP —
+the panel cannot tell Florida from Midway, and now says so.
+
+## 2026-11-30: the antigens without a reference — what was found, and what is usable
+
+The 227 rows the previous section keeps marked name, for subsp. *enterica*, 16 antigens that
+SISTR's antigen FASTAs carry no reference for (41 serovars): the O:54 group and the O:48 group
+(spelled `Y1`), phase 1 `z44`, `z60`, `z91`, `g,z63`, `g,z85`, `z71`, `g,(t)`, and phase 2
+`1,2,5`, `1,6,7`, `z67`, `z44`, `z64`, `1,(2),5`, `1,(2),7`. Every public source was searched
+for a reference sequence of each, and every candidate was measured on the corpus before it
+was allowed into the panel.
+
+**Sources.** SISTR's FASTAs and SeqSero2's allele database (GPL — read to see what exists, never
+shipped); GenBank: the CDC reference-strain flagellin genes of McQuiston et al. 2004 (*J Clin
+Microbiol* 42:1923; AY3532xx–AY3535xx, 287 records with `/serotype` and
+`/note="flagellin antigen …"`) and 2011 (*J Clin Microbiol* 49:565; HM1419xx–HM1420xx, 90
+records), and the Institut Pasteur WHOCC's one record for a new antigen (GQ280905, `z91`);
+genomes: the NCBI assemblies of each serovar (30 of the 41 serovars have none), SISTR's
+reference-genome list (California 6, Oakland 4, Dortmund 2, Toucra 2) and PubMLST. Working
+files: `o_antigen_analysis/missing_antigens/` under the Salmonella data area.
+
+**What each antigen turned out to be.**
+
+| Antigen | Serovars | Reference found | Nearest declared antigen | Outcome |
+|---|---|---|---|---|
+| O `Y1` (O:48) | 8 | SISTR's own O:48 `wzy`, named `Y` in its FASTA; its table spells the group `Y1` on 66 of 67 O:48 rows | `Y` — the same allele | **widening class `Y`/`Y1`**. The scheme has one group "O:48 (Y)"; SISTR's antigen-gene step cannot name an O:48 enterica serovar either |
+| H2 `1,6,7` | Oakland | `fljB` of 8 Oakland genomes (6 NCBI, 2 PubMLST; cgMLST Oakland); GenBank HM142055.1 (CDC_02_51, `3,10:-:1,6`) | `1,6`, **identical** (1,521 bp, 1,501 shared 21-mers; the nearest other `1,6` reference shares 0.986) | **class `1,6`/`1,6,7`**. SeqSero2 names Oakland because it composes phase 2 from single factors; SISTR reads `C1:z:1,6` |
+| H2 `z67` | Franken, California | GenBank AY353354 (Franken, CDC str.2570) | `z6`, **identical** (1,503 bp, 1,483 shared 21-mers; nearest other `z6` 0.972) | **class `z6`/`z67`**. No PHENOTYPE changes on the corpus: the 8 NCBI California genomes carry no second flagellin gene at all, and Franken's own row (`z6:z67`) reads one antigen name in both phases, which the engine treats as one gene seen twice |
+| H2 `1,2,5` | Dortmund, Melaka | `fljB` of three Dortmund genomes (GCA_007258805.1, GCA_007414785.1, PubMLST 14052; identical) | `1,2`, 97.70 % | **class `1,2`/`1,2,5`**: the Dortmund genomes read `1,2`, and a Detmold genome (`1,9,46:a:1,2`) carries the same allele at 99.74 % — one sequence under both labels |
+| H1 `z44` | Bulovka, Quinhon | GenBank AY353512 (Bulovka), AY353513 (Quinhon) | `k` 97.98 % / `z` 99.13 % | **not usable.** Added as references they took 7 calls: the `k` of Texas, Memphis, Claibornei and Zanzibar is 99.5–99.7 % identical to AY353512 but only 97.98 % to SISTR's `k` references, and Poona's `z` is closer to AY353513 (99.06 %) than to any `z` reference |
+| H1 `z91` | Mygdal | GenBank GQ280905 (Institut Pasteur IP 9398/03; a partial CDS of 1,277 bp) | `b` 98.12 % | **not usable.** Paratyphi B's `b` is 98.90 % identical to it and 98.59 % to the nearest `b` reference: 23 Paratyphi B assemblies read `z91` and go unnamed, as do Wandsworth and a truncated Paratyphi B (the shorter reference covers more of a cut gene) |
+| O `O:54` | 14 | none. The scheme's reference strain, Borreze SA20041063 (NML's closed genome GCF_001975345.1, "Generation of closed reference genomes for Salmonella"), carries a **group-B `rfb` cluster** (wzx 100 % / 100 %, wzy 100 % / 99.92 % to the B references); all three tools call it Agona (same H1 `f,g,s`) | B, 100 % | **not a `wzx`/`wzy` antigen.** The 9th edition states that factor O:54 is plasmid-determined in 8 of the 14 serovars (lost with the plasmid: Tonev, Winnipeg, Poeseldorf, Ochsenwerder, Steinwerder, Canton, Barry, Newholland); no O-antigen gene record of O:54 exists in GenBank, SeqSero2 or SISTR |
+| H2 `z44` | Epalinges | the 4 Epalinges assemblies carry **one** flagellin gene (the `l,w` phase 1); no phase-2 gene | — | not readable from genomes |
+| H1 `z60`, `g,z63`, `g,z85`, `z71`, `g,(t)`; H2 `z64`, `1,(2),5`, `1,(2),7` | 10 | none: no gene record, no assembly (Aesch, Antarctica, Rosenberg, Delmenhorst, Riggil, Oakey, Aarhus, Thayngen, Surrey, Bilu) | — | stay unreachable until a strain is sequenced (EnteroBase, or the reference strains themselves) |
+
+The scheme's notation matters here: in the 9th edition `( )` marks a factor that is **weakly
+agglutinable but present** and `[ ]` one that may be absent — so `1,(2),5`, `1,(2),7` and
+`g,(t)` are antigens of their own and are not folded into the bracket-spelled classes
+(`1,[2],5`, `g,[m],[s],[t]`).
+
+**Measured.** Both corpora (18,970 RefSeq assemblies, the 5,969 fetched for the rare serovars)
+were screened against a database carrying the four candidate references, and each screen table
+was typed with a panel variant — the baseline (references in the database, panel unchanged; it
+reproduces the production typing genome for genome), the four classes, AY353512 alone, and all
+four references. Change tables: `o_antigen_analysis/missing_antigens/regression/` beside the
+working files. PHENOTYPE changes against the baseline:
+
+| Panel variant | RefSeq 18,970 | fetched 5,969 |
+|---|---|---|
+| the four widening classes — what shipped | 2: Djakarta S-1087 and one Oakland, each "not in the formula table" before | 13: 8 Oakland, Isaszeg, Toucra, 3 Dortmund, each "not in the formula table" before |
+| AY353512 as `z44`, alone | 0 (one assembly drops from high to medium confidence) | 8: 4 Texas, 2 Memphis, Claibornei and Zanzibar lose their calls |
+| all four candidate references | 42 | 26 |
+| … read through `z91`: Paratyphi B's `b` becomes `z91` (23 unnamed, one "Mygdal"), Wandsworth, Georgia, two `45:b:-` | 25 | 3 |
+| … read through `z44`: Poona's `z` (6), Texas, Memphis, Claibornei (5), and the Oakland-like `6,7:z:1,6` whose phase-1 tie falls through the phase-2-absent alias onto Bulovka (8) | 7 | 13 |
+| … read through `1,2,5`: Detmold → Paratyphi A, Okerara, Stanley → Paratyphi B, two monophasic Typhimurium → unnamed, four monophasic genomes gain a phase 2, Dublin, Limete, Stormont → unnamed | 10 | 10 |
+
+A reference changes calls outside its own serovar as soon as some common serovar's allele is
+closer to it than to that serovar's own references — which is what "sits inside the allelic
+diversity of" means, and why a BLAST distance to the nearest reference is not enough.
+
+**Rule for a curated reference.** Add it through `import_upstream.py --antigen-references`
+(`scripts/salmonella/antigen_references.json`, a `gspec.antigen_references/1` document: family,
+antigen, sequence, the INSDC record, its citation, and the measured distance to the nearest
+declared antigen) or, for the bundled panel, `scripts/salmonella/add_antigen_references.py`,
+then screen both corpora against the rebuilt database and diff the typing tables against the
+production ones. A candidate is a reference only if every PHENOTYPE change is a genome of its
+own serovar; anything else is a label of a sibling antigen's sequence and belongs in
+`cross_labels.json` as a widening class (the audited pair with its evidence) — or nowhere.
+
+**Result.** 158 rows (152 serovars; 28 of subsp. *enterica*) stay marked `unreachable`, 69
+rows fewer; 2,623 of the 2,781 rows are callable. `sequences` and `kmer.json` are unchanged
+— no reference was added — and the four classes are in `cross_labels.json`, applied in place
+with `add_antigen_references.py --cross-labels`.
 
 ## Provenance
 

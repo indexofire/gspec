@@ -1,5 +1,7 @@
 """Unit tests for hit processing (SPEC.md §4, exact processing order)."""
 
+from collections.abc import Callable
+
 import pytest
 
 from gspec.align.blast import BlastRow
@@ -332,6 +334,81 @@ def test_union_still_adds_disjoint_blocks_of_one_split_locus() -> None:
     assert hit.sequence == "ctg1,ctg2"
 
 
+def test_the_true_partial_site_beats_a_full_length_paralog_placement() -> None:
+    """Given a reference aligned full-length to a paralog at ~82 % and partially
+    (74 %) to its own site at 99.9 %, When union coverage folds the subject,
+    Then the own site survives.
+
+    Measured on 20 NCBI Newport genomes: the ``fljB`` locus aligned to an
+    ``fliC`` ``e,h`` reference over all 1,510 bases at 82.1 %, the true ``fliC``
+    site aligned 388-1510 at 99.9 %. A raw length x identity rank kept the
+    paralog (1,461 ungapped x 82.1 > 1,121 x 99.9), the true block was dropped,
+    ``h1_z39`` was left as the best phase-1 antigen and the genomes typed
+    ``6,8:z39:1,2`` — a serovar the formula table does not have.
+    """
+    from gspec.align.blast import union_hits
+
+    rows = [
+        row(
+            qseqid="ctg",
+            qstart=14284,
+            qend=15804,
+            qlen=70901,
+            sstart=1,
+            send=1510,
+            slen=1510,
+            pident=82.08,
+            length=1510,
+            gaps=49,
+        ),
+        row(
+            qseqid="ctg",
+            qstart=285648,
+            qend=286769,
+            qlen=70901,
+            sstart=1510,
+            send=388,
+            slen=1510,
+            sstrand="minus",
+            pident=99.911,
+            length=1122,
+            gaps=1,
+        ),
+    ]
+    (hit,) = union_hits(rows, mincov=45.0, min_aligned_len=None, default_db="panel")
+    assert hit.identity_pct == pytest.approx(99.911)
+    assert hit.coverage_pct == pytest.approx(100.0 * 1123 / 1510)
+    assert (hit.start, hit.end) == (285648, 286769)
+
+
+def test_placements_within_the_identity_margin_keep_the_longer_block() -> None:
+    """Two placements 2.4 identity points apart are the same evidence: the
+    better-observed (longer) block wins, as it always did — identity only
+    decides outright beyond ``_ALTERNATE_IDENTITY_MARGIN``."""
+    from gspec.align.blast import union_hits
+
+    rows = [
+        row(
+            qstart=1, qend=1500, qlen=1500, sstart=1, send=1500, slen=1500, pident=97.5, length=1500
+        ),
+        row(
+            qseqid="contig2",
+            qstart=100,
+            qend=399,
+            qlen=2000,
+            sstart=1,
+            send=300,
+            slen=1500,
+            pident=99.9,
+            length=300,
+        ),
+    ]
+    (hit,) = union_hits(rows, mincov=45.0, min_aligned_len=None, default_db="panel")
+    assert hit.identity_pct == 97.5
+    assert hit.coverage_pct == 100.0
+    assert hit.sequence == "contig1"
+
+
 def test_union_drops_a_block_that_only_partly_overlaps_a_better_placement() -> None:
     """A block overlapping ~36 % of a better placement is a paralogous remnant,
     not a fragment of the same locus.
@@ -380,3 +457,402 @@ def test_union_drops_a_block_that_only_partly_overlaps_a_better_placement() -> N
     assert hit.sequence == "ctg1,ctg3"
     assert hit.coverage_pct == pytest.approx(60.1)
     assert hit.identity_pct == pytest.approx(99.75, abs=0.01)
+
+
+def test_union_joins_a_locus_broken_across_overlapping_contigs() -> None:
+    """Given a reference whose left part ends one contig and whose right part starts
+    the next contig inside that overlap, When union coverage folds the subject, Then
+    both blocks count.
+
+    Measured on four Paratyphi A genomes (``wzx``, 1,299 bp): one contig ended with
+    bases 1-1,097 and the next began with 987-1,299, both at 100 % identity. The
+    111-base overlap passed the alternate-placement gate and the shorter block lost,
+    so the A references stopped at 84.45 % coverage while the 99 %-identical D1/D2
+    references happened to be visited in the other order and reached 100 %. The O
+    call went to D2 and the strains typed Detmold.
+    """
+    from gspec.align.blast import union_hits
+
+    rows = [
+        row(
+            qseqid="contigA",
+            qstart=171946,
+            qend=173042,
+            qlen=173042,
+            sstart=1,
+            send=1097,
+            slen=1299,
+            length=1097,
+        ),
+        row(
+            qseqid="contigB",
+            qstart=1,
+            qend=313,
+            qlen=2610,
+            sstart=987,
+            send=1299,
+            slen=1299,
+            length=313,
+        ),
+    ]
+    (hit,) = union_hits(rows, mincov=45.0, min_aligned_len=None, default_db="panel")
+    assert hit.coverage_pct == 100.0
+    assert hit.identity_pct == 100.0
+    assert hit.sequence == "contigA,contigB"
+
+
+def test_the_contig_junction_is_read_on_the_minus_strand_and_a_few_bases_short() -> None:
+    """The same junction on the minus strand, each block stopping a few bases short
+    of its contig end: there reference-left is a block's right end, and BLAST does
+    not reach the few terminal bases an assembler leaves unresolved."""
+    from gspec.align.blast import union_hits
+
+    rows = [
+        row(
+            qseqid="contigC",
+            qstart=11,
+            qend=1107,
+            qlen=2610,
+            sstart=1097,
+            send=1,
+            slen=1299,
+            length=1097,
+            sstrand="minus",
+        ),
+        row(
+            qseqid="contigD",
+            qstart=6,
+            qend=318,
+            qlen=318,
+            sstart=1299,
+            send=987,
+            slen=1299,
+            length=313,
+            sstrand="minus",
+        ),
+    ]
+    (hit,) = union_hits(rows, mincov=45.0, min_aligned_len=None, default_db="panel")
+    assert hit.coverage_pct == 100.0
+    assert hit.identity_pct == 100.0
+    assert hit.sequence == "contigC,contigD"
+
+
+def test_the_contig_junction_needs_no_shared_contig_orientation() -> None:
+    """The two contigs of a junction carry no common orientation. Measured on a
+    Paratyphi A genome whose left block lay on the plus strand and ended its
+    contig, while the right block lay on the minus strand and also ended its
+    contig: it begins that contig once read in the gene's orientation."""
+    from gspec.align.blast import union_hits
+
+    rows = [
+        row(
+            qseqid="contigA",
+            qstart=171890,
+            qend=172986,
+            qlen=172986,
+            sstart=1,
+            send=1097,
+            slen=1299,
+            length=1097,
+        ),
+        row(
+            qseqid="contigB",
+            qstart=548,
+            qend=860,
+            qlen=860,
+            sstart=1299,
+            send=987,
+            slen=1299,
+            length=313,
+            sstrand="minus",
+        ),
+    ]
+    (hit,) = union_hits(rows, mincov=45.0, min_aligned_len=None, default_db="panel")
+    assert hit.coverage_pct == 100.0
+    assert hit.identity_pct == 100.0
+    assert hit.sequence == "contigA,contigB"
+
+
+@pytest.mark.parametrize(
+    "remnant",
+    [
+        # nested inside the accepted block: it adds no reference interval
+        lambda: row(
+            qseqid="contigE",
+            qstart=1,
+            qend=223,
+            qlen=223,
+            sstart=875,
+            send=1097,
+            slen=1299,
+            length=223,
+        ),
+        # reaches beyond, but sits inside its contig: the bases before it would have
+        # aligned too, were it the same locus
+        lambda: row(
+            qseqid="contigF",
+            qstart=500,
+            qend=812,
+            qlen=2610,
+            sstart=987,
+            send=1299,
+            slen=1299,
+            length=313,
+        ),
+        # at a contig end, but ten identity points away: another gene's copy
+        lambda: row(
+            qseqid="contigB",
+            qstart=1,
+            qend=313,
+            qlen=2610,
+            sstart=987,
+            send=1299,
+            slen=1299,
+            length=313,
+            pident=90.0,
+        ),
+    ],
+)
+def test_only_the_two_sides_of_a_contig_junction_are_joined(
+    remnant: Callable[[], BlastRow],
+) -> None:
+    """A block overlapping an accepted one is still an alternate placement unless it
+    is the other side of a contig junction carrying the same allele: nested,
+    interior and divergent blocks are dropped as before."""
+    from gspec.align.blast import union_hits
+
+    rows = [
+        row(
+            qseqid="contigA",
+            qstart=171946,
+            qend=173042,
+            qlen=173042,
+            sstart=1,
+            send=1097,
+            slen=1299,
+            length=1097,
+        ),
+        remnant(),
+    ]
+    (hit,) = union_hits(rows, mincov=45.0, min_aligned_len=None, default_db="panel")
+    assert hit.sequence == "contigA"
+    assert hit.coverage_pct == pytest.approx(100.0 * 1097 / 1299)
+    assert hit.identity_pct == 100.0
+
+
+def test_a_disjoint_block_far_less_identical_is_not_part_of_the_gene() -> None:
+    """Given a reference whose gene lies on three contigs and a block from the middle
+    of a fourth, far less identical, When union coverage folds the subject, Then the
+    block on the fourth contig is left out.
+
+    Which additive blocks are pieces of the gene is a question of place, not of
+    identity: the pieces of one gene do NOT agree in identity, because a reference
+    allele can differ from the genome's allele over one end of the gene (measured on
+    a Typhimurium genome: the 5' 289 bp of a split `fljB` was 96.19 % identical to
+    one `1,2` reference and 99.50 % to the rest of the same gene). A gene the
+    assembly broke reaches a contig end; a block that reaches none lies in another
+    locus and is kept only on the anchor's own evidence. Measured on a Typhimurium
+    genome: `fljB` `1,2` pieces at 99.9-100 % on three contigs took a 428 bp block
+    at 85.6 % from the middle of another contig into their union and read 95.7 %
+    identical over 100 % — low enough to lose their own phase to a 98 %-identical
+    half-covered cross-reaction.
+    """
+    from gspec.align.blast import union_hits
+
+    rows = [
+        row(
+            qseqid="ctgA",
+            qstart=1,
+            qend=867,
+            qlen=977,
+            sstart=336,
+            send=1202,
+            slen=1509,
+            length=867,
+            pident=99.885,
+        ),
+        row(
+            qseqid="ctgB",
+            qstart=877,
+            qend=1149,
+            qlen=1149,
+            sstart=1,
+            send=273,
+            slen=1509,
+            length=273,
+        ),
+        row(
+            qseqid="ctgC", qstart=1, qend=284, qlen=284, sstart=163, send=446, slen=1509, length=284
+        ),
+        row(
+            qseqid="ctgD",
+            qstart=1439,
+            qend=1867,
+            qlen=2579,
+            sstart=1509,
+            send=1081,
+            slen=1509,
+            length=428,
+            pident=85.581,
+            sstrand="minus",
+        ),
+    ]
+    (hit,) = union_hits(rows, mincov=45.0, min_aligned_len=None, default_db="panel")
+    assert hit.sequence == "ctgA,ctgB,ctgC"
+    assert hit.coverage_pct == pytest.approx(100.0 * 1202 / 1509)
+    assert hit.identity_pct == pytest.approx((273 * 100.0 + 284 * 100.0 + 867 * 99.885) / 1424)
+
+
+def test_a_disjoint_block_within_the_margin_is_still_added() -> None:
+    """The same layout with the block on the fourth contig 2.4 points under the
+    anchor: it carries the anchor's own evidence, so it is still added."""
+
+    from gspec.align.blast import union_hits
+
+    rows = [
+        row(
+            qseqid="ctgA",
+            qstart=1,
+            qend=867,
+            qlen=977,
+            sstart=336,
+            send=1202,
+            slen=1509,
+            length=867,
+            pident=99.885,
+        ),
+        row(
+            qseqid="ctgD",
+            qstart=1439,
+            qend=1867,
+            qlen=2579,
+            sstart=1509,
+            send=1081,
+            slen=1509,
+            length=428,
+            pident=97.5,
+            sstrand="minus",
+        ),
+    ]
+    (hit,) = union_hits(rows, mincov=45.0, min_aligned_len=None, default_db="panel")
+    assert hit.sequence == "ctgA,ctgD"
+    assert (hit.s_start, hit.s_end) == (336, 1509)  # the block reaches past the anchor
+
+
+def test_a_piece_at_a_contig_end_is_kept_whatever_its_identity() -> None:
+    """The gene's own 5' end, broken off onto another contig's end, joins the union
+    even when the reference differs from the genome over that end.
+
+    Measured on a Typhimurium genome of a 1,124-genome corpus: `fljB` `1,2` ended
+    contig A over s 320-1521 at 99.50 %, and its first 289 bp began contig B at
+    96.19 %. A rule that dropped additive blocks 3 points under the anchor dropped
+    this piece, the `1,2` references lost their coverage lead, and the genome typed
+    Lagos (`1,4,[5],12:i:1,5`).
+    """
+
+    from gspec.align.blast import union_hits
+
+    rows = [
+        row(
+            qseqid="ctgA",
+            qstart=1916,
+            qend=3117,
+            qlen=3117,
+            sstart=320,
+            send=1521,
+            slen=1521,
+            length=1202,
+            pident=99.50,
+        ),
+        row(
+            qseqid="ctgB",
+            qstart=602017,
+            qend=602305,
+            qlen=602305,
+            sstart=1,
+            send=289,
+            slen=1521,
+            length=289,
+            pident=96.19,
+        ),
+    ]
+    (hit,) = union_hits(rows, mincov=45.0, min_aligned_len=None, default_db="panel")
+    assert hit.sequence == "ctgA,ctgB"
+    assert hit.coverage_pct == pytest.approx(100.0 * (1202 + 289) / 1521)
+
+
+def test_a_piece_across_an_assembly_gap_on_one_contig_is_kept() -> None:
+    """The two halves of a gene with a gap inside the contig are one gene however
+    they differ.
+
+    Measured on a Mbandaka genome of the same corpus: `fliC` `b` came back as
+    s 1-515 at 98.25 % and, 710 bases further along the contig, s 1216-1491 at
+    93.84 % — the assembler left a run of Ns inside the gene, and this strain's 3'
+    end differs from the `b` references.
+    """
+
+    from gspec.align.blast import union_hits
+
+    rows = [
+        row(
+            qseqid="ctgA",
+            qstart=46952,
+            qend=47466,
+            qlen=211182,
+            sstart=1,
+            send=515,
+            slen=1491,
+            length=515,
+            pident=98.25,
+        ),
+        row(
+            qseqid="ctgA",
+            qstart=45967,
+            qend=46242,
+            qlen=211182,
+            sstart=1216,
+            send=1491,
+            slen=1491,
+            length=276,
+            pident=93.84,
+        ),
+    ]
+    (hit,) = union_hits(rows, mincov=45.0, min_aligned_len=None, default_db="panel")
+    assert hit.sequence == "ctgA"
+    assert hit.coverage_pct == pytest.approx(100.0 * (515 + 276) / 1491)
+
+
+def test_a_paralog_far_along_the_same_contig_is_left_out() -> None:
+    """On a finished chromosome both flagellin genes sit on one contig, so "same
+    contig" alone says nothing: a block far from the anchor is another locus, and
+    only its identity can vouch for it (`fliC` and `fljB` are about 200 kb apart)."""
+
+    from gspec.align.blast import union_hits
+
+    rows = [
+        row(
+            qseqid="ctgA",
+            qstart=356000,
+            qend=357189,
+            qlen=1550000,
+            sstart=1,
+            send=1190,
+            slen=1500,
+            length=1190,
+            pident=99.9,
+        ),
+        row(
+            qseqid="ctgA",
+            qstart=1190000,
+            qend=1190299,
+            qlen=1550000,
+            sstart=1200,
+            send=1500,
+            slen=1500,
+            length=300,
+            pident=93.84,
+        ),
+    ]
+    (hit,) = union_hits(rows, mincov=45.0, min_aligned_len=None, default_db="panel")
+    assert hit.sequence == "ctgA"
+    assert hit.coverage_pct == pytest.approx(100.0 * 1190 / 1500)

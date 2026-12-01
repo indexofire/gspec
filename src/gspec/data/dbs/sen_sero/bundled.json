@@ -23,7 +23,9 @@
     "caveats": [
       "Converted upstream data: see `attribution` for the upstream project, version and URL.",
       "Antigen determination is a ranking step: a margin below the measured gap between near-identical alleles is required, so re-calibrate after an upstream refresh.",
-      "220 upstream serovar rows were dropped at conversion because no reference allele can reach their formula: Aarhus, Aesch, Antarctica, Australia, Barry, Bilu, Borreze, Buckeye, Bulovka, California\u2026"
+      "6 widening classes are gspec-curated, not upstream (an antigen reaches the rows of every name in its class when no row matches exactly); scripts/salmonella/cross_labels.json records the audited pairs and their evidence \u2014 h1: -/[f],g,[t]/[g],m,t/f,g/f,g,[s]/f,g,[t]/f,g,m,t/f,g,s/f,g,t/g,[m],[s],[t]/g,[m],[s],t/g,[m],t/g,m/g,m,[p],s/g,m,[s]/g,m,[s],[t]/g,m,[s],t/g,m,[t]/g,m,q/g,m,s/g,m,t/g,p/g,p,s/g,p,u/g,q/g,s,q/g,t/i/m,t; h2: z35/z52; h2: z6/z67; h2: 1,6/1,6,7/1,6,[7]; h2: 1,2/1,2,5/1,2,7/1,5/1,5,[7]/1,[2],5/1,[2],7/[1,2]/[1,5]; o: Y/Y1.",
+      "152 serovar rows carry an antigen without a reference sequence; they are kept, marked `unreachable`, and can never be called: Aarhus, Aesch, Antarctica, Barry, Bilu, Borreze, Bulovka, Canton, Czernyring, Delmenhorst\u2026",
+      "13 formula row(s) are gspec-curated, not upstream: White-Kauffmann-Le Minor scheme, 9th edition (2007) - \"Antigenic Formulae of the Salmonella Serovars\", Grimont PAD & Weill FX, WHO Collaborating Centre for Reference and Research on Salmonella, Institut Pasteur; alphabetical list of the names given to serovars of S. enterica subsp. enterica (pp. 111-155). The 13 subsp. enterica serovars the SISTR WHO-2007 table lacks, transcribed 2026-11-30 by gspec curation. The antigenic formulae are the scheme's facts; the document is cited, not bundled. (Amberg, Aminatu, Bahrenfeld, Chichiri, Lindern, Madelia, Martonos, Masembe, Midway, Moussoro, Oxford, Schleissheim, Soahanina). They follow the upstream rows, so a formula the two share keeps its upstream serovar as the call."
     ]
   }
 }

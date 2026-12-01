@@ -19,6 +19,7 @@ from gspec.errors import ErrorEnvelope, InputError
 from gspec.report import Report, ScreeningParams
 from gspec.screening import contigs as gspec_screening
 from gspec.screening.contigs import OutputFormat, run_screen
+from gspec.screening.defaults import SCREEN_FILENAME
 
 FIXTURE_DB_DIR = Path(__file__).parent / "data" / "db"
 CONTIGS = Path(__file__).parent / "data" / "contigs"
@@ -415,6 +416,27 @@ def test_debug_echoes_normalize_and_blast_argv(datadir: Path) -> None:
     assert len(run_lines) == 1
     assert run_lines[0].startswith("gspec: run: blastn ")
     assert "-perc_identity" in run_lines[0]
+
+
+def test_screen_json_selects_the_blast_task_and_word_size(datadir: Path) -> None:
+    """Given a panel whose screen.json sets ``blast_task``/``blast_word_size``,
+    When screening, Then the blastn argv carries them; a panel without them
+    keeps the SPEC.md §3 invocation (``-task blastn``, BLAST's own word size)."""
+    plain = screen(datadir, "--debug", str(CONTIGS / "full.fa"))
+    assert plain.exit_code == 0
+    (run,) = [ln for ln in plain.stderr.splitlines() if ln.startswith("gspec: run:")]
+    assert run.startswith("gspec: run: blastn -task blastn -dust no")
+    assert "-word_size" not in run
+
+    (datadir / "tinyamr" / SCREEN_FILENAME).write_text(
+        '{"schema": "gspec.screen/2", "contigs": '
+        '{"blast_task": "megablast", "blast_word_size": 20}}',
+        encoding="utf-8",
+    )
+    tuned = screen(datadir, "--debug", str(CONTIGS / "full.fa"))
+    assert tuned.exit_code == 0
+    (run,) = [ln for ln in tuned.stderr.splitlines() if ln.startswith("gspec: run:")]
+    assert run.startswith("gspec: run: blastn -task megablast -word_size 20 -dust no")
 
 
 def test_debug_stdout_identical_to_plain_run(datadir: Path) -> None:

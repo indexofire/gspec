@@ -79,6 +79,31 @@ def test_classify_recovers_the_right_subspecies() -> None:
     assert all(score == 0.0 for _, score in scored[1:])
 
 
+def test_match_share_reads_as_purity() -> None:
+    """``share`` is the fraction of matched k-mers the winner owns — the
+    figure the screen table shows, unlike recovery which the scanner's early
+    stop truncates to a lower bound."""
+    from gspec.subspecies import classify_kmers
+
+    signatures = _signatures(_load())
+    query = set(list(signatures["enterica"])[:900]) | set(list(signatures["salamae"])[:100])
+    scored = classify_kmers(query, signatures)
+    assert scored[0].name == "enterica"
+    assert scored[0].matched == 900
+    assert scored[0].share == 900 / 1000
+    runner_up = next(item for item in scored if item.name == "salamae")
+    assert runner_up.matched == 100
+    assert runner_up.share == 100 / 1000
+
+
+def test_no_matches_leave_share_at_zero() -> None:
+    from gspec.subspecies import classify_kmers
+
+    signatures = _signatures(_load())
+    scored = classify_kmers(set(), signatures)
+    assert all(item.matched == 0 and item.share == 0.0 and item.recovery == 0.0 for item in scored)
+
+
 def test_subspecies_smoke(tmp_path: Path) -> None:
     """A short random assembly still classifies without error (every recovery
     is ~0, but the command path must run end to end)."""

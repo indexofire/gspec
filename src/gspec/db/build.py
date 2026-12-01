@@ -18,6 +18,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Literal
 
+from gspec.cluster.kmerdb import KmerDbDocument, KmerSetSpec, materialize_kmer_sets
 from gspec.db.core import DbHeader, make_blast_db
 from gspec.db.txn import staged_database
 from gspec.dbcodec import decode_seqid, encode_seqid
@@ -47,7 +48,15 @@ SIDECARS = (
     "info.json",
     "markers.json",
     "serotype.json",
+    "subspecies_kmers.json",
+    "mash.json",
 )
+
+#: The k-mer substrate of a gene database (``kmer.json`` plus the ``kmers/``
+#: sets). It is not in ``SIDECARS``: its sets name records by their seqid, which
+#: carries the db name, and the sets are computed from ``sequences``, so a
+#: re-projection re-points and re-materializes it instead of copying it.
+KMERDB_SIDECAR = "kmer.json"
 
 
 def generate_sequences(records_path: Path, sequences_path: Path) -> None:
@@ -310,6 +319,45 @@ def copy_sidecars(source: Path, target: Path, *, sidecars: Sequence[str] = SIDEC
             shutil.copyfile(source / sidecar, target / sidecar)
 
 
+def _kmerdb_for_reprojection(
+    source: Path, manifest: Manifest, *, name: str | None
+) -> KmerDbDocument | None:
+    """The k-mer substrate a re-projection carries across, or ``None``.
+
+    The document is read verbatim for a rebuild; for a rename its set ids are
+    re-pointed at the new name the way the records are (a set names a record by
+    its seqid, which carries the db name). The caller re-materializes the sets
+    once ``sequences`` exists: ``materialize_kmer_sets`` refuses an id that
+    names no record, so a stale document is a typed error, never a substrate
+    dropped in silence.
+    """
+    path = source / KMERDB_SIDECAR
+    if not path.is_file():
+        return None
+    document = KmerDbDocument.model_validate_json(path.read_text(encoding="utf-8"))
+    if name is None:
+        return document
+
+    def pointed(seqid: str) -> str:
+        header = decode_seqid(seqid, default_db=manifest.name)
+        return encode_seqid(
+            name,
+            header.gene,
+            header.accession,
+            header.function.split(";") if header.function else (),
+        )
+
+    return KmerDbDocument(
+        k=document.k,
+        sets={
+            key: KmerSetSpec(
+                of=pointed(spec.of), against=tuple(pointed(other) for other in spec.against)
+            )
+            for key, spec in document.sets.items()
+        },
+    )
+
+
 def rebuild_from_records(
     source: Path,
     target: Path,
@@ -338,6 +386,7 @@ def rebuild_from_records(
         ]
         write_records(records, build_dir / "records.jsonl")
         copy_sidecars(source, build_dir)
+        kmerdb = _kmerdb_for_reprojection(source, manifest, name=name)
         build_database(
             build_dir,
             name=db_name,
@@ -351,4 +400,6 @@ def rebuild_from_records(
             source=manifest.source,
             quiet=quiet,
         )
+        if kmerdb is not None:
+            materialize_kmer_sets(build_dir, kmerdb, build_dir / "sequences")
         return count_records(build_dir / "records.jsonl")

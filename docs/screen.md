@@ -372,10 +372,68 @@ own `screen.json` (`gspec.screen/2`):
 | `coverage` | `best_hsp` | `union` aggregates **all** of a reference's blocks into one hit: `%COVERAGE` is the union of the subject intervals (capped at 100), `%IDENTITY` is the aligned-length-weighted mean, `SEQUENCE` is the comma-joined contigs (a locus split across contigs counts once), `START`/`END`/`STRAND` come from the longest block |
 | `dedup` | `query` | `subject` widens the dedup key to `(subject, contig, start, end)`. The parity key is the *query* interval, so when homologous references share a query block only the first subject keeps it — which is exactly what starves a locus of its blocks |
 | `min_aligned_len` | off | Drop `union` hits whose total ungapped aligned length is below this many bases (spurious short-HSP guard). Keep it below your shortest reference — a 792 bp control gene cannot clear 3000 |
+| `blast_task` | `blastn` | The BLAST search itself: `megablast` or `dc-megablast` instead of SPEC.md §3's `blastn`. `megablast` is about five times faster (0.45 s against 2.5 s for a 4.8 Mb genome on one thread) but returns a different alignment shape — a cross-reaction comes back trimmed to its conserved core at 99–100 % identity instead of extended through the mismatches at ~95 % — so every later threshold reads different numbers. Switch a panel to it only with a typing corpus behind the decision, and expect the *screen table* to change even when the serotype calls do not |
+| `blast_word_size` | BLAST's per-task default | `-word_size`. With `blast_task: blastn`, 15 gave the same rows as the default 11 on every genome of a 472-genome corpus at 1.7× the speed; 20 still typed every genome the same but dropped divergent cross-reactive rows on 36 of them |
 
 Defaults reproduce the SPEC.md §4 (abricate) behaviour byte for byte, and the JSON report
 carries the non-default keys under `params`. `coverage: "union"` also drops blastn's
 `-culling_limit 1`, without which BLAST returns only one HSP per subject.
+
+A union sums a reference's blocks, so first every block has to belong to the gene it is
+summed into. For the flagellin families (`h1`, `h2`) of a panel whose typing document
+declares both, that is decided **per stretch of DNA, before anything is summed**. Every
+flagellin reference matches *both* flagellin genes over their conserved ends, so a
+reference's union would otherwise splice a piece of `fliC` and a piece of `fljB` into one
+100 %-covered hit — and in the frozen table a cross-reaction and a gene the assembly broke
+then look alike. The screen, which still knows where each block lies, works on genomic
+segments — the runs of overlapping blocks on a contig, whichever references produced them:
+
+- each phase's best reference on a segment is the one that **explains the most of it**:
+  the largest aligned length, then identity;
+- the segment belongs to the phase that explains more. When both explain it equally (a
+  piece made of a conserved end only), identity settles it when the two matches are three
+  or more mismatches apart, then an antigen that occurs in that phase only, then any
+  one-mismatch difference. A piece neither phase can separate belongs to neither.
+
+Two rules read from the typing document's formula table — not chosen, counted — complete
+the assignment. An antigen may only be **named in a phase it occurs in**: SISTR's `fljB`
+pool holds 46 references labelled `l,v`, `l,z13` or `l,z28`, which no serovar has in phase
+2, so they take no part at all. And **each phase has one gene**, so a phase left without
+one takes the segment nobody could claim: a flagellin allele missing from the panel, which
+matches both pools about equally well, or a locus both pools match at 100 %. Every phase
+reference then keeps only the blocks on its own phase's segments. Measured on a
+1,124-genome corpus: an `i` reference had read 100 % coverage at 99.29 % identity from two
+pieces of each gene; with the assignment in place four calls change, all for the better —
+two genomes whose `fliC` is not assembled lose the phase-1 antigen the `fljB` gene had been
+made to vouch for, and two gain `high` confidence.
+
+Under `union`, two blocks of one reference that overlap by more than a third of the shorter
+span are **alternate placements** of the same locus — a paralogous remnant or a second copy —
+and only the better one counts: the more identical when they differ by more than 5 identity
+points, otherwise the longer. The exception is a locus **broken at a contig end**: the block
+that reaches its contig's end (within 10 bases) and the block that starts the next contig
+inside that overlap, on the same strand and within 5 identity points of each other, are the
+two sides of one gene, and both count. Without the exception a Paratyphi A genome whose
+`wzx` was split that way read 84.45 % coverage on the A references and 100 % on the
+99 %-identical D2 references, and typed Detmold.
+
+Blocks that overlap by less than that are **added** as pieces of one gene that the
+assembly split. Which of them are pieces is a question of place, not of identity. A
+gene the assembly broke reaches a contig end, or lies on one contig with a gap inside
+it, and the pieces of one gene do *not* agree in identity: a reference allele can
+differ from the genome's allele over one end of the gene. On a Typhimurium genome the
+5′ 289 bp of a split `fljB` was 96.19 % identical to one `1,2` reference and 99.50 % to
+the rest of the same gene; a rule that dropped such a piece typed the genome Lagos
+(`1,4,[5],12:i:1,5`). So a block that reaches a contig end, or continues the anchor on
+its own contig (within 5 kb of it), is kept whatever its identity. A block that reaches no
+contig end lies in another locus and is kept only when it carries the anchor's own
+evidence — the identities within 5 points; otherwise it is the conserved part of a paralog
+and is dropped. Measured on a Typhimurium genome: `fljB` `1,2` pieces at 99.9–100 % on
+three contigs took a 428 bp block at 85.6 % from the middle of a fourth into their
+union and read 95.7 % identical over 100 % — low enough to lose their own phase to a
+98 %-identical half-covered cross-reaction. The anchor is the block with the most
+aligned bases, never the most identical one, so a conserved fragment can never make
+the gene's main block look foreign.
 
 This is the evidence model tiered locus schemes need: pair `coverage: "union"` with the
 `best_hit` typing rule ([Typing schemes](./typing.md)) and a three-tier scheme set.

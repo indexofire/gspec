@@ -317,7 +317,7 @@ Nothing to download, nothing to accept: a bundled database works out of the box.
 | `sau_ent` | S. aureus enterotoxin panel: SEA-SEE, SEG-SEY, SEl26-28, SEl30-33, SElV/X/Z, SE02, SEU, SEO, SElU2, TSST-1 + `nuc` species control + SEC/SEI/SEN/SEU/TSST-1 variant alleles (41 records; MIT conversion of `indexofire/enterotoxin` + curated INSDC additions incl. the audited sel26/27/28 and SElU2/SElW nomenclature) | 2026-11-17 | - (screen-only) |
 | `pau_sero` | P. aeruginosa OSA serogroups O1-O17 + wzyB (14 loci, pasty; cluster kind) | 2026-11-06 | `gspec.typing/2` (schemes `osa_serogroup`, `wzyb`) |
 | `sen_sero` | S. enterica subsp. enterica O/H antigen panel (13 curated INSDC CDS markers: `invA` control, O-group rfb markers, phase-1/phase-2 flagellin alleles) | 2026-11-09 | `gspec.serotype/1` |
-| `sen_sero` | S. enterica SISTR O/H antigen alleles + formula table (1443 records; `g,m`/`g,q` cross-label folded into the similarity groups 2026-11-16) | 2026-11-16 | `gspec.serotype/2` |
+| `sen_sero` | S. enterica SISTR O/H antigen alleles + formula table (1,456 records; `g,m`/`g,q` cross-label folded into the similarity groups 2026-11-16; rows whose antigen no reference resolves kept and marked `unreachable` — 158, after four curated widening classes reached 69 more — and 13 rows added from the White-Kauffmann-Le Minor scheme, 9th edition — 2026-11-30) | 2026-11-30 | `gspec.serotype/2` |
 | `vpa_vf` | V. parahaemolyticus haemolysin markers: `tlh` species control + `tdh` + `trh` TRH1/TRH2 alleles (4 records, INSDC) | 2026-11-13 | - (screen-only) |
 
 **License provenance.** Every `eco_dec` record was re-sourced from primary
@@ -377,12 +377,23 @@ e.g. `sen_sero`) designates in a fixed order: the observed
 `O:H1:H2` formula is looked up **verbatim first** — a row the table carries is
 the call, and the serovar's first-declared name is the phenotype when several
 names share the formula (the WHO table lists the common serovar first:
-`C2-C3:d:1,2` is Muenchen, then Virginia as RUNNER_UP). A family whose top two
+`C2-C3:d:1,2` is Muenchen, then Virginia as RUNNER_UP) — or, under a
+`naming_priority` rule with `report: all`, every one of them (`Panama or
+Houston`). A spelling the table does not carry is then read **by its factors**:
+a row whose phases differ from the detected ones by nothing but bracketed
+(optional) factors is the same antigen, so `6,7:g,m,s:-` is Montevideo's
+`g,m,[p],s`, while Rissen (`f,g`) and Oranienburg (`m,t`) are not candidates.
+A family whose top two
 antigens tie at *identical* evidence contributes all its tied names and their
 rows become the candidate list — a tight set, never a guess. Only a formula
 with no row widens: names expand to their similarity class, an undecided O
 group reaches every serogroup, and a weak phase-2 falls back to the monophasic
-`-` row — several widened matches stay an ambiguous candidate list. Near-ties
+`-` row — several widened matches stay an ambiguous candidate list. A row may
+carry `unreachable`, the families whose antigen has no reference sequence in
+the panel: no genome can resolve that token, so the row is never a candidate.
+It stays in the table for its name — labels, aliases and the `serovar_o`
+backfill read it — and the document refuses a mark that is not true (a token a
+reference can reach). Near-ties
 the margin kept alive ride the definitive call as notes (`H1 near-tie within
 0.01: g,q`), and every family note names the winning allele with its identity
 and coverage, so the call is auditable without opening the screen table.
@@ -563,6 +574,424 @@ the loci at build and materialization time — a drifted upstream GBK fails
 `TYPING_UNKNOWN_GENE` instead of installing silently. Calibrated
 against real genomes with RIMD 2210633 locked to O3:K6 (see the rule notes for the
 documented per-locus tuning).
+
+## Gene panels by organism: selection and interpretation {#gene-panels-by-organism}
+
+The table above says what each bundled database *contains*. This section says why those
+genes were chosen and what a result means for each organism. The pathogenesis notes are
+background for reading a report; the binding limits of every panel remain the caveats
+`gspec db info -d NAME` prints.
+
+The bundled panels answer three different questions, and the question decides how a hit
+reads:
+
+| Question | Panels | A positive result means |
+|---|---|---|
+| **Which serotype or serogroup is it?** | `sen_sero`, `shi_sero`, `vch_oagc`, `vpa_ok`, `cje_cps`, `cje_cpsv2`, `lmo_sero`, `lpn_sero`, `str_lancefield`, `sag_sero`, `pau_sero` | The isolate carries the antigen-biosynthesis genes of that type. A serotype is an **epidemiological label** — host range, reservoir, outbreak tracing, vaccine serotype coverage — not a virulence grade. |
+| **Which toxins and virulence genes does it carry?** | `eco_dec`, `vch_vf`, `vpa_vf`, `vpa_pai`, `cam_vf`, `sau_ent`, `cdi_vf`, `lpn_vf` | **Genetic potential.** Gene presence is not expression, and a gene can be partial, silenced or out of context. |
+| **Which resistance genes?** | provider databases only (`card`, `resfinder`, `ncbi`, …) | Upstream-defined content that gspec does not curate, so gene choice there is the provider's. |
+
+Two conventions run through every panel:
+
+- **The control gene says the assay ran.** `uidA`, `ipaH_c`, `ompW`, `tuf`, `lpxA`, `nuc`
+  and `tlh` are housekeeping or species markers, not typing or virulence markers: they gate
+  the scheme, so a missing control reads `control gene absent` rather than a negative call.
+  Several are not species-absolute (a *C. coli* template opens the `lpxA` gate; `prs` is
+  genus-level in *Listeria*), which each panel's caveats state.
+- **Serology is read from genes, not serum.** The panels detect the genes that make an
+  antigen. Antigenically identical twins (two serovars with one formula), unexpressed phase
+  variation and lysogenic conversion are all invisible to this kind of typing; where it
+  matters the panel says so in its caveats, and the resolution is antisera or cgMLST.
+
+### *Salmonella enterica* — `sen_sero`
+
+*Salmonella enterica* spans two clinical pictures. Nontyphoidal serovars (Typhimurium,
+Enteritidis, Heidelberg, Newport) cause inflammatory gastroenteritis, usually food-borne and
+self-limiting; typhoidal serovars (Typhi, Paratyphi A/B/C) cross the intestinal wall and
+survive in macrophages, causing enteric fever. The **serovar** is the unit of surveillance:
+host range and reservoir follow it (Typhi is human-restricted; Enteritidis — poultry and
+eggs; Dublin — cattle; Choleraesuis — pigs; Gallinarum, its biovar Pullorum included —
+poultry), and most
+reference laboratories and public-health systems report it by name.
+
+A serovar is an antigenic **formula, `O:H1:H2`**, and the panel holds one reference set per
+antigen (SISTR's alleles; 2,781 formula rows naming 2,672 serovars; 2,623 rows callable).
+Three kinds of row: 2,541 converted from SISTR's WHO-2007 table — 2,314 callable from the
+references as converted, 69 reached through four **widening classes** gspec curated for
+antigens whose reference is a declared antigen's sequence under another name (the O:48
+group, `Y` in SISTR's FASTAs and `Y1` in its table; phase 2 `1,6,7` of Oakland and `z67`
+of Franken and California, which are the declared `1,6` and `z6` flagellins; `1,2,5` of
+Dortmund and Melaka, a `1,2` flagellin — a genome that reads the declared antigen reaches
+these rows only when no row matches exactly), and 158 rows (152 serovars: the O:54 group,
+phase 1 `z44`, `z60`, `z91`, phase 2 `z64`, `1,(2),5`, …) kept and marked `unreachable`,
+because no public sequence tells their antigen from a sibling's — Uccle, Bulovka, Mygdal
+or Aesch are still names the panel knows but can never call; and 13 serovars of the
+**White-Kauffmann-Le Minor scheme, 9th edition (2007)** that
+SISTR's table lacks (Amberg, Aminatu, Bahrenfeld, Chichiri, Lindern, Madelia, Martonos,
+Masembe, Midway, Moussoro, Oxford, Schleissheim, Soahanina), gspec-curated. They follow
+the upstream rows because ten of them are twins of an upstream serovar — the same H
+phases, O factors that differ inside serogroup H or E1 (Midway `6,14,24:d:1,7` beside
+Florida `[1],6,14,[25]:d:1,7`), which the panel keys by serogroup letter and so cannot
+tell apart: the upstream serovar stays the call, the twin is RUNNER_UP. Only Aminatu,
+Masembe and Oxford have a formula of their own (`scripts/salmonella/wkl9_2007_supplement.tsv`).
+
+Why the remaining 158 rows stay unreachable is measured, not assumed (`scripts/salmonella/README.md`,
+2026-11-30). Reference sequences *were* found for phase 1 `z44` (GenBank AY353512, AY353513)
+and `z91` (GQ280905) and for phase 2 `1,2,5` (the `fljB` of three Dortmund assemblies), but each
+sits inside the allelic diversity of a common antigen: added as references they took calls from
+Paratyphi B (23 assemblies read `z91` instead of `b`), Poona, Texas, Memphis, Claibornei, Detmold
+and the monophasic variant of Typhimurium on a 24,939-genome corpus, so the panel does not carry
+them. For O:54 the scheme's own reference strain (Borreze, NML's closed genome GCF_001975345.1)
+carries a group-B `rfb` cluster — factor O:54 is plasmid-determined in eight of its fourteen
+serovars and is not in `wzx`/`wzy` at all. A curated reference that passes the corpus check goes
+in through `import_upstream.py --antigen-references` or `scripts/salmonella/add_antigen_references.py`.
+
+| Family | Records | What the antigen is | How it reads |
+|---|---|---|---|
+| **O** — somatic antigen | 331 references over 46 serogroups (the `wzx`/`wzy` genes of each serogroup's `rfb` cluster) | The lipopolysaccharide O-polysaccharide. Heat-stable, the most conserved of the three, so it defines the serogroup: A is O:2, B is O:1,4,[5],12, C1 O:6,7, C2-C3 O:6,8, D1 O:9,12. | The first axis of the formula. Lysogenic conversion can add a factor (O:1, O:14, O:15, O:20, O:34 and the O:6 of group H are printed `_n_`), and a factor in brackets is optional. |
+| **H1** — phase-1 flagellin | 651 `fliC` references, 62 antigens | The flagellin expressed in phase 1 (`i`, `g,m`, `d`, `z10`, `r`). | The second axis. Phase-1 flagellin is the TLR5 ligand that drives intestinal inflammation. |
+| **H2** — phase-2 flagellin | 470 `fljB` references, 25 antigens | A second flagellin, `fljB`, expressed when the invertible `hin` promoter is in the "on" orientation (`1,2`, `1,5`, `e,n,x`, `z6`). | The third axis. A serovar without a functional `fljB` is **monophasic** and its formula ends `-` (Enteritidis `g,m:-`, the monophasic variant of Typhimurium `i:-`). |
+| **Subspecies signature** | 60,000 differential 31-mers, not a gene | Which of the six subspecies (*enterica*, *salamae*, *arizonae*, *diarizonae*, *houtenae*, *indica*) the genome belongs to. | The antigen panel cannot decide this. Only *enterica* carries most human serovars; the other subspecies are reported as `NUMERAL O:H1:H2`. |
+
+A few serogroup pairs share their whole antigen cluster and differ in one enzyme, so the
+panel carries those enzymes as tie-breakers:
+
+| Marker | What it is | Separates |
+|---|---|---|
+| `o_disc_rfbS_A` / `o_disc_rfbS_D1` | RfbS, the paratose/tyvelose biosynthesis enzyme of the O-repeat | A (O:2) from D1 (O:9) |
+| `o_disc_wbaV_D1__*` / `o_disc_wbaV_D2__*` | WbaV, an O-repeat glycosyltransferase seven SNPs apart between the groups | D1 (O:9,12) from D2 (O:9,46) |
+| `o_disc_wbaP_E1__1` / `o_disc_wbaP_E4__1` | WbaP, the O-antigen initiating transferase | E1 (O:3,10) from E4 (O:1,3,19) |
+| `o_disc_O22_*`, `o_disc_O23_*` | The O:22- and O:23-specific `galE` + glycosyltransferase blocks installed by lysogenic conversion | Serovar pairs that differ only in O:22/O:23 (Ibadan/Mississippi, Friedenau/Wichita, …) |
+
+Four markers — and one formula row — annotate a call without changing it:
+
+| Marker | What it is | Note it adds |
+|---|---|---|
+| `special_sdf` | The Sdf I marker sequence of Enteritidis-specific PCR | `Sdf I detected: characteristic of commonly circulating Enteritidis` |
+| `special_oafA` | OafA, the O-acetyltransferase that creates the O:5 factor on the O-repeat | Present: `O:5 may be positive`. Absent or truncated on a Typhimurium call: the **O5-negative variant** (O:5 is not made, as in Copenhagen). Presence is only a note because gene presence does not prove the epitope is expressed. |
+| `special_gntR_dtplus` / `special_gntR_dtminus` | The two alleles of STM3356 (`gntR`), one SNP apart, that decide D-tartrate fermentation | `dt+` is the common biotype, *Paratyphi B* var. *Java* (SeqSero2 prints it `var. L(+) tartrate+`); `dt-` is the classical typhoidal *Paratyphi B*. **The same antigenic formula**, different clinical behaviour. |
+| — (`I 1,4,[5],12:r:-`, no marker) | The formula row itself: the WHO table lists it without a serovar name | The call stays the formula, and the note says that strains of this formula are described in the literature as the **monophasic variant of Heidelberg** (`4,[5],12:r:1,2`; their `fljB`–`fljA` region is replaced by plasmid DNA — Li et al. 2021, *Front. Microbiol.* 12:777817). |
+
+Reading a call:
+
+- `PHENOTYPE` is the serovar when the formula matches one row, or the formula itself when
+  the WHO table has no name for it. `1,4,[5],12:i:-` is named **`Typhimurium monophasic
+  variant`**. `1,4,[5],12:r:-` is not a named serovar: it stays a formula, and the
+  literature name of its strains rides along as a note.
+- **Twins are named by convention — or all named.** When several serovars share one
+  formula the panel reports the common one and lists the twin as `RUNNER_UP`
+  (`naming_priority`: Goldcoast over Brikama, Bovismorbificans over Hindmarsh, Newport
+  over Bardo, Gallinarum over Pullorum — the White-Kauffmann-Le Minor scheme lists Pullorum
+  as a biovar of Gallinarum, not as a serovar of its own). Two formulas have no convention
+  that should prefer a name, and a rule with `report: all` names every one of them:
+  `9,12:l,v:1,5` is **`Panama or Houston`** (SISTR picks Panama by cgMLST and SeqSero2 by
+  a curated rename — neither is antigen evidence) and `6,7:c:1,5` is
+  **`Paratyphi C or Choleraesuis or Typhisuis`** (which one an isolate is takes a
+  biochemical test). One rule is scoped to the read without a phase 2 (`scope: h2_absent`):
+  `C2-C3:z4,z23:-` is reached through the H2-may-be-missing rows of Corvallis
+  (`8,20:z4,z23:z6`) and of Chailey (`6,8:z4,z23:e,n,z15`) alike, and the O call stops at
+  the group, so the panel reports **Corvallis** with the formula `8,[20]:z4,z23:-` and
+  Chailey as `RUNNER_UP`; a Chailey whose phase 2 was read stays Chailey.
+- **gspec reads the genes, not the expressed flagellin.** A culture in phase 1 only still
+  carries `fljB` and types by both phases; slide agglutination of that isolate would miss
+  H2.
+- **A serovar is not a virulence grade**, and biovars invisible to antigens exist:
+  Gallinarum (with its biovar Pullorum) and Berta read as Enteritidis (`9,12:g,m:-`), and
+  `6,7:c:1,5` is
+  reported as `Paratyphi C or Choleraesuis or Typhisuis`. Separate them by cgMLST or
+  biochemical tests.
+- On 12,530 labelled RefSeq assemblies the calls matched the RefSeq serovar on 85.9 %
+  (below); most of the remainder are naming conventions (monophasic Typhimurium, antigenic
+  twins, `var.` labels) rather than wrong formulas (5.4 %).
+### *Shigella* — `shi_sero`
+
+*Shigella* causes bacillary dysentery: a very low infectious dose, invasion of the colonic
+epithelium through M cells, macrophage apoptosis and intense inflammation, with bloody,
+mucoid stools and tenesmus. *S. dysenteriae* 1 adds Shiga toxin, the cause of haemolytic
+uraemic syndrome and of the highest mortality. The **serotype** drives epidemiology and
+vaccine development (*S. sonnei* and *S. flexneri* 2a lead the candidates), and it is the
+antigen that changes; the invasion machinery is shared by all four species.
+
+| Marker(s) | What it is | Why it is in the panel |
+|---|---|---|
+| `ipaH_c` (control, two fragments) | IpaH, an effector of the invasion plasmid. The gene occurs in several copies on the virulence plasmid **and** the chromosome, which is why it is the standard *Shigella*/EIEC diagnostic target. | Control gene: `ipaH_c` absent → `Not Shigella/EIEC`. Two non-overlapping fragments keep divergent `ipaH` alleles detectable. |
+| `ipaB` | IpaB, the translocator of the mxi-spa type III secretion system. It forms the pore in the host membrane and, once inside macrophages, triggers caspase-1 activation and IL-1β release. | Confirms the invasion locus; present in *Shigella* and EIEC alike. |
+| `Sd1_rfp` | An *S. dysenteriae* 1 O-antigen gene (`rfp`), absent from the other *S. dysenteriae* types | With `Sd1_wzx` it is *S. dysenteriae* 1 — the Shiga-bacillus serotype; `Sd1_wzx` without it reads `S. dysenteriae 1 (rfp-)`. |
+| `Sd*_wzx`/`wzy`, `Sb*_wzx`/`wzy`, `Sf6_wzx`/`wzy`, `Ss_wzx`/`wzy` | The O-antigen flippase (`wzx`) and polymerase (`wzy`) of each serotype's `rfb` region | The serotype itself. O-antigen genes are serotype-specific and sit in one cluster, so one pair per serotype reads directly from an assembly. |
+| `wbaM` | An O-antigen biosynthesis gene that is intact in *S. boydii* 10 and interrupted by IS629 in *S. boydii* 6 | Tells *S. boydii* 6 from 10 by where the alignment starts. |
+| `heparinase` | A heparinase gene carried with the *S. boydii* 20 O-antigen region | `Sb1_wzx` + `heparinase` is *S. boydii* 20; `Sb1_wzx` alone is *S. boydii* 1. |
+| `Ss_methylase` | An O-antigen modification methyltransferase of *S. sonnei* | `Ss_wzx` + methylase: *S. sonnei* **form I** (smooth, O-antigen positive, the virulent form). Methylase + `cadA` without `Ss_wzx`: **form II**, which lost the O-antigen and is avirulent. |
+| `cadA` | Cadmium resistance (a cation-translocating ATPase) | The biochemical marker of *S. sonnei* form II. |
+| `gtrI`, `gtrIC`, `gtrII`, `gtrIV`, `gtrV`, `gtrX`, `Oac`, `Oac1b`, `Xv` | **Plasmid-mediated O-antigen modifications**: phage-derived glucosyltransferases (`gtr`) and O-acetyltransferases (`oac`) that decorate the shared *S. flexneri* O-antigen | *S. flexneri* serotypes 1–5, X and Y all share one base O-antigen; the glucosylation and acetylation pattern is what separates 1a from 1b, 2a from 2b, 3a from 3b, and the variants (`Xv`, `Yv`, `2av`). |
+| `EclacY` | Lactose permease | *Shigella* is classically lactose-negative; `lacY` argues for the lactose-fermenting EIEC. |
+
+The 63 rules cover *S. dysenteriae* 1–15, *S. boydii* 1–20, *S. flexneri* 1a–5b, X, Y and
+their variants, and *S. sonnei* forms I/II. A marker set that fits two serotypes stays
+`No prediction (multiple marker sets)` — nothing is decided by declaration order.
+
+### Diarrheagenic *Escherichia coli* — `eco_dec`
+
+*E. coli* is mostly a commensal. The diarrheagenic pathotypes cause disease by different
+mechanisms, and the panel is the Kaper–Nataro–Mobley pathotype framework as markers:
+
+| Pathotype | Disease | Markers | What the markers do |
+|---|---|---|---|
+| **EHEC / STEC** | Bloody diarrhoea; haemolytic uraemic syndrome (O157:H7) | `stx1a`, `stx1b`, `stx2a`, `stx2b`; EHEC adds `escV` | The Shiga toxins: the **A subunit** is an N-glycosidase that disables 28S rRNA and stops protein synthesis in endothelial cells (the basis of HUS); the **B subunit** is the homopentamer that binds the Gb3 receptor. `stx` plus the LEE marker is EHEC; `stx` without it is STEC. |
+| **EPEC** | Watery diarrhoea of infants | `escV` + `bfpB` (typical); `escV` alone (atypical) | `escV` is a core component of the LEE type III secretion injectisome (the locus of enterocyte effacement), which builds the attaching-and-effacing lesion. `bfpB` is the outer-membrane lipoprotein of the bundle-forming pilus, the adhesin of typical EPEC. |
+| **ETEC** | Travellers' diarrhoea; a leading cause of childhood diarrhoea in low-income settings | `lt`, `sth`, `stp` | **LT** is a heat-labile enterotoxin of the cholera-toxin family: it ADP-ribosylates Gs and raises cAMP. **STh and STp** are heat-stable enterotoxins that activate guanylyl cyclase C and raise cGMP. Both open CFTR and flood the gut with chloride and water. |
+| **EIEC** | Dysentery, indistinguishable from *Shigella* | `invE` | The gatekeeper of the invasion plasmid's type III secretion system; without it the bacterium is non-invasive. |
+| **EAEC** | Persistent diarrhoea | `aggR` (required by `risk_monitoring`); `pic`, `astA` | `aggR` is the AraC-family master regulator that switches on the aggregative-adherence machinery (the "stacked-brick" adhesion and biofilm). `pic` is a mucin-degrading serine-protease autotransporter; `astA` is EAST-1, a heat-stable toxin. |
+| control | — | `uidA` | β-D-glucuronidase, the classic *E. coli* marker (the MUG test gene). |
+
+Two schemes share the markers and differ in one rule: `gb4789_6` (the Chinese national
+standard) calls EAEC on any of `aggR`/`pic`/`astA`, while `risk_monitoring` requires
+`aggR`, because `pic` and `astA` have close homologs outside EAEC.
+
+Reading a call:
+
+- **Rules are declared in severity order** (EHEC > STEC/EPEC > ETEC > EIEC > EAEC). A
+  hybrid pathotype reports the higher-severity call and carries the other in `RUNNER_UP`.
+- **Pathotypes are marker profiles, not phenotypes.** No marker proves toxin expression,
+  and all of these genes move on mobile elements.
+- `stx` typing stops at the subfamily (`stx1a/b`, `stx2a/b`); `stx2c`, `stx2d` and other
+  variants read as their nearest recorded subfamily.
+
+### *Vibrio cholerae* — `vch_vf`, `vch_oagc`
+
+Cholera is secretory diarrhoea of catastrophic volume — "rice-water" stools, dehydration
+that can kill within hours — spread by contaminated water and food. Only the O1 and O139
+serogroups cause epidemic cholera, and only when they carry cholera toxin: **O serogroup and
+toxigenicity are two independent questions**, so gspec keeps them in two panels.
+
+`vch_oagc` answers the serogroup:
+
+| Marker(s) | What it is | Why it is in the panel |
+|---|---|---|
+| 190 OL loci | The O-antigen gene clusters (`wzx`, `wzy`, sugar-modification genes) of the global reference strains, Murase 2022 | LPS O-polysaccharide is the serogroup antigen and the target of protective, serogroup-specific immunity — the reason vaccines are formulated for O1 and O139. |
+| `VCH_OMPW_CONTROL` (control) | The `ompW` CDS — outer-membrane protein W, the *V. cholerae* species marker of the Nandi PCR | Species gate. |
+
+`vch_vf` answers toxigenicity and biotype. Cholera toxin and its pilus are carried by the
+CTXφ filamentous phage, which infects only bacteria displaying the toxin-coregulated pilus:
+
+| Marker(s) | What it is | Why it is in the panel |
+|---|---|---|
+| `ctxA` | Cholera toxin **A subunit**: ADP-ribosylates Gsα and locks adenylate cyclase on | The active toxin; cAMP rise opens CFTR and drives the chloride and water loss. `ctxA` plus a `ctxB_*` record in an O1 or O139 isolate is the cholera definition. |
+| `ctxB_classical`, `ctxB_eltor` | Cholera toxin **B subunit** (the GM1-binding pentamer), as two alleles | The allele marks the biotype lineage — classical (sixth pandemic) or El Tor (seventh pandemic, and O139). |
+| `tcpA_classical`, `tcpA_eltor`, `tcpA_o139` | **Toxin-coregulated pilus** major pilin, by allele | TCP is the intestinal colonization factor and the receptor for CTXφ; the allele independently confirms the biotype. |
+| `zot`, `ace` | Zonula occludens toxin and accessory cholera enterotoxin, two more CTXφ-encoded toxins | CTXφ carriage beyond `ctxAB`: `zot` loosens tight junctions, `ace` alters ion transport. |
+| `cep`, `orfU` | Core-encoded pilin and a minor coat protein of CTXφ | Phage structure and assembly; present whenever the prophage is there, toxin genes or not. |
+| `rstR`, `rstA`, `rstB` | The RS2 region: the repressor, the replication-initiation protein and a replication protein of CTXφ | A second, independent CTXφ signature; a partial or defective prophage may lose `ctx` but keep RS2. |
+
+Reading a call:
+
+- **Toxigenic O1/O139** (`VCH_OMPW_CONTROL` + an O1 or O139 call from `vch_oagc` +
+  `ctxA` and a `ctxB_*` record) is
+  cholera and reportable. A non-toxigenic O1 carries the serogroup but not the disease.
+- Marker presence is potential, not expression; CTXφ can be partial, defective or lost.
+- An OL call is a **locus match, not a serologically verified serogroup**. Inaba vs Ogawa
+  (a phase-variable `wbeT` methyltransferase) is not resolved, and `OUT` means no reference
+  locus matched.
+
+### *Vibrio parahaemolyticus* — `vpa_vf`, `vpa_ok`, `vpa_pai`
+
+*V. parahaemolyticus* is the leading cause of seafood-borne gastroenteritis (raw or
+undercooked shellfish, warm months): watery diarrhoea with abdominal cramps. Three panels
+cover its three axes.
+
+`vpa_vf` — haemolysins, the virulence question:
+
+| Marker | What it is | Why it is in the panel |
+|---|---|---|
+| `tlh` (control) | Thermolabile "haemolysin", in fact a secreted lipase/lecithinase | Carried by essentially all *V. parahaemolyticus* and by no other species — the FDA-BAM species target. Says nothing about virulence. |
+| `tdh` | Thermostable direct haemolysin, a pore-forming cytotoxin | The gene behind the **Kanagawa phenomenon** (β-haemolysis on Wagatsuma agar) and the principal virulence factor of gastroenteritis; the marker of clinical isolates. |
+| `trh` (TRH1, TRH2 alleles) | TDH-related haemolysin, a `tdh` homologue | Marks `tdh`-negative but still pathogenic strains (often urease-positive). One gene name; the allele is in the accession. |
+
+`vpa_ok` — the **O:K serotype**: the O-antigen (LPS) gene cluster (`OL*` loci) and the
+capsular polysaccharide gene cluster (`KL*` loci). The capsule is the antiphagocytic surface
+antigen and the K antigen of agglutination. O:K is the epidemiological label — the pandemic
+clone that emerged in 1995 is **O3:K6**, with its serovariants (O4:K68, O1:K25, O1:KUT) —
+and `OUT`/`KUT` means the locus did not match this panel's references.
+
+`vpa_pai` — ten pathogenicity islands as whole loci:
+
+| Locus | What it carries | Why it is in the panel |
+|---|---|---|
+| VPaI-7 (109 genes) | `tdh` and a type III secretion system (T3SS2β) | The island that makes a strain haemolytic and cytotoxic; a marker of the pandemic lineage. |
+| VPaI-10 | Type VI secretion system 1 (T6SS1) | Interbacterial competition and persistence in the environment; the other effector island of clinical strains. |
+| VPaI-1…6, 8, 9 | Mostly hypothetical proteins, phage integrases/transposases, restriction–modification systems | The "post-1995" islands that mark the pandemic clone; several also occur in environmental strains. Presence is lineage evidence, not a virulence verdict on its own. |
+
+Reading a call: `tlh` alone is a non-toxigenic *V. parahaemolyticus* (the common
+environmental isolate); `tdh` or `trh` makes it a potential pathogen — genetically the
+Kanagawa-positive equivalent. Neither panel includes the type III secretion systems other
+than through the island loci.
+
+### *Campylobacter jejuni* — `cam_vf`, `cje_cps`, `cje_cpsv2`
+
+*Campylobacter jejuni* is the most common bacterial cause of gastroenteritis worldwide
+(poultry, cross-contamination, raw milk): usually self-limiting, often bloody diarrhoea. Its
+importance is in the sequelae — **Guillain–Barré syndrome** and reactive arthritis — which
+arise from molecular mimicry between the lipooligosaccharide (LOS) and human gangliosides.
+
+`cam_vf` — virulence and LOS-mimicry markers (screen-only):
+
+| Marker(s) | What it is | Why it is in the panel |
+|---|---|---|
+| `cdtA`, `cdtB`, `cdtC` | **Cytolethal distending toxin**: CdtB is a DNase that cuts host DNA and arrests the cell cycle; CdtA and CdtC deliver it | Damages epithelial and immune cells; contributes to the inflammatory picture. |
+| `ciaB` | Campylobacter invasion antigen B, exported through the flagellum | Required for full invasion of epithelial cells. |
+| `virB4`, `virB8`, `virB9`, `virB10`, `virB11` | The pVir plasmid type IV secretion system | Associated with invasion in several models; marks pVir carriage. |
+| `hcp` | Haemolysin-coregulated protein (TssD), a structural component of a type VI secretion system | T6SS marker. |
+| `cstII`, `cgtA`, `cgtB`, `wlaN` | LOS biosynthesis: a sialyltransferase, two galactosyltransferases and an LOS biosynthesis gene | Together they build LOS that mimics GM1 and GD1a gangliosides — the structures that raise the Guillain–Barré risk. |
+| `ggt` | γ-glutamyl transpeptidase | Lets the bacterium take glutamine from host glutathione; aids colonization and damages epithelial cells. |
+
+`cje_cps` / `cje_cpsv2` — the **Penner serotype**. Penner types are heat-stable
+capsular antigens: the capsule is the organism's outermost layer, mediating serum
+resistance and epithelial adhesion, and it is extraordinarily variable because its genes
+contain phase-variable homopolymeric tracts. `cje_cps` screens the 36 amplicons of the
+Poly multiplex PCR; `cje_cpsv2` matches the full capsule loci (31 categories) and is the
+production panel. Penner typing is the epidemiological tool and the basis of the
+serotype–GBS association studies.
+
+Reading a call: `cam_vf` genes are **phase-variable or partially carried** — a negative LOS
+gene does not exclude a mimicking LOS made by other alleles, and the panel neither
+identifies the species (use `lpxA` or `cpn60`) nor types the capsule.
+
+### *Staphylococcus aureus* — `sau_ent`
+
+Staphylococcal food poisoning is intoxication, not infection: enterotoxins preformed in the
+food (ham, dairy, cream-filled pastries handled by a human carrier) are eaten and act within
+1–6 hours — abrupt vomiting, nausea, diarrhoea, resolving in a day. Toxic shock syndrome
+toxin 1 causes the systemic toxic shock syndrome. Both are **superantigens**: they
+cross-link MHC class II with T-cell receptors regardless of antigen specificity, releasing
+massive cytokines, and they also stimulate the vagal nerve endings that trigger vomiting.
+They are heat-stable and protease-resistant, so cooking does not remove them. The genes sit
+on mobile elements — prophages (`sea`, `see`), pathogenicity islands (`seb`, `sec`, `tsst1`,
+the `egc` cluster), plasmids (`sed`, `sej`, `ser`…) — and move between strains.
+
+| Group | Genes | What it is | How it reads |
+|---|---|---|---|
+| Classical enterotoxins | `sea`, `seb`, `sec`, `sed`, `see` | SEA–SEE, the original serological types | The established causes of staphylococcal food poisoning (SEA and SED most often). `sec` carries the SEC3 and bovine alleles. |
+| New-generation (`egc` cluster) | `seg`, `sei`, `sem`, `sen`, `seo`, `seu`, `sey` | The enterotoxin gene cluster widespread in clinical and commensal strains | Emetic activity is shown for some, inferred for others; on their own they are not evidence of food poisoning. Variant alleles are carried for `sei`, `sen` and `seu`. |
+| Enterotoxin-like (SEl) | `sel26`, `sel27`, `sel28`, `sel30`, `sel31`, `sel32`, `sel33`, `selV`, `selX`, `selZ`, `selu2` | Grouped by sequence homology with the enterotoxins | **Emetic activity is not demonstrated for all of them**; reporting them as enterotoxins overstates the risk. `selu2` is the gene widely called SElW; SEl30 and SE01 are one gene discovered twice. |
+| Validated novel | `se02` | A novel enterotoxin from a 2004 Tokyo outbreak, with demonstrated emetic and superantigenic activity | The later type with both activities validated. |
+| Toxic shock | `tsst1` | TSST-1 (a bovine-SaPI allele is carried too) | Toxic shock syndrome (tampon-associated, wound). |
+| Control | `nuc` | Thermonuclease | Species gate; its absence argues against *S. aureus*. |
+
+Gene presence is **toxigenic potential, not toxin production**: expression depends on
+strain, niche and growth, and a food or isolate positive here still needs an immunological
+assay (ELISA) or expression evidence.
+
+### *Listeria monocytogenes* — `lmo_sero`
+
+Listeriosis is an invasive disease — meningitis and encephalitis, septicaemia, miscarriage
+and stillbirth, neonatal meningitis — with a fatality rate around 20–30 %. It is food-borne
+from ready-to-eat foods (deli meats, unpasteurised dairy), and the risk groups are pregnant
+women, newborns, the elderly and the immunosuppressed. *L. monocytogenes* is a facultative
+intracellular pathogen; serovars **1/2a, 1/2b, 1/2c and 4b** cause the great majority of human
+cases, and 4b is over-represented in epidemics.
+
+The five markers are Doumith's multiplex PCR, which sorts serovars into serogroups by which
+lineage-specific genes they carry:
+
+| Marker | What it is | Role in the scheme |
+|---|---|---|
+| `prs` (control) | Phosphoribosyl pyrophosphokinase | The *Listeria* genus, not the species — it gates the scheme. |
+| `lmo0737` | A hypothetical protein of the lineage-II cassette | Required for IIa and IIc (1/2a, 3a, 1/2c, 3c); horizontally acquired in a 4b strain it makes IVb-v. |
+| `lmo1118` | A methylase-like protein | Splits IIc (1/2c, 3c) from IIa (1/2a, 3a). |
+| `ORF2819` | A TetR-family transcriptional regulator | The marker of the other side of the scheme: required for IIb, IVb and IVb-v. |
+| `ORF2110` | A putative serine protease | Splits the 4b group (IVb) from IIb. |
+
+| Call | Serovars | Marker profile | Clinical reading |
+|---|---|---|---|
+| `IIa` | 1/2a, 3a | `lmo0737` | 1/2a is the serovar of most sporadic cases. |
+| `IIc` | 1/2c, 3c | `lmo0737` + `lmo1118` | |
+| `IIb` | 1/2b, 3b, 7 | `ORF2819` | |
+| `IVb` | 4b, 4d, 4e | `ORF2819` + `ORF2110` | The epidemic serovars; 4b, 4d and 4e share every molecular marker. |
+| `IVb-v` | the 4b variant | `ORF2819` + `ORF2110` + `lmo0737` | An emergent concern (ST382/ST554 clones). |
+
+Serogroup is not lineage, and neither is a virulence verdict: hypovirulent,
+non-cytotoxic strains carry the same profiles.
+
+### *Legionella pneumophila* — `lpn_sero`, `lpn_vf`
+
+Legionnaires' disease is an atypical pneumonia with a case-fatality rate of roughly 5–10 %, caught by
+inhaling aerosols from water systems (cooling towers, hot-water pipes), never
+person-to-person. Pontiac fever is the mild, self-limiting form. *L. pneumophila* is a
+facultative intracellular parasite of amoebae and macrophages: the **Dot/Icm type IV
+secretion system** injects several hundred effectors that rewire the host cell to let the
+bacterium replicate.
+
+| Panel | Content | What it answers |
+|---|---|---|
+| `lpn_sero` | 16 lipopolysaccharide O-antigen biosynthesis loci of serogroups 1–15 (`lpg0745`–`lpg0779`), Nakaue 2021 | The **serogroup**. Serogroup 1 causes most disease; the LPS locus is also the basis of the mAb subgrouping used in outbreak investigation. SG3/15 and SG6/12 are sequence-identical complexes. |
+| `lpn_vf` | The 275 virulence-factor proteins LegionProfiler lists for strain Philadelphia-1 — the Dot/Icm apparatus and its translocated effectors, motility and attachment systems, nutrient acquisition | Which virulence factors an isolate carries. Screen-only; the Huber VF-count risk classifier is not included. |
+
+Both are SG1-derived in content; non-SG1 isolates undercount. Serogroup typing needs an
+assembly (contigs only).
+
+### *Streptococcus* — `str_lancefield`, `sag_sero`
+
+The **Lancefield antigen** is the rhamnose–GlcNAc cell-wall polysaccharide, synthesized by
+the `gac`/`gcc` locus. It is the classical grouping of β-haemolytic streptococci, and the
+group is a first clinical clue:
+
+| Group | Species | Disease |
+|---|---|---|
+| A | *S. pyogenes* (GAS) | Pharyngitis, scarlet fever, impetigo, invasive necrotising fasciitis; post-streptococcal rheumatic fever and glomerulonephritis. |
+| B | *S. agalactiae* (GBS) | Neonatal sepsis and meningitis (hence maternal screening and intrapartum prophylaxis); bovine mastitis. |
+| C | *S. dysgalactiae* subsp. *equisimilis*; *S. equi* (animals) | Pharyngitis and invasive infections in humans; strangles in horses. |
+| G | *S. dysgalactiae* subsp. *equisimilis*, *S. canis* | Skin and soft-tissue infection, bacteraemia in the elderly. |
+
+`str_lancefield` holds the group-unique key genes of the antigen locus windows
+(`gA1`–`gA4`, `gB1`–`gB4`, `gC1`–`gC8` for the two C-locus variants, `gG1`–`gG4`) with the
+`tuf` (elongation factor Tu) control. A group is not always a species: groups C and G each
+contain more than one, and GAS, GBS and pneumococcal emm/serotype typing are separate
+panels.
+
+`sag_sero` types GBS by its **capsular polysaccharide**, the basis of the serotypes Ia, Ib,
+II–IX. The capsule is the antiphagocytic virulence factor and the vaccine target: the
+serotype distribution decides vaccine coverage, and **serotype III** — carried by the CC17
+hypervirulent lineage — is the one most often isolated from neonatal invasive disease. The
+records are the variable region of the `cps` locus; a second scheme splits III into
+subtypes I–IV at the SNP level (99.3 % identity). Non-encapsulated strains are `non-typeable`.
+
+### *Pseudomonas aeruginosa* — `pau_sero`
+
+*P. aeruginosa* is the opportunistic pathogen of hospitals and of cystic fibrosis:
+ventilator-associated pneumonia, burn wounds, urinary and bloodstream infections, with
+intrinsic resistance (low permeability, efflux, AmpC) and high-risk resistant clones. Its
+**O-specific antigen** — the B-band lipopolysaccharide, distinct from the common A-band
+antigen — is the International Antigenic Typing Scheme serogroup (O1–O20). Serogrouping
+serves epidemiology and vaccine development (several LPS–conjugate vaccine candidates), and
+some high-risk clones are serogroup-typed (ST235 is O11).
+
+| Marker | What it is | Why it is in the panel |
+|---|---|---|
+| `O1`–`O17` (13 loci; O5, O14, O16 absent) | The O-specific-antigen gene cluster reference of each serogroup (pasty / PAst 2.0) | The serogroup itself. |
+| `wzyB` | The B-band O-antigen polymerase | Reported separately: its presence says a B-band antigen is made, not which one. |
+
+O5 is **not** in the reference set, and O5 strains (PAO1) cross-react with O2 at 99.8 %
+identity — an O2 call on a suspected O5 needs another method.
+
+### *Clostridioides difficile* — `cdi_vf`
+
+*C. difficile* is the healthcare-associated diarrhoea and colitis that follows antibiotic
+disruption of the gut flora: spores acquired in hospital germinate when the normal flora is
+suppressed. The toxins glucosylate the small GTPases (Rho, Rac, Cdc42) of epithelial cells,
+collapsing the actin cytoskeleton and the tight junctions — diarrhoea and, in severe cases,
+pseudomembranous colitis. Hypervirulent lineages (ribotypes 027/BI/NAP1, 078) also carry
+the binary toxin and cause more severe disease and more recurrences.
+
+| Marker | What it is | Why it is in the panel |
+|---|---|---|
+| `tcdA` | **Toxin A**, a glucosylating enterotoxin from the pathogenicity locus (PaLoc) | The classic enterotoxin; absent in A−/B+ strains, which are still pathogenic. |
+| `tcdB` | **Toxin B**, the glucosylating cytotoxin of PaLoc | Essential for disease; its presence defines a toxigenic strain. |
+| `cdtA`, `cdtB` | The **binary toxin CDT**: the ADP-ribosyltransferase subunit and the binding/translocation subunit | ADP-ribosylates actin; carried by the hypervirulent ribotypes and a marker of more severe disease. |
+
+Reading a call: `tcdA`/`tcdB` positive means a **toxigenic** *C. difficile*; whether it is
+causing disease is a clinical question — asymptomatic carriage is common. Binary toxin
+genes occur in a minority of strains and independently of PaLoc. Gene presence is not toxin
+production (the `tcdC` deletions of NAP1 are not assessed), and this panel does not
+ribotype.
 
 ## Checking database freshness
 

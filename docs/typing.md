@@ -42,7 +42,88 @@ JSON report carries it as `sketch_pct`. Typing a screen table cannot see that sc
 sketch while `gspec typing results.tsv` still widens it into a candidate list. A tie the
 sketch cannot separate stays a tie: the candidates remain visible. The table does carry
 the hit's locus (`SEQUENCE`/`START`/`END`/`STRAND`), so the guard that keeps one physical
-flagellin gene out of both H families works for a table and a JSON document alike.
+flagellin gene out of both H families works for a table and a JSON document alike. Four
+rules settle what the scores alone could not.
+
+1. **A locus one family matches near-identically (≥ 98 % identity) is that family's gene.**
+   The other family's hits there are the conserved flagellin middle cross-reacting, and
+   yield whatever antigen they name. When both families clear that bar at one locus, the
+   whole gene owns it over a hit of the other family that covers only part of its
+   reference — a gene is never half-covered inside another gene — unless that partial hit
+   is a full point more identical, which is the assembly's own break in its family's gene.
+   On eight Paratyphi B var. Java genomes `fljB` `l,v` at 98.23 % over 52.63 % lay inside
+   the intact `fliC` `b`, took the second phase and typed the strains Wien
+   (`1,4,12,[27]:b:l,v`); the antigen tools find no phase-2 gene (`1,4,[5],12:b:-`).
+2. **A near-identical hit that is not covered end to end — a gene the assembly split across
+   contigs — is ranked by the identity it shows**, so a 95 %-identical full-length
+   cross-reaction cannot outrank it.
+3. **A hit that explains less of its reference keeps that identity rank only when it is
+   meaningfully more identical — a full point — than the most completely aligned candidate,
+   and only when the coverage gap is real (5 points).** That candidate is the widest
+   coverage in the family and, among the hits within the coverage gap of it, the most
+   identical one — not the single widest hit: on the Bristol reference strain a `1,2`
+   cross-reaction covered 98.25 % at 96.49 % identity, 0.03 points more than the true
+   `1,7` at 99.57 %, and measured against it an `e,n,z15` reference matching the conserved
+   middle at 98.96 % over 74.70 % passed as more identical. A search that trims at the
+   divergence hands a cross-reaction 100 % identity over the conserved 64 % of its
+   reference, on the true allele's own locus.
+4. **A hit below the coverage floor altogether (the document's partial rule) keeps the
+   identity rank only on its own numbers.** In a family where nothing is whole, it
+   must be near-perfect: 99.5 % identical or more. Beside a whole hit it must lead
+   that hit — by a full point when it is near-perfect, by five points when it is
+   not. Below that it is a cross-reaction wearing a high identity over half a
+   locus: on monophasic Typhimurium a `fljB` `1,7` over 46 % at 97.72 % led `1,2`
+   cross-reactions at 94.63 % by three points and named a second phase the genome
+   does not have. On 18,970 RefSeq assemblies, a partial hit at 95–99.5 % identity
+   named the right antigen in 13 of 55 cases and one at 99.5 % or more in 90 of
+   94; a partial under the bar ahead of a whole hit by 1–3.5 points was right in
+   none of 17 cases, by 5 points or more in 2 of 2. Near-perfect is no exception
+   beside a whole hit: with a lead under one point it decided the right antigen in
+   1 of 5 cases (`i` over 49–59 % beside `r` turned a Heidelberg and two Infantis
+   into Typhimurium and Oritamerin).
+
+An antigen with several references that score the same — the identity rank scores a
+78 %-covered gene exactly like a 96 %-covered one — is evidenced by the hit that shows
+the most of the reference, whatever order the references come in. Recorded by gene
+order, a `1,2` reference at 100 % over 78 % became the antigen's evidence on a
+Typhimurium genome (measured), the complete-hit guard read the antigen as a
+half-observed gene, and a `1,5` cross-reaction at 99.18 % over 95.92 % named the
+phase (`1,4,[5],12:i:1,5`, Lagos).
+
+Rules 3 and 4 judge a hit, and an antigen is then the best of its hits that survive
+them — not only the hit that scored highest before the guards. A cut hit takes the
+identity rank and so is often its antigen's top-scoring reference; demoting the antigen
+for it used to take the antigen's whole hits along. On a RefSeq Heidelberg genome `1,2`
+had a reference 100 % identical over 93.29 % and two 99.94 % identical over 100 %:
+recorded by the first and demoted beside `1,2,7` covered end to end at 99.88 %, it
+scored 0.9329, the phase read `1,2,7`, and the genome was left unresolved. With both
+changes, on 18,970 RefSeq assemblies 24 calls move — 19 lose a near-tie that was the
+same artefact and rise from `medium` to `high`, two fall from `high` to `medium` on the
+identity × coverage of their widest hit, three change name — while the 124
+reference-culture genomes and a 1,124-genome local corpus keep every call.
+
+The O family has one further tie-break for a table: among the candidates still tied after
+the sketch, a whole longer gene (the real `wzx`/`wzy`) beats a shorter cross-reacting
+paralog — but only where both hits lie on **one** gene, since there the longer reference
+shows more of that gene. On two different genes each hit is the whole of its own gene and
+the length is the locus's own (`wzx` genes are ~1.1 kb, `wzy` ~1.5 kb): measured on an
+O:11 reference strain, an O:11 reference matched at 100 % over 1,080 bp lost to O:6,7 at
+99.72 % over 1,445 bp on a gene 6 kb away. The two genes are reconciled the same way: when
+they name different groups, the more identical hit settles it, and a lead inside the margin
+keeps both names live for a discriminator (a Senftenberg reference strain: E4 at 100 % over
+1,191 bp against E1 at 99.87 % over 1,539 bp). Truncated hits do not take part — a truncated
+reference's length says nothing about the gene on the contig (a 99.50 %-identical,
+52 %-covered F reference led a 100 %-identical, 55 %-covered C1 one, and a Rissen read
+O:11).
+
+The formula table is also the authority on **which phase an antigen belongs to**. Of the
+antigens `sen_sero`'s table lists, 46 occur in phase 1 only, 8 in phase 2 only (`1,2`, `1,5`,
+`1,6`, `1,7` and their variants, `z53`, `z57`) and 13 in either (`e,n,x`, `e,n,z15`, `k`,
+`l,w`, `z10`, `z35`, `z39`, …); no row has one antigen in both phases. A `coverage: "union"`
+screen reads the table the same way before it sums a reference's blocks (see
+[Screening](./screen.md)): a reference whose antigen never occurs in the phase of the family
+it was filed under names nothing there — SISTR's `fljB` pool holds 46 such references,
+labelled `l,v`, `l,z13` and `l,z28`.
 
 Reads-mode tables are accepted too: `gspec screen --r1/--r2 ... | gspec typing` folds the
 `#SAMPLE`/`BREADTH%` table with `#SAMPLE` as the FILE key and breadth as coverage, skipping
@@ -101,6 +182,13 @@ a guess. `oafA` presence is reported as a note (`O:5 may be positive`), never fo
 into the table's `[5]`. The formal name is `Salmonella enterica subsp. enterica
 serovar <PHENOTYPE>` for the enterica subspecies, and the numeral plus the formula
 (`Salmonella enterica subsp. diarizonae 47:l,v:1,7`) for the rest.
+
+One enterica formula the table carries without a serovar name is named by the panel:
+`1,4,[5],12:i:-`, the monophasic variant of Typhimurium, is reported as
+`Typhimurium monophasic variant` (SeqSero2 prints the bare formula; RefSeq's label and
+SISTR say `Typhimurium`). The rename lives in `import_upstream.py` (`SEROVAR_RENAMES`)
+and reaches every place the panel keys on the name, so the oafA check written for the
+row still fires; `FORMULA` is the same with or without the name.
 
 **The cluster exception.** A cluster database's designation stays integrated in
 `gspec screen`: its unit of typing is the best *locus* call, which only the minimap2

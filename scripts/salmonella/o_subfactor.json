@@ -203,6 +203,12 @@
         "special_gntR_dtminus"
       ],
       "note": "STM3356 (gntR) d-tartrate fermenting allele (dt+): Paratyphi B var. L(+) tartrate+"
+    },
+    {
+      "serovar": "I 1,4,[5],12:r:-",
+      "markers": [],
+      "versus": [],
+      "note": "unnamed antigenic formula: strains of this formula are described in the literature as the monophasic variant of Heidelberg (4,[5],12:r:1,2), their fljB-fljA region replaced by plasmid DNA (Li et al. 2021, Front Microbiol 12:777817)"
     }
   ]
 }

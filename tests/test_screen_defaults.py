@@ -55,6 +55,9 @@ def test_missing_file_is_input_not_found(tmp_path: Path) -> None:
         '{"schema": "gspec.screen/1", "reads": {"min_mapq": -1}}',
         '{"schema": "gspec.screen/1", "reads": {"min_relative_depth": 1.5}}',
         '{"schema": "gspec.screen/1", "contigs": {"minid": 101}}',
+        '{"schema": "gspec.screen/2", "contigs": {"blast_task": "blastn-short"}}',
+        '{"schema": "gspec.screen/2", "contigs": {"blast_word_size": 3}}',
+        '{"schema": "gspec.screen/2", "contigs": {"blast_word_size": 64}}',
     ],
 )
 def test_malformed_documents_are_typed(tmp_path: Path, text: str) -> None:
@@ -87,6 +90,19 @@ def test_v2_evidence_model_knobs_parse() -> None:
     assert document.contigs.min_aligned_len == 3000
     # Unset knobs stay None so the caller keeps SPEC.md §4 parity defaults.
     assert ScreenDefaults.model_validate_json(VALID).contigs.coverage is None
+
+
+def test_v2_blast_knobs_parse() -> None:
+    """The search itself is per-database configuration; unset keeps SPEC.md §3."""
+    document = ScreenDefaults.model_validate_json(
+        '{"schema": "gspec.screen/2", "contigs": '
+        '{"blast_task": "megablast", "blast_word_size": 20}}'
+    )
+    assert document.contigs.blast_task == "megablast"
+    assert document.contigs.blast_word_size == 20
+    untouched = ScreenDefaults.model_validate_json(V2).contigs
+    assert untouched.blast_task is None
+    assert untouched.blast_word_size is None
 
 
 def test_loader_reads_installed_sidecar(tmp_path: Path) -> None:

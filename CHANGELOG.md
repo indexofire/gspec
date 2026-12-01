@@ -2,8 +2,119 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **`Pullorum` is reported as `Gallinarum`.** The White-Kauffmann-Le Minor scheme
+  lists Pullorum as a biovar of Gallinarum, not as a serovar of its own; the two
+  rows of the WHO table are one antigenic formula (`D1:-:-`). A `naming_priority`
+  rule (`Gallinarum` over `Pullorum`) now makes Gallinarum the only name, as for
+  `Hindmarsh → Bovismorbificans`. On the saved 18,970-assembly corpus no
+  `PHENOTYPE` changes on its account: the Gallinarum and Pullorum assemblies still
+  read as `Enteritidis` (`9,12:g,m:-`), the documented failure.
+- **A strain with H1 `z4,z23` and no phase 2 is `Corvallis` (`8,[20]:z4,z23:-`),
+  no longer `Chailey` (`6,8:z4,z23:-`).** `C2-C3:z4,z23:-` is reached through the
+  H2-may-be-missing rows of Corvallis (`8,20:z4,z23:z6`) and of Chailey
+  (`6,8:z4,z23:e,n,z15`) alike, and the O call stops at the group, so the call
+  fell to row order and named Chailey on 56 of the 18,970 assemblies (the 28
+  labelled ones are all labelled Corvallis; SeqSero2 reads their O as 8). A naming
+  rule now prefers Corvallis, with Chailey as `RUNNER_UP`. Naming rules gain an
+  additive `scope` field (`any`, the default, or `h2_absent`): the new rule is
+  scoped to the read without a phase 2, because an unscoped rule takes its twin's
+  name wherever it comes up and would have renamed the 8 Chailey whose phase 2
+  was read.
+- **A genome in which neither the O antigen nor phase 1 was read is unnamed.** The
+  only formula rows an absent phase 1 can reach are the non-motile ones
+  (`D1:-:-`, Gallinarum and Pullorum), and a missing O group widens to every
+  serogroup, so such a genome matched them on what was *not* read; the tie between
+  the two names hid it. 43 assemblies of the corpus were affected: 42 read
+  `ambiguous` between Gallinarum and Pullorum and now read unnamed at `low`
+  confidence, 1 was named `Abortusequi` on a phase-2 read alone and is now unnamed
+  too. `PHENOTYPE` stays `-` where it was `-`; the notes say why.
+
 ### Added
 
+- **`sen_sero` keeps the formula rows it could not call, and gains 13 serovars of the
+  White-Kauffmann-Le Minor scheme (9th edition, 2007).** Two changes to the bundled panel's
+  formula table (2,541 → 2,781 rows). *Kept rows:* the conversion used to drop every row
+  whose antigen has no reference sequence in SISTR's antigen FASTAs — 227 rows, 220 serovars
+  (Uccle, Buckeye, Dortmund, Oakland, Aarhus, …: the O:54 and O:48 groups, phase 1
+  `z44`/`z60`/`z91`, phase 2 `1,2,5`/`1,6,7`/`z64`) — so the names vanished from the panel
+  and from everything that reads names from it. They are kept now and marked `unreachable`,
+  a new optional field of a formula row (the families concerned, in family order). No genome
+  can resolve such a token, so the row is never a candidate; the document refuses a mark that
+  is not true. `import_upstream.py` marks instead of dropping, and the new
+  `scripts/salmonella/complete_formulas.py` brings an already-converted panel up to date in
+  place (the bundled one carries edits made after its conversion, which a fresh import would
+  lose). *Added rows:* SISTR's WHO-2007 table lacks 13 subsp. enterica serovars of the scheme
+  — Amberg, Aminatu, Bahrenfeld, Chichiri, Lindern, Madelia, Martonos, Masembe, Midway,
+  Moussoro, Oxford, Schleissheim, Soahanina — now added as gspec-curated rows
+  (`scripts/salmonella/wkl9_2007_supplement.tsv`, `import_upstream.py --supplement`) after the
+  upstream rows. Ten are twins of an upstream serovar (the same H phases, O factors differing
+  within serogroup H or E1: Midway beside Florida, Bahrenfeld beside Onderstepoort), which
+  the panel keys by serogroup letter and cannot tell apart: the upstream serovar stays the
+  call and the twin rides in RUNNER_UP. Aminatu, Masembe and Oxford have a formula of their
+  own. Measured on the saved screen tables (18,970 RefSeq assemblies and the 5,969 fetched
+  for the rare serovars): `PHENOTYPE` changes on 2 RefSeq assemblies — `3,10:a:1,7` is
+  Oxford (was "serovar not in the formula table"), and one assembly whose phase 1 ties
+  between `a` and `l,v` at identical evidence is ambiguous (Give, Oxford) instead of Give;
+  44 and 151 assemblies of the ten twin formulas go from `high` to `medium` confidence with
+  the twin as RUNNER_UP, the shared-row rule as before; no other `PHENOTYPE` or `FORMULA`
+  changes.
+- **`sen_sero` reaches 69 more formula rows through four widening classes, for antigens
+  whose reference is a declared antigen's sequence under another name.** The 227 rows marked
+  `unreachable` named 16 antigens; every public source was searched for a reference of each
+  and every candidate was measured on the 24,939-genome corpus before it was allowed in.
+  Four antigens turned out to be labels of sequences the panel already carries, and are now
+  similarity classes (`scripts/salmonella/cross_labels.json`, each pair with its evidence):
+  the O:48 group, `Y` in SISTR's FASTAs and `Y1` on 66 of the 67 O:48 rows of its table
+  (SISTR's own antigen-gene step cannot name an O:48 enterica serovar either); phase 2
+  `1,6,7` of Oakland, whose `fljB` in eight Oakland assemblies is identical to the declared
+  `1,6` reference HM142055.1; phase 2 `z67` of Franken and California, identical (GenBank
+  AY353354) to the declared `z6` reference; and phase 2 `1,2,5` of Dortmund and Melaka, a
+  `1,2` flagellin that three Dortmund assemblies and a Detmold assembly share. A genome that
+  reads the declared antigen reaches these rows only when no row matches exactly. Measured on
+  the corpus: 15 assemblies change, each from "serovar not in the formula table" to its label
+  (Djakarta, 9 Oakland, Isaszeg, Toucra, 3 Dortmund); nothing else moves. 158 rows (152
+  serovars) stay marked. Reference sequences *were* found for phase 1 `z44` and `z91` and
+  phase 2 `1,2,5`, but as references they took calls from Paratyphi B, Poona, Texas, Memphis,
+  Claibornei, Detmold, Okerara and the monophasic variant of Typhimurium — each sits inside the
+  allelic diversity of `k`, `z`, `b` or `1,2` — so they are not in the panel; O:54 is not a
+  `wzx`/`wzy` antigen (the scheme's reference strain carries a group-B `rfb` cluster; the
+  factor is plasmid-determined in 8 of its 14 serovars). The findings, the measurements and
+  the acceptance rule for a curated reference are in `scripts/salmonella/README.md`.
+  `import_upstream.py --antigen-references` adds a curated reference with its provenance
+  (`scripts/salmonella/antigen_references.json`, a `gspec.antigen_references/1` document), and
+  the new `scripts/salmonella/add_antigen_references.py` applies references and classes to the
+  bundled panel in place.
+- **`1,4,[5],12:i:-` is named `Typhimurium monophasic variant`.** SISTR's
+  WHO-2007 table carries the formula as its own serovar name, so the panel
+  reported every such genome as a bare formula — on 18,970 RefSeq assemblies
+  the single most common call after the major serovars (1,710 genomes, 9.0 %;
+  RefSeq labels 418 of them `Typhimurium` and 450 by the formula itself, SISTR
+  says `Typhimurium`, SeqSero2 prints the bare formula). `import_upstream.py`
+  renames the label through `SEROVAR_RENAMES` everywhere the panel keys on it —
+  the formula row, the `oafA` special check, `naming_priority`, `serovar_o` —
+  and the bundled `serotype.json` carries the same rename. Re-typing the saved
+  corpus tables changed exactly those calls and no `FORMULA` or `CONFIDENCE`.
+  Downstream consumers that match on the literal `I 1,4,[5],12:i:-` must switch
+  to the new name (the `FORMULA` column is unchanged).
+- **`1,4,[5],12:r:-` stays a formula and carries its literature name as a note.**
+  The WHO table lists the formula without a serovar name, so the call is the
+  formula (`I 1,4,[5],12:r:-`); strains of this formula are described in the
+  literature as the monophasic variant of Heidelberg — their `fljB`–`fljA`
+  region is replaced by plasmid DNA (Li et al. 2021, *Front. Microbiol.*
+  12:777817). `special_checks` may now omit `markers`: such a check annotates
+  its serovar whenever that row is the call, with nothing to test. A marker-less
+  check must name a formula row and leave `when`/`versus` unset. `PHENOTYPE`,
+  `FORMULA` and `CONFIDENCE` do not change; only `NOTES` grows for this call.
+- **A panel chooses its BLAST search: `blast_task` and `blast_word_size` in
+  `screen.json`.** `contigs.blast_task` (`blastn`, the SPEC.md §3 default;
+  `megablast`; `dc-megablast`) and `contigs.blast_word_size` reach the blastn
+  argv; omitted keys leave the invocation byte-identical. The gseek engine
+  issues the parity invocation only and refuses the pair with
+  `BLAST_OPTION_UNSUPPORTED` (exit 2) instead of screening with another task.
+  With `blastn`, word size 15 returned the same rows as the default 11 on all
+  472 genomes of the `sen_sero` corpus at 1.7× the speed.
 - **`gspec typing` carries the antigenic formula.** A serotype call gains an
   additive `antigenic_formula` field (e.g. `9,12:l,v:1,7`) and the TSV/MD
   projection a `FORMULA` column after `PHENOTYPE` (`-` on every other scheme).
@@ -21,6 +132,216 @@
 
 ### Fixed
 
+- **`gspec db build NAME` and `gspec db rename` keep a gene database's k-mer substrate.**
+  The in-place rebuild (`db build NAME` without an input, the curation path) carried a
+  fixed list of sidecars across and `kmer.json`, the materialized `kmers/` sets and
+  `subspecies_kmers.json` were not on it, so a database that ships a k-mer substrate — the
+  bundled `sen_sero` does; the sets are what the allele-sketch tie-break reads — silently
+  lost it on the first curation rebuild or rename. The rebuild now carries the document
+  across, re-points its set ids at the new name on a rename, re-materializes the sets against
+  the rebuilt `sequences` (so a record the curation added gets its full set), and fails with
+  `KMERDB_UNKNOWN_LOCUS` instead of dropping a substrate whose document no longer matches
+  the records.
+- **A reference's union sums only the blocks on the gene it lies on.** Under
+  `coverage: "union"` every flagellin reference matched *both* flagellin genes over
+  their conserved ends, so a reference's union could splice a piece of `fliC` and a
+  piece of `fljB` into one hit — measured on a Typhimurium genome, an `i` reference
+  read 100 % coverage at 99.29 % identity from two pieces of each gene — and in the
+  frozen table a cross-reaction and a gene the assembly broke then look alike. For a
+  panel whose typing document declares both phase families the screen now assigns every
+  block to the gene it lies on before anything is summed, per stretch of DNA
+  (`gspec.align.loci`): each phase's best reference on a genomic segment is the one
+  that explains the most of it, and the segment belongs to the phase that explains
+  more; within a tie, identity (three or more mismatches apart), then an antigen that
+  occurs in that phase only, then a one-mismatch difference. Two rules are read from
+  the formula table rather than chosen: an antigen may only be named in a phase it
+  occurs in — SISTR's `fljB` pool holds 46 references labelled `l,v`, `l,z13` or
+  `l,z28`, which no serovar has in phase 2, so they take no part — and each phase has
+  one gene, so a phase without one takes the segment nobody could claim. An end piece
+  both phases match equally is kept for both. With the typing engine unchanged this
+  moves four calls on a 1,124-genome corpus, all for the better: two genomes whose
+  `fliC` is not assembled lose a phase-1 antigen the `fljB` gene had been made to vouch
+  for (one of them now matches SISTR's antigen formula), and two gain `high`
+  confidence.
+- **A gene broken at a contig end is kept in one piece, and a paralog's conserved
+  block is left out of a gene's union.** Two blocks of one reference that overlap by
+  more than a third of the shorter span are alternate placements and only the better
+  one counts — including, until now, the two sides of a gene split at a contig end,
+  where the next contig begins inside the overlap. Which side survived depended on the
+  visit order of near-identical references: on four Paratyphi A genomes the `wzx`
+  blocks were 100 % identical to the A references and 99 % to D1/D2, so the A
+  references stopped at 84.45 % coverage while D2 reached 100 %, and the strains typed
+  `Detmold` (`9,46:a:1,5`). The two sides of a contig junction — the block that reaches
+  its contig's end (within 10 bases) and the block that begins the next contig inside
+  that overlap, within 5 identity points of each other, in either orientation — are now
+  kept together. Blocks that overlap less are added as pieces of one gene, and a piece
+  is recognised by its place, not its identity: the pieces of one gene do not agree
+  (the 5′ 289 bp of a split `fljB` was 96.19 % identical to one `1,2` reference and
+  99.50 % to the rest of the same gene; a rule that dropped such pieces typed twelve
+  Typhimurium genomes Lagos). A block that reaches a contig end, or continues the
+  anchor on its own contig, is kept whatever its identity; one that reaches no contig
+  end is kept only within the 5-point identity margin the alternate placements already
+  use, which leaves out the conserved part of a paralog (a 428 bp block at 85.6 % from
+  the middle of another contig had turned `fljB` `1,2` pieces at 99.9–100 % into a
+  95.7 %-identical union). The four Paratyphi A genomes type Paratyphi A; the other
+  change the fold makes on the 1,124-genome corpus is an Enteritidis `low` → `medium`.
+- **A partial hit is a cross-reaction until it leads the whole hits of its family by
+  a real margin.** A hit below the coverage floor kept the identity-only rank
+  whenever its family held no whole hit, and beside one when it led it by a single
+  point — and `megablast` hands a cross-reaction exactly that shape: the conserved
+  part of a sibling reference at 97–99 % identity over half of it. Of the antigens
+  the engine named on a partial hit (18,970 RefSeq assemblies, scored by their
+  labels), those at 95–99.5 % identity were wrong in 42 of 55 cases and those at
+  99.5 % or more right or a class mate in 90 of 94; a partial under that bar which
+  led a whole hit by 1–3.5 points was right in none of 17 cases, by 5 points or more
+  in 2 of 2. The identity-only rank now asks 99.5 % identity of a partial with nothing
+  whole beside it (`PARTIAL_RANK_IDENTITY`) and, beside a whole hit, a lead of the
+  existing full point for a near-perfect partial or of five points otherwise
+  (`PARTIAL_LEAD_IDENTITY`). A `fljB` `1,7` hit at 97.72 % over 46 % beside `1,2`
+  cross-reactions at 94.63 % over 74 % no longer names a second phase on a monophasic
+  genome. The bar is deliberately *not* applied beside a whole hit: tried there, `i`
+  over 49–59 % at 99.5–99.9 % beside `r` covered 95–100 % turned a Heidelberg and two
+  Infantis genomes into Typhimurium and Oritamerin, and an E1 `wzx` over 46 % at
+  99.72 % beside C2-C3 covered end to end at 99.70 % turned a Bovismorbificans into
+  Ughelli, while rescuing no call.
+- **A whole gene owns its locus over a half-covered hit of the other phase family.**
+  Ownership was a tier test on identity alone, and the conserved end of a flagellin
+  gene cross-reacts with the other phase pool at 98 % and more: inside a tier both
+  families owned the locus and the ranker kept the cross-reaction. On eight Paratyphi
+  B var. Java genomes `fljB` `l,v` hit 98.23 % over 52.63 % entirely inside the
+  intact `fliC` `b`, and the genomes typed Wien (`1,4,12,[27]:b:l,v`); the antigen
+  tools find no phase-2 gene. Inside a tier a whole gene now wins the locus unless
+  the partial hit is a full point more identical — the assembly's own break in its
+  family's gene.
+- **The O family's length tie-break ranks whole hits only.** Within a margin tie a
+  longer `wzx`/`wzy` reference beat a shorter cross-reacting paralog — also when the
+  longer one was a truncated hit, whose reference length says nothing about the gene
+  on the contig. On two Rissen genomes the `wzx` gene ended its contig at 55.6 %:
+  the C1 references were 100 % identical over 55.57 % and the F reference 99.50 %
+  over 52.46 %, and the F reference being the longer named serogroup F (`11:f,g:-`
+  for a `6,7:f,g:-` strain). Both now type Rissen.
+- **An antigen is evidenced by its best-observed hit among equal scores.** With
+  several references of one antigen scoring the same, the first in gene order became
+  the antigen's recorded hit — and the identity rank scores a 78 %-covered gene
+  exactly like a 96 %-covered one. On a Typhimurium genome a `1,2` reference at
+  100 % over 78 % came first, the complete-hit guard read the antigen as a
+  half-observed gene and demoted it to 0.78, and a `1,5` cross-reaction at 99.18 %
+  over 95.92 % named the phase (`1,4,[5],12:i:1,5`, Lagos). The hit that shows the
+  most of the reference now leads whatever order the references come in.
+- **A hit unioned across contigs gets a locus of its own on a contig that holds
+  none.** The typing engine keeps one physical flagellin gene out of both phase
+  families by giving each hit a locus on every contig it lies on. Loci were created
+  by single-contig hits only; when the fold puts a four-piece `fljB` back together
+  every `1,2` hit is a four-contig union, and such a union found a locus only on a
+  288 bp piece an `i` reference also matched — lost that one contest and, registered
+  nowhere else, was deleted whole (measured on a Typhimurium genome, which typed
+  Tsevie on an `e,n,z15` cross-reaction). A listed contig that holds no locus now
+  becomes one; with the rules above, the eight local Java genomes type
+  `I 1,4,[5],12:b:-` at `high` confidence.
+- **An antigen is the best of the hits that survive the ranking guards, not only the hit
+  that scored highest before them.** A near-identical cut hit is ranked by the identity it
+  shows, so it is often its antigen's top-scoring reference; when the guards then demoted
+  it — for explaining less of its reference than the candidate that explains most — the
+  antigen's whole hits went with it. On a RefSeq Heidelberg genome `1,2` had a reference
+  100.00 % identical over 93.29 % and two 99.94 % identical over 100 %: recorded by the
+  first and demoted beside `1,2,7` covered end to end at 99.88 %, it scored 0.9329, the
+  phase read `1,2,7`, which is no serovar's formula, and the genome was left unresolved.
+  The guards now judge every hit and the antigen keeps its best survivor. The candidate
+  they measure against is likewise the most identical of the family's widest hits rather
+  than the single widest one: on the Bristol reference strain a `1,2` cross-reaction
+  covered 98.25 % at 96.49 % identity, 0.03 points more than the true `1,7` at 99.57 %,
+  which let a reference matching the conserved middle at 98.96 % over 74.70 % keep the
+  identity rank and turned a `high` call into a near-tie. On 18,970 RefSeq assemblies 24
+  calls move: 19 lose a near-tie that was the same artefact and rise from `medium` to
+  `high`, two fall from `high` to `medium` on the identity × coverage of their widest hit
+  (98.69 % over 86.54 %), and three change name — the Heidelberg genome resolves, a phase
+  2 covered 99.54 % at 99.68 % is read `e,n,z15` over a `1,7` trimmed to 84.02 % at
+  99.79 %, and a genome whose phase-1 gene is whole but 93.96 % identical to its nearest
+  reference names that antigen at `medium` where seven serovars were listed. The 124
+  reference-culture genomes and the 1,124-genome local corpus keep every call.
+- Measured on `sen_sero`'s reference-culture set (124 genomes typed; ATCC, NCTC and
+  SGSC strains, 55 serovars), scored antigen by antigen against the formula of the
+  serovar each assembly is labelled with, none of the engine rules above changes a
+  call: 95 genomes have every antigen right, 86 carry the labelled name and 3 a name
+  sharing its formula. The labels are NCBI BioSample text and not every assembly is the
+  culture it is filed under, so this is a stability check, not an accuracy. On a
+  1,124-genome local corpus with lab records 13 genomes newly carry the recorded
+  serovar and none loses it (eight Java genomes `Wien` → `I 1,4,[5],12:b:-`, two
+  Rissen genomes resolve to Rissen, four `Detmold` → Paratyphi A, a Typhimurium
+  `Farsta` → Typhimurium). RefSeq labels are submitter assertions, so the
+  18,970-assembly corpus supplied the distributions the rules rest on, not a score.
+- **A cross-reaction trimmed to the conserved core no longer outranks the true
+  allele.** `megablast` returns a different alignment shape: a cross-reactive
+  reference comes back at 99–100 % identity over the conserved 56–78 % of its
+  sequence instead of ~95 % over 80 %+ after `blastn` extends it through the
+  mismatches. Two guards make the ranker shape-independent. A *complete* hit
+  that explains less of its reference keeps the identity-only rank only when it
+  is meaningfully more identical than the most completely aligned candidate,
+  and only when the coverage gap is real (`PARTIAL_COVERAGE_GAP`, 5 pp —
+  assembly ends move coverage by hundredths, and a gap-less version promoted
+  `1,2,7` over a true `1,2` on 0.06 pp). The partial-evidence margin becomes a
+  full point (`PARTIAL_IDENTITY_MARGIN` 0.5 → 1.0: `i` 99.49 % over 56 %
+  against a complete `r` at 98.92 % over 100 % is 0.57 pp more identical).
+  On the 472 NCBI genomes of the `sen_sero` corpus the two guards leave
+  `blastn` typing identical (472/472 formulas); under `megablast` they take
+  agreement with `blastn` from 461 to 471 of 472 formulas (the one difference
+  is `megablast` naming Newport where `blastn` says Djelfa), agreement with the
+  NCBI label from 428 to 436 (`blastn`: 435), with SISTR from 448 to 457
+  (`blastn`: 456) and with SeqSero2 from 397 to 406 (`blastn`: 405). On the 18,970
+  RefSeq Salmonella assemblies of a second corpus (12,530 with a serovar label)
+  `megablast` and `blastn` agree with the label on 10,475 and 10,481 genomes
+  (83.6 % each), with identical formulas on 18,810 (99.2 %); of the 160 that
+  differ, `megablast` is right on 27 labelled genomes and `blastn` on 33. The
+  same batch took 37 min under `megablast` and 91 min under `blastn` (eight
+  processes × two threads).
+  The *screen table* is not equivalent — cross-reactive rows differ on most
+  genomes — so a panel should switch task only for its typing, which is what
+  `sen_sero` now does: its `screen.json` sets `blast_task: megablast`. A
+  single-genome screen at `-t 1` halves (3.9 s → 1.8 s) and a serial batch
+  drops from 2.4 to 0.75 s per genome; a `-j 16` batch gains little, being
+  bound by the GIL-serialized Python. An installed `sen_sero` picks the new
+  sidecar up when it is materialized again (remove the database directory,
+  then `gspec db setup --db sen_sero`).
+- **A flagellin locus that one phase matches near-identically is that phase's
+  gene; the other phase's hits there are cross-reactions and yield.** The
+  conserved flagellin middle makes every `fljB` gene score in the `fliC` pool
+  at 93–97 %, and three separate leaks let those cross-reactions be named.
+  (1) Union coverage ranked a reference's alternative placements by raw length ×
+  identity, so a full-length 82 % paralog block (1,461 × 82.1) discarded the
+  allele's own 74 %-covered 99.9 % site (1,121 × 99.9); placements are now
+  identity-first beyond a 5 pp margin. (2) A hit unioned across contigs was
+  keyed on the comma-joined contig names — a locus of its own outside every
+  contest — so a reference spliced from the `fljB` gene and the 5' piece of a
+  split `fliC` reported 100 % coverage and outranked the real allele; it now
+  joins every locus it has a block on, and is kept wherever its family did not
+  yield. (3) A locus settled by neither the ends signal nor the score rule is
+  decided by ownership: one family at ≥ 98 % identity against the other below
+  it. On 472 NCBI genomes 29 calls change and none regresses (406 → 435,
+  86.0 % → 92.2 % agreement; `low` confidence 35 → 6): twenty Newport genomes
+  typed `6,8:z39:1,2` or `6,8:e,n,x:1,2` — serovars the formula table does not
+  have — and now type `Newport 6,8,_20_:e,h:1,2`.
+- **Every near-identical hit short of end-to-end coverage ranks by the identity
+  it shows.** The truncated-assembly rule applied only below 90 % coverage; on
+  the same 472 genomes the true allele sat split across contigs at 90.2 %,
+  95.8 % and 98.2 %, and a 95 %-identical full-length cross-reaction outranked
+  all three by identity × coverage (the line is now full coverage — no smaller
+  one holds). `perfect` is likewise decided by 100 % identity **and** 100 %
+  coverage rather than by the rank. Three genomes regain their serovar
+  (two Bovismorbificans from `-`, one Newport from `Ferruch`).
+- **Performance: `--jobs` screens are parallel again, and the subspecies scan
+  costs a fraction of a second.** A thread pool's first genome missed the
+  allele-sketch cache in every worker and each built its own copy
+  (GIL-serialized); the index is now built once under a lock and carries its
+  scoring masks, so 20 genomes at `-j 16` take 36 s instead of 2 min 56 s with
+  byte-identical output. The subspecies k-mer scan filters the genome's k-mers
+  through the 60 K-signature union with longest contigs first and an early stop
+  (6.5 s → 0.3 s per genome; a batch no longer re-parses the signature file per
+  genome), and the anchored-sketch score is computed over per-family bitmasks
+  (1.75 s → 0.14 s). The synthetic `subspecies_*` row's `%COVERAGE` now reports
+  the match share — the fraction of matched signature k-mers owned by the
+  called subspecies (94.73 on a typical *enterica* genome) — instead of the
+  recovery fraction, which the early stop truncates to a lower bound; the call
+  itself is unchanged.
 - **The antigenic formula uses the serovar's own WHO O when the evidence pins one
   serovar.** `B:l,v:e,n,z15` is Brandenburg alone → `4,[5],12:l,v:e,n,z15`;
   `B:d:1,2` is Stanley alone → `1,4,[5],12,[27]:d:1,2` (the table's brackets are
@@ -65,6 +386,44 @@
   `rfbS`/`wbaV` were consulted, leaving O at A when the marker evidence (and the
   D1/D2 `wbaV` gap) said D1. A discriminator is stronger evidence than a k-mer
   containment score, so the family now keeps the pre-tie-break candidates for it.
+- **The O family's reference length is evidence only between two hits on one gene.**
+  The length-aware tie-break and the `wzx`/`wzy` reconciliation both let the longer
+  reference win. Between two genes that is the locus's own length (`wzx` genes are
+  ~1.1 kb, `wzy` ~1.5 kb), not evidence: measured on reference strains, an O:11
+  reference matched at 100 % over 1,080 bp lost to O:6,7 at 99.72 % over 1,445 bp on
+  a gene 6 kb away (Abaetetuba read Thompson), and an E4 hit at 100 % over 1,191 bp
+  lost to E1 at 99.87 % over 1,539 bp (a Senftenberg strain stayed unnamed). Length
+  now orders only hits that lie on one gene; two genes that disagree go to the more
+  identical hit, and a lead inside the margin keeps both names live for a
+  discriminator. On the 2,200 RefSeq-annotated complete genomes one call changes
+  (an exact E4 match is now Llandoff, not Jedburgh) and eight E1 genomes whose second
+  O gene leans E4 are decided by the `wbaP` marker instead of by reference length and
+  read `medium`.
+- **A phase is matched to the formula table by its factors, optional ones aside.**
+  Between the verbatim lookup and the widening to the similarity class sits a pass
+  that treats a row's bracketed factor as something the genome may lack: `6,7:g,m,s:-`
+  is Montevideo's `g,m,[p],s`. It used to reach that row only through the whole `g,m`
+  class, which also carries Rissen (`f,g`), Othmarschen (`g,m,[t]`), Plumaugat
+  (`g,s,q`) and Oranienburg (`m,t`), none of which has every detected factor, so the
+  Montevideo reference strains were unnamed behind five candidates. A candidate must
+  now carry every detected factor; an absent phase is still matched to the `-` row
+  alone. On the same 2,200 genomes 47 unnamed calls are named (24 Montevideo, 10
+  Virchow, 5 Rubislaw, 5 Senftenberg, 2 Infantis, 1 Rissen) and none goes the other
+  way.
+- **`naming_priority` rules can report every serovar of a formula (`report: all`).**
+  `9,12:l,v:1,5` was reported as Houston (the first-declared row) and `6,7:c:1,5` as
+  Choleraesuis. No antigen separates Panama from Houston, and which of Choleraesuis,
+  Paratyphi C and Typhisuis an isolate is takes a biochemical test (SISTR picks
+  Panama by cgMLST and SeqSero2 by a curated rename — nomenclature, not evidence).
+  The two formulas are now reported as `Panama or Houston` and
+  `Paratyphi C or Choleraesuis or Typhisuis`, at `medium` and with nothing picked as
+  a runner-up. The rules live in `scripts/salmonella/naming_priority.json`, which
+  `import_upstream.py` now carries into the panel, and in the bundled
+  `serotype.json`. The three changes together, on the 124 reference-culture genomes:
+  ten assemblies are named where gspec reported Thompson or no name (three
+  Abaetetuba, one Senftenberg, two Montevideo, two Virchow, two Rubislaw) and six
+  report a shared formula in full (three Panama, three Choleraesuis); no other call
+  moves.
 
 ## [0.11.0] - 2026-11-19
 

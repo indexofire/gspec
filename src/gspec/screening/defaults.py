@@ -86,6 +86,13 @@ class ContigScreenDefaults(BaseModel, frozen=True):
     # Anchor an allele-sketch score on every hit (align/sketch.py). Needs the
     # database's k-mer substrate; a database without one ignores it.
     allele_sketch: bool | None = None
+    # The BLAST search itself (gspec.screen/2). Omitted keeps SPEC.md §3
+    # (`blastn`, BLAST's default word size). `megablast`/`dc-megablast` trade
+    # alignment shape for speed: every downstream threshold (the identity bar,
+    # ownership, the margin) reads the shapes ONE task produces, so a panel
+    # that switches task must be calibrated on that task's output.
+    blast_task: Literal["blastn", "megablast", "dc-megablast"] | None = None
+    blast_word_size: int | None = Field(default=None, ge=4, le=30)
 
 
 class ScreenDefaults(BaseModel, frozen=True):

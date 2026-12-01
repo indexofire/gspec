@@ -25,6 +25,11 @@ from gspec.errors import DatabaseError
 from gspec.jsonio import read_json
 
 SEROTYPE_FILENAME = "serotype.json"
+#: The three antigen families of a ``gspec.serotype/2`` document.
+FamilyKey = Literal["o", "h1", "h2"]
+#: What an absent phase resolves to, and what a formula row writes for a phase
+#: it does not carry; the lookup treats the two as the same token.
+FALLBACK_PHASE = "-"
 
 
 class SerotypeRule(BaseModel, frozen=True):
@@ -198,6 +203,60 @@ class SerotypeFormula(BaseModel, frozen=True):
     #: O-antigen references are enterica-specific and must not resolve a
     #: non-enterica O group.
     subspecies: str = "enterica"
+    #: The families whose token in this row has no reference sequence in the
+    #: panel, directly or through a similarity class, so that no genome can
+    #: ever resolve it: the row can never be called. It is still kept — its
+    #: name stays known to everything that reads the table (labels, aliases,
+    #: the ``serovar_o`` backfill) and the gap stays visible instead of
+    #: vanishing at conversion. Empty for a callable row. The document checks
+    #: that the mark is true (see :func:`token_has_reference`); a lookup never
+    #: reaches such a row because an unresolvable token is never read.
+    unreachable: tuple[FamilyKey, ...] = ()
+
+    @model_validator(mode="after")
+    def _unreachable_in_family_order(self) -> SerotypeFormula:
+        keys: tuple[FamilyKey, ...] = ("o", "h1", "h2")
+        expected = tuple(family for family in keys if family in self.unreachable)
+        if self.unreachable != expected:
+            raise ValueError(
+                f"formula {self.serovar!r}: unreachable must list o, h1, h2 in"
+                " that order, each at most once"
+            )
+        return self
+
+
+def token_has_reference(document: SerotypeDocumentV2, family: FamilyKey, token: str) -> bool:
+    """Whether a genome can ever resolve ``token`` in ``family`` of ``document``.
+
+    True when the token is a declared antigen of the family, or sits in a
+    similarity class with a declared member (the lookup's widening can then
+    reach it). ``"-"`` is always resolvable: it is what an absent phase reads
+    as. False means no reference sequence exists for the token anywhere in the
+    panel — the antigen cannot be read, and a formula row that needs it cannot
+    be called.
+    """
+    if token == FALLBACK_PHASE:
+        return True
+    for antigen_family in document.antigens:
+        if antigen_family.key != family:
+            continue
+        declared = {entry.name for entry in antigen_family.entries}
+        if token in declared:
+            return True
+        for group in document.similarity_groups.get(family, ()):
+            if token in group and any(member in declared for member in group):
+                return True
+    return False
+
+
+def unreachable_families(
+    document: SerotypeDocumentV2, row: SerotypeFormula
+) -> tuple[FamilyKey, ...]:
+    """The families of ``row`` whose token no genome can resolve, in family order."""
+    keys: tuple[FamilyKey, ...] = ("o", "h1", "h2")
+    return tuple(
+        family for family in keys if not token_has_reference(document, family, getattr(row, family))
+    )
 
 
 class ODiscriminator(BaseModel, frozen=True):
@@ -288,12 +347,18 @@ class SpecialCheck(BaseModel, frozen=True):
     and, depending on ``when``, its marker either scores strictly higher than
     the competing marker or falls below the floors entirely (a deletion). It
     only annotates: it never changes the serovar.
+
+    A check without markers has nothing to test: the note belongs to the row
+    itself and rides with the call whenever that serovar is the answer. That is
+    how an unnamed formula such as ``I 1,4,[5],12:r:-`` carries the name the
+    literature uses for its strains.
     """
 
     #: Exact serovar name (or ``"*"`` for any) this check refines.
     serovar: str
     #: The marker(s) that trigger the note; the best score among them wins.
-    markers: tuple[str, ...] = Field(min_length=1)
+    #: Empty for a note that needs no evidence.
+    markers: tuple[str, ...] = ()
     #: When declared, the note is suppressed if any of these outscore ``markers``
     #: (``when="present"`` only).
     versus: tuple[str, ...] = ()
@@ -301,6 +366,16 @@ class SpecialCheck(BaseModel, frozen=True):
     #: ``absent`` fires when every marker falls below the floors (a deletion).
     when: Literal["present", "absent"] = "present"
     note: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _markers_back_the_condition(self) -> SpecialCheck:
+        """``when`` and ``versus`` compare markers, and ``*`` needs one to speak."""
+        if not self.markers and (self.when != "present" or self.versus or self.serovar == "*"):
+            raise ValueError(
+                "special check without markers must name its serovar and leave"
+                " 'when' and 'versus' unset"
+            )
+        return self
 
 
 class NamingPriority(BaseModel, frozen=True):
@@ -323,6 +398,21 @@ class NamingPriority(BaseModel, frozen=True):
     primary: str = Field(min_length=1)
     #: The twins it outranks; any of them may hold the tie.
     others: tuple[str, ...] = Field(min_length=1)
+    #: ``primary`` reports the primary alone — the convention, as the WHO table
+    #: lists the common serovar first. ``all`` reports every name of the
+    #: formula, the primary first, joined with ``or``: for twins that no antigen
+    #: separates and no convention should narrow (``9,12:l,v:1,5`` is Panama or
+    #: Houston; ``6,7:c:1,5`` is Paratyphi C, Choleraesuis or Typhisuis until a
+    #: biochemical test decides).
+    report: Literal["primary", "all"] = "primary"
+    #: Where the rule speaks. ``any``: the twins are one formula wherever they come
+    #: up, so the twin's name is a rename and the primary is preferred in every tie
+    #: (Hindmarsh → Bovismorbificans). ``h2_absent``: only for a formula matched
+    #: without a phase 2 — a tie that comes from the table's "H2 may be missing" rows
+    #: of serovars which a phase-2 read does separate (Corvallis `8,20:z4,z23:z6` and
+    #: Chailey `6,8:z4,z23:e,n,z15`); a call that read the twin's own phase 2 is left
+    #: alone.
+    scope: Literal["any", "h2_absent"] = "any"
     #: The formula the rule is about, for the reader (not used for matching).
     formula: str = ""
     note: str = ""
@@ -418,6 +508,28 @@ class SerotypeDocumentV2(BaseModel, frozen=True):
             raise ValueError("an antigen family is declared twice")
         return self
 
+    @model_validator(mode="after")
+    def _unreachable_marks_are_true(self) -> SerotypeDocumentV2:
+        """A row marked ``unreachable`` must be exactly that.
+
+        The mark says "this row can never be called"; if a reference for the
+        token exists after all (one was added and the mark was left behind),
+        the row would be called and the mark would be a lie. The reverse — an
+        unresolvable row left unmarked — is not an error: a panel may simply
+        not record it.
+        """
+        for index, row in enumerate(self.formulas):
+            if not row.unreachable:
+                continue
+            actual = unreachable_families(self, row)
+            if actual != row.unreachable:
+                raise ValueError(
+                    f"formula row {index} ({row.serovar!r}): marked unreachable"
+                    f" {list(row.unreachable)}, but the families without a reference"
+                    f" are {list(actual)}"
+                )
+        return self
+
 
 class _SchemaTag(BaseModel, frozen=True):
     """The ``schema`` tag alone, for loader dispatch (extra keys ignored)."""
@@ -509,6 +621,14 @@ def validate_serotype_references(document: AnySerotypeDocument, gene_ids: frozen
                         context={"serovar": name, "primary": rule.primary},
                     )
         for check in document.special_checks:
+            if not check.markers and check.serovar not in serovar_names:
+                # Keyed by the serovar alone: a name that is not a row of the
+                # table would never fire, and the note would vanish in silence.
+                raise DatabaseError(
+                    f"special check names unknown serovar {check.serovar!r}",
+                    code="SEROTYPE_UNKNOWN_SEROVAR",
+                    context={"serovar": check.serovar},
+                )
             for gene in (*check.markers, *check.versus):
                 if gene not in gene_ids:
                     raise DatabaseError(

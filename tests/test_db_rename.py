@@ -14,7 +14,7 @@ from click.testing import CliRunner
 
 from gspec.cli import app
 from gspec.db.bundled import find_bundled, materialize_bundled
-from gspec.dbcodec import decode_seqid
+from gspec.dbcodec import decode_seqid, encode_seqid
 from gspec.fasta import iter_fasta
 from gspec.records import read_manifest
 
@@ -214,3 +214,34 @@ def test_rename_preserves_the_info_sidecar(datadir: Path) -> None:
     assert result.exit_code == 0, result.stderr
     moved = json.loads((datadir / "lm_panel" / "info.json").read_text(encoding="utf-8"))
     assert moved["caveats"] == ["keep me"]
+
+
+def test_rename_gene_database_keeps_the_kmer_substrate(datadir: Path) -> None:
+    """Given a gene database carrying a k-mer substrate, When renamed, Then the
+    substrate travels along with its set ids re-pointed at the new name — the
+    records' headers are rewritten, so a verbatim copy would name no record."""
+    _gene_db_from_bundle("lmo_sero", datadir, "old_lm")
+    db = datadir / "old_lm"
+    records = [json.loads(line) for line in (db / "records.jsonl").read_text().splitlines()]
+    seqids = {
+        record["gene"]: encode_seqid(record["db"], record["gene"], record["accession"], [])
+        for record in records
+    }
+    document = {
+        "schema": "gspec.kmerdb/1",
+        "k": 15,
+        "sets": {"probe": {"of": seqids["lmo0737"], "against": [seqids["prs"]]}},
+    }
+    (db / "kmer.json").write_text(json.dumps(document), encoding="utf-8")
+
+    result = runner.invoke(app, ["db", "rename", "old_lm", "lm_panel", "--datadir", str(datadir)])
+
+    assert result.exit_code == 0, result.stderr
+    renamed = datadir / "lm_panel"
+    spec = json.loads((renamed / "kmer.json").read_text())["sets"]["probe"]
+    assert decode_seqid(spec["of"], default_db="lm_panel").database == "lm_panel"
+    assert {decode_seqid(other, default_db="lm_panel").database for other in spec["against"]} == {
+        "lm_panel"
+    }
+    assert spec["n"] > 0
+    assert (renamed / "kmers" / "probe.u64").is_file()

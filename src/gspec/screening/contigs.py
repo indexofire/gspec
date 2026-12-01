@@ -16,6 +16,7 @@ from typing import Literal
 import click
 
 from gspec.align.blast import ensure_blast, screen_file
+from gspec.align.sketch import allele_sketches
 from gspec.composite.models import DOCUMENT_FILENAME
 from gspec.db import core as db
 from gspec.db.bundled import find_bundled, materialize_bundled, resolve_screen_datadir
@@ -45,6 +46,21 @@ from gspec.subspecies import (
     classify_fasta,
     load_subspecies_signatures,
 )
+
+
+def _warm_caches(database: db.Database, params: ScreeningParams) -> None:
+    """Build the per-database caches before the worker pool starts.
+
+    ``allele_sketches`` and the subspecies signatures are memoized, and a
+    pool's first genome otherwise misses in every worker at once: each pays
+    the full build, GIL-serialized, before any BLAST runs (measured: the
+    whole ``--jobs`` speedup of a 20-genome batch).
+    """
+    if params.allele_sketch:
+        allele_sketches(database.path)
+    sidecar = database.path / SUBSPECIES_FILENAME
+    if sidecar.is_file():
+        load_subspecies_signatures(sidecar)
 
 
 def _annotate_subspecies(report: Report, database: db.Database) -> Report:
@@ -78,7 +94,10 @@ def _annotate_subspecies(report: Report, database: db.Database) -> Report:
         gap_openings=0,
         gaps=0,
         identity_pct=100.0,
-        coverage_pct=round(top.recovery * 100.0, 2),
+        # The coverage cell carries the match share (purity), not recovery:
+        # the classifier's early stop truncates recovery to a lower bound,
+        # while the share is stable — a strong call must not look weak.
+        coverage_pct=round(top.share * 100.0, 2),
         aligned_len=1,
     )
     return report.model_copy(update={"hits": (*report.hits, hit)})
@@ -207,6 +226,8 @@ def _reject_database_flags_for_composite(
     min_aligned_len: int | None,
     aligner: object,
     detail: bool,
+    blast_task: Literal["blastn", "megablast", "dc-megablast"] = "blastn",
+    blast_word_size: int | None = None,
 ) -> None:
     """A composite configures its stages in its own document, not through db flags."""
     non_default = (
@@ -221,6 +242,8 @@ def _reject_database_flags_for_composite(
         (min_aligned_len is not None, "--min-aligned-len"),
         (aligner is not None, "--aligner"),
         (detail, "--detail"),
+        (blast_task != "blastn", "the blast task"),
+        (blast_word_size is not None, "the blast word size"),
     )
     offending = [flag for set_, flag in non_default if set_]
     if offending:
@@ -252,6 +275,8 @@ def run_screen(
     dedup: Literal["query", "subject"] = "query",
     min_aligned_len: int | None = None,
     aligner: AlignerEnum | None = None,
+    blast_task: Literal["blastn", "megablast", "dc-megablast"] = "blastn",
+    blast_word_size: int | None = None,
     min_gene_cov: float = 90.0,
     min_gene_id: float = 90.0,
     min_cluster_cov: float = 96.0,
@@ -300,6 +325,8 @@ def run_screen(
             min_aligned_len=min_aligned_len,
             aligner=aligner,
             detail=detail,
+            blast_task=blast_task,
+            blast_word_size=blast_word_size,
         )
         return run_composite_screen(
             inputs,
@@ -351,9 +378,12 @@ def run_screen(
         dedup=dedup,
         min_aligned_len=min_aligned_len,
         allele_sketch=allele_sketch,
+        blast_task=blast_task,
+        blast_word_size=blast_word_size,
     )
     ensure_blast()
     dbtype = db.blast_db_info(database.sequences_path).dbtype
+    _warm_caches(database, params)
     warn_oversubscription(jobs, threads, quiet=quiet)
 
     def screen_one(path: Path) -> Report:

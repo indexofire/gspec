@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from typing import Literal, NamedTuple
+from typing import Literal, NamedTuple, Protocol
 
 from gspec.align.sketch import SKETCH_MARGIN
 from gspec.cluster.core import GeneCall
 from gspec.typing.results import PhenotypeScore, SchemeCall, ScoreComponent
 from gspec.typing.serotype_models import (
+    FALLBACK_PHASE,
     AntigenEntry,
     AntigenFamily,
     AnySerotypeDocument,
+    NamingPriority,
     ODiscriminator,
     SerotypeDocument,
     SerotypeDocumentV2,
@@ -49,35 +52,92 @@ def _evidence(call: GeneCall) -> float:
     return (call.identity_pct / 100.0) * (call.coverage_pct / 100.0)
 
 
-#: A hit this covered but at ``TRUNCATED_IDENTITY`` or better is a locus the
-#: assembly broke, not a weak match: rank it by the identity it shows, exactly
-#: like the partial rule below. Measured on two published genomes whose fliC and
-#: fljB genes sit across contig boundaries (Bovismorbificans 6,8,20:r:1,5): the
-#: true `r` (99.8 % over 68.6 %) and `1,5` (99.3-100 % over 77-79 %) must not be
+#: A hit this identical that is not covered end to end is a locus the assembly
+#: broke, not a weak match: rank it by the identity it shows, exactly like the
+#: partial rule below. Measured on two published genomes whose fliC and fljB
+#: genes sit across contig boundaries (Bovismorbificans 6,8,20:r:1,5): the true
+#: `r` (99.8 % over 68.6 %) and `1,5` (99.3-100 % over 77-79 %) must not be
 #: discounted by their missing middle, while a cross-reactive `i`/`e,n,z15`
 #: reference stays below the identity bar and keeps identity x coverage.
-TRUNCATED_COVERAGE = 90.0
+#:
+#: The line is full coverage because no smaller one holds: on 472 NCBI genomes
+#: the true allele sat split across contigs at 90.2 %, 95.8 % and 98.2 %, and
+#: with the line at 90 % a 95 %-identical full-length cross-reaction (another
+#: flagellin gene) outranked all three by identity x coverage. Coverage still
+#: gates presence through the document floors.
+TRUNCATED_COVERAGE = 100.0
 TRUNCATED_IDENTITY = 98.0
 
 #: How much more identical a partial hit must be than the best full-length hit
 #: in its family to keep the identity-only rank. A cross-reactive partial aligns
 #: only the conserved ends of a sibling antigen, so it is *less* identical than
 #: the true full-length allele even when its identity looks high (measured:
-#: `i` 99.30 % vs `r` 99.82 %, `e,n,z15` 96.90 % vs `1,5` 99.25 %).
-PARTIAL_IDENTITY_MARGIN = 0.5
+#: `i` 99.30 % vs `r` 99.82 %, `e,n,z15` 96.90 % vs `1,5` 99.25 %). A point, not
+#: half of one: a search that trims at the divergence (`megablast`) hands the
+#: same cross-reaction 99.49 % over 56 % against a true `r` at 98.92 % over
+#: 100 % — 0.57 pp more identical, and 0.5 let it name the phase. On the blastn
+#: corpus the two values type identically (472/472).
+PARTIAL_IDENTITY_MARGIN = 1.0
+
+#: ...and how much less of its reference a complete hit must explain before the
+#: same question is put to it. A cross-reaction trimmed at the divergence
+#: (`megablast`) keeps 99-100 % identity over the conserved part of a sibling:
+#: `i` 100.00 % over 64.17 % on the true `r` locus, against `r` at 99.64 % over
+#: 87.86 %. Under a search that extends through the mismatch (``blastn``) the
+#: same cross-reaction reads 94.75 % over 82.3 % and loses on identity by
+#: itself. The gap has to be real: assembly ends move coverage by hundredths
+#: (measured: a true `1,2` at 97.90 % under a sibling's 97.96 %), and those
+#: keep the identity rank.
+PARTIAL_COVERAGE_GAP = 5.0
+
+#: ...and, in a family where no hit is whole, the identity a hit below the coverage
+#: floor must show to be ranked by identity alone at all. The partial rule exists for
+#: the assembly's own break in the gene (a `wzx` at 99.85 % over 52 %); below this
+#: line a half-covered hit is the conserved end of some other gene. Measured on the
+#: 18,970-genome RefSeq corpus: of the antigens named on a hit below the coverage
+#: floor, those at 95-99.5 % identity were wrong in 42 of 55 cases (ten `fljB` `1,7`
+#: over 46 % on monophasic Typhimurium, `l,v` over 52 % inside `fliC`, a `wzx` F
+#: over 48 % on Mbandaka), and those at 99.5 % or more were right or a class mate in
+#: 90 of 94. A complete hit needs only ``TRUNCATED_IDENTITY``: at 98-99 % identity
+#: complete hits are right in 90 % of cases, because a cross-reaction that covers
+#: the whole reference has nowhere to hide its divergence. The bar is for a family
+#: with nothing whole in it only; next to a whole hit the partial is measured
+#: against that instead (``PARTIAL_IDENTITY_MARGIN``, ``PARTIAL_LEAD_IDENTITY``).
+PARTIAL_RANK_IDENTITY = 99.5
+
+#: ...or how far ahead of the whole hits in the family a partial hit BELOW that bar
+#: must be to keep the identity rank. The one-point ``PARTIAL_IDENTITY_MARGIN`` asks
+#: only whether the partial is the same allele as the whole hit; a whole hit far
+#: below it is a cross-reaction itself (the conserved flagellin middle), and a
+#: partial a few points ahead of one is a cross-reaction too. Measured on the same
+#: corpus, for the partial hits under the bar that led a whole hit in their family:
+#: leads of 1-3.5 points named the right antigen in none of 17 cases — ten `fljB`
+#: `1,7` at 97.72 % over 46 % ahead of `1,2` at 94.63 % over 74 % on monophasic
+#: Typhimurium — and leads of 5 points or more in 2 of 2. A near-perfect partial
+#: keeps the one-point standard, and it holds there: beside a whole hit it named
+#: the right antigen with leads of 1.3-2.3 points in 3 of 3 cases, and where a
+#: lead under one point decided the antigen — a whole hit of another antigen
+#: beside it — it was right in 1 of 5 (`i` over 49-59 % at 99.5-99.9 % beside `r`
+#: covered 95-100 % turned a Heidelberg and two Infantis genomes into Typhimurium
+#: and Oritamerin, and an E1 `wzx` over 46 % at 99.72 % beside C2-C3 covered end
+#: to end at 99.70 % turned a Bovismorbificans into Ughelli). A plain bar for
+#: every partial beside a whole hit is what did that.
+PARTIAL_LEAD_IDENTITY = 5.0
 
 
 def _antigen_score(call: GeneCall, document: SerotypeDocumentV2) -> float:
     """How strongly one allele supports its antigen.
 
     Usually identity x coverage. A hit that only qualifies through the partial
-    rule — or a full-length hit truncated below ``TRUNCATED_COVERAGE`` at
-    ``TRUNCATED_IDENTITY`` or better — is truncated by the assembly, not by
-    nature, so it is ranked by the identity it does show; otherwise a
-    99.85 %-identical 52 %-covered `wzx` loses to a 95 %-identical full-length
-    cross-reactive sibling and the serogroup flips (measured on a real D1
-    genome). A cross-reactive partial is demoted back to identity x coverage by
-    ``_family_call`` (``PARTIAL_IDENTITY_MARGIN``). It still cannot be perfect.
+    rule — or falls short of ``TRUNCATED_COVERAGE`` at ``TRUNCATED_IDENTITY`` or
+    better — is truncated by the assembly, not by nature, so it is ranked by
+    the identity it does show; otherwise a 99.85 %-identical 52 %-covered `wzx`
+    loses to a 95 %-identical full-length cross-reactive sibling and the
+    serogroup flips (measured on a real D1 genome). Which partial hits deserve
+    that rank is decided per family by ``_family_call``, where there is something
+    to compare them with (``PARTIAL_IDENTITY_MARGIN``, ``PARTIAL_RANK_IDENTITY``).
+    It still cannot be perfect: ``perfect`` asks for 100 % identity AND 100 %
+    coverage whatever the rank.
     """
     identity = call.identity_pct / 100.0
     if _present(call, document.coverage_floor, document.identity_floor):
@@ -205,12 +265,12 @@ class _Ranked:
     identity_pct: float = 0.0
     coverage_pct: float = 0.0
     #: The winning allele's reference length (subject length), for the O
-    #: family's length-aware tie-break: different serogroups have different-
-    #: length wzx/wzy genes, so a longer full gene beats a shorter cross-reactor.
+    #: family's length-aware tie-break between hits on one gene: there a longer
+    #: full gene beats a shorter cross-reactor lying on the same stretch.
     length: float = 0.0
-    #: The winning hit's genomic locus, so the O reconciliation can tell a
-    #: cross-reacting paralog at ANOTHER locus (length is evidence there) from a
-    #: same-locus reference indel (length is not).
+    #: The winning hit's genomic locus, so the O tie-breaks can tell two
+    #: readings of one gene (length is evidence) from hits on two genes (the
+    #: length is the locus's own, and identity decides).
     contig: str | None = None
     start: int = 0
     end: int = 0
@@ -311,65 +371,122 @@ def _family_call(
     and the duplicate-phase rule drops it, the family is re-called without that
     antigen so the runner-up (the real allele) can be named.
     """
-    scored: list[_Ranked] = []
+    # Every reference allele that clears a floor, per antigen. The guards below
+    # judge a hit; the antigen is then the best of its hits that survive them —
+    # not only the one that scored highest before the guards (measured on a
+    # RefSeq Heidelberg genome: `1,2` was recorded by a cut hit at 100.00 % over
+    # 93.29 %, demoted for explaining less than `1,2,7` covered end to end, and
+    # its own two hits at 99.94 % over 100 %, each ahead of `1,2,7`, went with it).
+    seen: list[tuple[AntigenEntry, list[tuple[str, GeneCall, bool]]]] = []
     for entry in family.entries:
         if entry.name in exclude:
             continue
-        best = 0.0
-        winners: tuple[str, ...] = ()
-        sketch: float | None = None
-        full_length = False
-        evidence: GeneCall | None = None
+        hits: list[tuple[str, GeneCall, bool]] = []
         for gene in entry.genes:
             call = calls.get(gene)
             if call is None:
                 continue
             complete = _present(call, document.coverage_floor, document.identity_floor)
-            if not (complete or _partial_evidence(call, document)):
-                continue
-            score = _antigen_score(call, document)
-            if call.sketch_pct is not None and (sketch is None or call.sketch_pct > sketch):
-                sketch = call.sketch_pct
-            if score > best:
-                best, winners, full_length, evidence = score, (gene,), complete, call
-            elif score == best:
-                winners += (gene,)
-                full_length = full_length or complete
-        if best > 0.0:
-            assert evidence is not None  # best > 0 implies a call was recorded
-            scored.append(
-                _Ranked(
-                    name=entry.name,
-                    score=best,
-                    genes=winners,
-                    sketch=sketch,
-                    full=full_length,
-                    identity_pct=evidence.identity_pct,
-                    coverage_pct=evidence.coverage_pct,
-                    length=float(evidence.subject_len or 0.0),
-                    contig=evidence.contig,
-                    start=evidence.start,
-                    end=evidence.end,
-                )
-            )
-    if not scored:
+            if complete or _partial_evidence(call, document):
+                hits.append((gene, call, complete))
+        if hits:
+            seen.append((entry, hits))
+    if not seen:
         return _FamilyCall(name=None, score=0.0, genes=(), perfect=False, ambiguous=False)
+    # The family's whole hits, and the candidate among them that explains most:
+    # the widest coverage, and — among the hits within ``PARTIAL_COVERAGE_GAP``
+    # of it — the most identical one (measured on a Bristol reference strain: a
+    # `1,2` cross-reaction covered 98.25 % at 96.49 % identity, 0.03 points more
+    # than the true `1,7` at 99.57 %; taking the widest single hit as the
+    # candidate would let every truncated hit 97.49 % identical or more keep the
+    # identity rank).
+    whole = [call for _, hits in seen for _, call, complete in hits if complete]
+    best_full_identity = max((call.identity_pct for call in whole), default=0.0)
+    reference_coverage = max((call.coverage_pct for call in whole), default=0.0)
+    reference_identity = max(
+        (
+            call.identity_pct
+            for call in whole
+            if call.coverage_pct >= reference_coverage - PARTIAL_COVERAGE_GAP
+        ),
+        default=0.0,
+    )
+
+    def judged(call: GeneCall, complete: bool) -> float:
+        """One hit's score: the identity it shows only while the guards let it be
+        ranked by that instead of by identity x coverage (``_antigen_score``)."""
+        score = _antigen_score(call, document)
+        by_identity = not complete or (
+            call.coverage_pct < TRUNCATED_COVERAGE and call.identity_pct >= TRUNCATED_IDENTITY
+        )
+        if not by_identity:
+            return score
+        if not complete:
+            # A cross-reactive partial aligns only a sibling antigen's conserved
+            # ends, so its identity looks high while it covers half the locus
+            # (measured: `i` 99.30 % over 51 % against a true `r` at 99.82 % over
+            # 76.8 %). With nothing whole in the family to measure it against, it
+            # keeps the identity-only rank only when it is near-perfect by itself
+            # (`PARTIAL_RANK_IDENTITY`). Beside a whole hit it must lead it: by the
+            # full point that separates a cut allele from the conserved middle when
+            # it is near-perfect (`PARTIAL_IDENTITY_MARGIN`), by far more when it is
+            # not (`PARTIAL_LEAD_IDENTITY`).
+            if best_full_identity == 0.0:
+                return score if call.identity_pct >= PARTIAL_RANK_IDENTITY else _evidence(call)
+            lead = (
+                PARTIAL_IDENTITY_MARGIN
+                if call.identity_pct >= PARTIAL_RANK_IDENTITY
+                else PARTIAL_LEAD_IDENTITY
+            )
+            return score if call.identity_pct >= best_full_identity + lead else _evidence(call)
+        # The same cross-reaction under a search that trims at the divergence
+        # (`megablast`: `i` 100.00 % over 64.17 % on the true `r` locus, against
+        # `r` at 99.64 % over 87.86 %) clears the strict floors, so the partial
+        # guard never sees it. A complete hit that explains less of its reference
+        # than the candidate that explains most keeps the identity-only rank only
+        # when it is meaningfully MORE identical.
+        if (
+            call.coverage_pct < reference_coverage - PARTIAL_COVERAGE_GAP
+            and call.identity_pct < reference_identity + PARTIAL_IDENTITY_MARGIN
+        ):
+            return _evidence(call)
+        return score
+
+    scored: list[_Ranked] = []
+    for entry, hits in seen:
+        ranked = [(judged(call, complete), gene, call, complete) for gene, call, complete in hits]
+        best = max(score for score, _, _, _ in ranked)
+        # The identity rank scores a half-observed gene exactly like a whole one
+        # (measured: `1,2` at 100.00 % over 77.98 % beside 100.00 % over 95.79 %),
+        # and everything downstream — the coverage guards, the locus, the
+        # confidence, the note — reads the one call recorded here. Among equal
+        # scores the entry is best observed by the hit that shows the most of the
+        # reference, and that hit leads the winners.
+        top = [hit for hit in ranked if hit[0] == best]
+        evidence, gene = max(
+            ((call, gene) for _, gene, call, _ in top),
+            key=lambda seen_hit: (seen_hit[0].coverage_pct, seen_hit[0].identity_pct),
+        )
+        sketch = max(
+            (call.sketch_pct for _, call, _ in hits if call.sketch_pct is not None),
+            default=None,
+        )
+        scored.append(
+            _Ranked(
+                name=entry.name,
+                score=best,
+                genes=(gene, *(other for _, other, _, _ in top if other != gene)),
+                sketch=sketch,
+                full=any(complete for _, _, _, complete in top),
+                identity_pct=evidence.identity_pct,
+                coverage_pct=evidence.coverage_pct,
+                length=float(evidence.subject_len or 0.0),
+                contig=evidence.contig,
+                start=evidence.start,
+                end=evidence.end,
+            )
+        )
     scored.sort(key=lambda item: item.score, reverse=True)
-    # A cross-reactive partial aligns only a sibling antigen's conserved ends, so
-    # its identity looks high while it covers half the locus (measured: `i`
-    # 99.30 % over 51 % against a true `r` at 99.82 % over 76.8 %). It may keep
-    # the identity-only rank only when it is meaningfully MORE identical than the
-    # best full-length hit; otherwise it is ranked by identity x coverage.
-    best_full_identity = max((item.identity_pct for item in scored if item.full), default=0.0)
-    if best_full_identity > 0.0:
-        adjusted = [
-            replace(item, score=item.identity_pct * item.coverage_pct / 10000.0)
-            if not item.full and item.identity_pct < best_full_identity + PARTIAL_IDENTITY_MARGIN
-            else item
-            for item in scored
-        ]
-        if any(new is not old for new, old in zip(adjusted, scored, strict=True)):
-            scored = sorted(adjusted, key=lambda item: item.score, reverse=True)
     if family.key in _PHASE_FAMILIES and scored[0].score < document.phase_floor:
         # Below the naming bar a phase is absent, not weak: monophasic genomes
         # carry cross-reactions that would otherwise invent a second phase.
@@ -384,11 +501,18 @@ def _family_call(
     # collapsed to one name (A/D1 on `rfbS`, measured on a real D1 genome).
     margin_ties = tuple(dict.fromkeys(item.name for item in margin))
     tied = _sketch_break(margin)
-    if family.key == "o" and len(tied) > 1:
+    if family.key == "o" and len(tied) > 1 and all(item.full for item in tied):
         # Length-aware tie-break for the O family: within the margin, a full
         # longer gene (the real wzx/wzy) beats a shorter cross-reacting paralog
-        # (measured: a 1539 bp E1 wzx vs a 1293 bp B-like paralog at 99.93 %).
-        tied = sorted(tied, key=lambda item: (item.length, item.score), reverse=True)
+        # (measured: a 1539 bp E1 wzx vs a 1293 bp B-like paralog at 99.93 %) —
+        # but only between hits on ONE gene, where the longer reference shows
+        # more of it. On two genes each hit is the whole of its own gene and the
+        # length is the locus's (measured: an O:11 reference at 100 % over
+        # 1080 bp lost to O:6,7 at 99.72 % over 1445 bp, 6 kb away).
+        # Whole hits only: a truncated hit's reference length says nothing about
+        # the gene on the contig (measured: a 99.50 %-identical, 52 %-covered F
+        # reference led a 100 %-identical, 55 %-covered C1 one; Rissen read O:11).
+        tied = _length_within_gene(tied)
     best = tied[0]
     ties = tuple(dict.fromkeys(item.name for item in tied))
     equal_ties = tuple(
@@ -406,7 +530,7 @@ def _family_call(
         name=best.name,
         score=best.score,
         genes=best.genes,
-        perfect=best.score >= 1.0 and len(names) == 1,
+        perfect=(best.identity_pct >= 100.0 and best.coverage_pct >= 100.0 and len(names) == 1),
         ambiguous=len(ties) > 1,
         ties=ties,
         equal_ties=equal_ties,
@@ -422,8 +546,51 @@ def _family_call(
     )
 
 
-def _same_locus(a: _FamilyCall, b: _FamilyCall) -> bool:
-    """Do two family calls rest on the same physical gene?
+def _length_within_gene(tied: list[_Ranked]) -> list[_Ranked]:
+    """Order margin-tied O hits so that reference length counts only between
+    hits on one physical gene.
+
+    The hits are grouped by the gene they lie on. Inside a group the longer
+    reference leads, as it shows more of that gene; the groups keep the order
+    their best-placed member arrived with, which is the ranker's own verdict
+    between one gene and another.
+    """
+    parent = list(range(len(tied)))
+
+    def find(index: int) -> int:
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    for i in range(len(tied)):
+        for j in range(i):
+            if _same_locus(tied[i], tied[j]):
+                parent[find(i)] = find(j)
+    # Insertion order follows each group's first member, i.e. its best-placed one.
+    genes: dict[int, list[_Ranked]] = {}
+    for i, item in enumerate(tied):
+        genes.setdefault(find(i), []).append(item)
+    for gene in genes.values():
+        gene.sort(key=lambda item: (item.length, item.score), reverse=True)
+    return [item for gene in genes.values() for item in gene]
+
+
+class _Placed(Protocol):
+    """A call or a ranked claim that knows where its hit lies on the contig."""
+
+    @property
+    def contig(self) -> str | None: ...
+
+    @property
+    def start(self) -> int: ...
+
+    @property
+    def end(self) -> int: ...
+
+
+def _same_locus(a: _Placed, b: _Placed) -> bool:
+    """Do two hits rest on the same physical gene?
 
     Same contig and overlapping intervals. That is what separates a
     cross-reacting paralog sitting elsewhere in the genome (length IS evidence:
@@ -449,8 +616,17 @@ def _cap_confidence(value: Confidence, ceiling: Confidence) -> Confidence:
     return value if _CONFIDENCE_ORDER[value] <= _CONFIDENCE_ORDER[ceiling] else ceiling
 
 
+def _rule_in_scope(rule: NamingPriority, *, h2_absent: bool) -> bool:
+    """Whether a naming rule speaks for this call.
+
+    A rule scoped to ``h2_absent`` only speaks for a formula matched without a phase
+    2; the default scope speaks for every call.
+    """
+    return rule.scope == "any" or h2_absent
+
+
 def _apply_naming_merge(
-    document: SerotypeDocumentV2, serovar: str | None
+    document: SerotypeDocumentV2, serovar: str | None, *, h2_absent: bool
 ) -> tuple[str | None, str | None]:
     """Fold a deprecated twin onto the name the convention reports.
 
@@ -460,11 +636,12 @@ def _apply_naming_merge(
     acts as a rename (SeqSero2's ``rename_dict``): ``Hindmarsh →
     Bovismorbificans``, ``Bardo → Newport``. Without this the declared preference
     would only ever fire when the formula table happened to carry both rows.
+    A rule scoped to ``h2_absent`` does not rename a twin read on its own phase 2.
     """
     if serovar is None:
         return None, None
     for rule in document.naming_priority:
-        if serovar in rule.others:
+        if serovar in rule.others and _rule_in_scope(rule, h2_absent=h2_absent):
             note = (
                 f"nomenclature priority: {serovar} reported as {rule.primary}"
                 f" ({rule.formula or 'shared formula'}) — {serovar} is the twin"
@@ -475,20 +652,25 @@ def _apply_naming_merge(
 
 
 def _apply_naming_priority(
-    document: SerotypeDocumentV2, serovars: tuple[str, ...]
+    document: SerotypeDocumentV2, serovars: tuple[str, ...], *, h2_absent: bool
 ) -> tuple[str | None, tuple[str, ...], str | None]:
     """Pick the declared primary when a formula leaves several names.
 
     ``(chosen, remaining, note)``. The rule only matches when *all* surviving
     names are the rule's primary plus its twins — a genuinely different third
     serovar keeps the ambiguity, because the preference was never evidence about
-    it. Returns ``(None, serovars, None)`` when no declared rule covers the set.
+    it. Returns ``(None, serovars, None)`` when no declared rule covers the set,
+    or when the rule that would is scoped to a kind of call this is not.
     """
     if len(serovars) < 2:
         return None, serovars, None
     survivors = set(serovars)
     for rule in document.naming_priority:
-        if rule.primary in survivors and survivors <= {rule.primary, *rule.others}:
+        if (
+            rule.primary in survivors
+            and survivors <= {rule.primary, *rule.others}
+            and _rule_in_scope(rule, h2_absent=h2_absent)
+        ):
             rest = tuple(name for name in serovars if name != rule.primary)
             note = (
                 f"nomenclature priority: {rule.primary} over {', '.join(rest)}"
@@ -497,6 +679,30 @@ def _apply_naming_priority(
             )
             return rule.primary, rest, note
     return None, serovars, None
+
+
+def _joint_report(
+    document: SerotypeDocumentV2, serovars: tuple[str, ...], *, h2_absent: bool
+) -> tuple[str, str] | None:
+    """The ``A or B`` report of a naming rule that reports every name.
+
+    ``(report, note)``, or None when the resolved serovars are not exactly the
+    names of such a rule. The primary leads and the twins follow in their
+    declared order: the report follows the rule, not the order of the rows.
+    """
+    survivors = set(serovars)
+    for rule in document.naming_priority:
+        if (
+            rule.report == "all"
+            and survivors == {rule.primary, *rule.others}
+            and _rule_in_scope(rule, h2_absent=h2_absent)
+        ):
+            names = (rule.primary, *rule.others)
+            note = f"formula shared by {', '.join(names)}: the antigens cannot separate them"
+            if rule.note:
+                note += f" — {rule.note}"
+            return " or ".join(names), note
+    return None
 
 
 def _numeric_o(
@@ -561,42 +767,38 @@ def _drop_duplicate_phase(
     return blank, kept, note, tie, dropped_info
 
 
-def _reconcile_o(wzx: _FamilyCall, wzy: _FamilyCall) -> _FamilyCall:
+def _reconcile_o(wzx: _FamilyCall, wzy: _FamilyCall, margin: float) -> _FamilyCall:
     """SISTR's wzx/wzy reconciliation: agreement wins, one missing defers, and
-    a disagreement goes to the longer (bitscore-like) evidence — but only when
-    the two hits sit at different loci.
+    a disagreement goes to the more identical hit.
 
-    At one locus the length comparison is meaningless (two references of the
-    same gene, one a truncated subset of the other), so the disagreement is kept
-    as a reported ambiguity instead of being decided by gene length.
+    Between two genes the reference length is the locus's (wzx genes are ~1.1
+    kb, wzy ~1.5 kb), not evidence: score x length let the longer reference win
+    every such disagreement (measured on a Senftenberg reference strain: an E4
+    hit at 100 % over 1191 bp lost to E1 at 99.87 % over 1539 bp). A lead within
+    ``margin`` settles nothing either: both names then stay live, exactly as
+    they do at one locus, so a discriminator (or the honest "ambiguous" answer)
+    decides. At one locus the comparison is meaningless anyway (two references
+    of the same gene, one a truncated subset of the other).
     """
     if wzx.name is None:
         return wzy
     if wzy.name is None:
         return wzx
+
+    def both_names_live(leader: _FamilyCall, follower: _FamilyCall) -> _FamilyCall:
+        """The leader's call carrying both names, the leader's own first:
+        ``ties[1:]`` is what the near-tie note reports as the runner-up."""
+        ties = tuple(dict.fromkeys((*leader.ties, *follower.ties)))
+        margin_ties = tuple(dict.fromkeys((*leader.margin_ties, *follower.margin_ties)))
+        return replace(leader, ties=ties, margin_ties=margin_ties, ambiguous=len(ties) > 1)
+
     if wzx.name == wzy.name:
-        merged_ties = tuple(dict.fromkeys((*wzx.ties, *wzy.ties)))
-        merged_margin = tuple(dict.fromkeys((*wzx.margin_ties, *wzy.margin_ties)))
-        return replace(
-            wzx,
-            ties=merged_ties,
-            margin_ties=merged_margin,
-            ambiguous=len(merged_ties) > 1,
-        )
-    if _same_locus(wzx, wzy):
-        # Same physical gene: keep both names live so a discriminator (or the
-        # honest "ambiguous" answer) decides, never the gene's length.
-        merged_ties = tuple(dict.fromkeys((*wzx.ties, *wzy.ties)))
-        merged_margin = tuple(dict.fromkeys((*wzx.margin_ties, *wzy.margin_ties)))
-        return replace(
-            wzx if wzx.score >= wzy.score else wzy,
-            ties=merged_ties,
-            margin_ties=merged_margin,
-            ambiguous=len(merged_ties) > 1,
-        )
-    wzx_evidence = wzx.score * wzx.length
-    wzy_evidence = wzy.score * wzy.length
-    return wzx if wzx_evidence >= wzy_evidence else wzy
+        return both_names_live(wzx, wzy)
+    leader, follower = (wzx, wzy) if wzx.score >= wzy.score else (wzy, wzx)
+    if leader.score - follower.score > margin:
+        # Different genes and a lead beyond the margin: the closer match settles it.
+        return leader
+    return both_names_live(leader, follower)
 
 
 def _family_call_o(
@@ -616,7 +818,7 @@ def _family_call_o(
         return _family_call(family, calls, document)
     wzx = _family_call(AntigenFamily(key="o", entries=tuple(by_locus["wzx"])), calls, document)
     wzy = _family_call(AntigenFamily(key="o", entries=tuple(by_locus["wzy"])), calls, document)
-    return _reconcile_o(wzx, wzy)
+    return _reconcile_o(wzx, wzy, document.margin)
 
 
 def _sketch_break(tied: list[_Ranked]) -> list[_Ranked]:
@@ -668,9 +870,6 @@ def _formula_keys(
         # serovars are tabulated with `-`, so the h2-absent row is the fallback.
         keys.append((o, h1 or "-", "-"))
     return keys
-
-
-FALLBACK_PHASE = "-"
 
 
 def _lookup_formula(
@@ -862,34 +1061,171 @@ def _separate_phases(
     phase-1 gene and `1,2` 0.968 on its real `fljB`: phase 1 keeps `l,v` (losing
     it costs 0.1) and phase 2 moves to its own locus (giving up the spurious hit
     costs 0.03).
+
+    A locus the shared-antigen rules cannot settle (or one where the antigens
+    differ) falls back to ownership (``_locus_loser``): when one family's own gene
+    is near-identical there and the other family only cross-reacts, the
+    cross-reaction yields. The conserved flagellin middle makes every `fljB` hit
+    score in the `fliC` pool at 93-97 %, and a full-length cross-reaction there
+    must not outrank the real `fliC` sitting split across two contigs.
     """
     if not any(family.key in _PHASE_FAMILIES for family in document.antigens):
         return dict(calls), {}
     loci, _spans = _loci(calls, document)
     kept = dict(calls)
     demoted: dict[str, list[str]] = {}
+    decisions: dict[tuple[str, int], tuple[str, bool]] = {}
     for key, families in loci.items():
         if "h1" not in families or "h2" not in families:
             continue
-        family_a_score, family_a_genes, phase_a = families["h1"]
-        family_b_score, family_b_genes, phase_b = families["h2"]
-        if not _same_antigen(family_a_genes, family_b_genes):
-            # Different antigens matched at one locus is ordinary cross-reactivity
-            # between flagellin alleles, not a duplicated reference: leave it.
+        decision = _resolve_locus(calls, loci, key, families, document)
+        if decision is not None:
+            decisions[key] = decision
+    where: dict[str, list[tuple[str, int]]] = {}
+    for key, families in loci.items():
+        for _score, genes, _phase in families.values():
+            for gene in genes:
+                where.setdefault(gene, []).append(key)
+    for key, (loser, cross_reaction) in decisions.items():
+        yielding = (loci[key]["h1"] if loser == "h1" else loci[key]["h2"])[1]
+        popping = [
+            gene
+            for gene in yielding
+            if not _kept_elsewhere(gene, key, loser, where, decisions, calls)
+        ]
+        if not popping:
             continue
+        if cross_reaction:
+            # The names came off one gene of the other phase; only the strongest
+            # cross-reaction stays a lead for a family left with a weak locus.
+            strongest = max(popping, key=lambda gene: _antigen_score(calls[gene], document))
+            leads = [_antigen_name(strongest)]
+        else:
+            leads = [_antigen_name(gene) for gene in popping]
+        for gene in popping:
+            kept.pop(gene, None)
+        # The locus may only be one phase, but the antigen it named is still a
+        # lead: keep it as a low-confidence candidate instead of erasing it
+        # (measured: Braenderup's `e,h` references fit the `fljB` locus better
+        # than its own `fliC`, and deleting that name lost the serovar).
+        demoted.setdefault(loser, []).extend(dict.fromkeys(leads))
+    return kept, {family: tuple(dict.fromkeys(names)) for family, names in demoted.items()}
+
+
+def _kept_elsewhere(
+    gene: str,
+    key: tuple[str, int],
+    loser: str,
+    where: Mapping[str, list[tuple[str, int]]],
+    decisions: Mapping[tuple[str, int], tuple[str, bool]],
+    calls: Mapping[str, GeneCall],
+) -> bool:
+    """Does the yielding family keep this hit at another of its loci?
+
+    A hit unioned across contigs (``_locus_keys`` put it on every locus it has
+    a block on) is one piece of evidence about ONE gene. The real `fljB` gene
+    of a draft assembly picks up the conserved 5' piece of a split `fliC` as an
+    extra block whenever that piece starts its own contig, so it sits on the
+    `fliC` locus too — and must not be deleted with the cross-reactions when
+    its family yields there (measured: a Newport genome lost `1,2` this way
+    and read `6,8:e,h:-`). Its family keeps it wherever it did not yield.
+    """
+    call = calls[gene]
+    if "," not in (call.contig or ""):
+        return False
+    return any(
+        other != key and (other not in decisions or decisions[other][0] != loser)
+        for other in where.get(gene, ())
+    )
+
+
+_Loci = Mapping[tuple[str, int], dict[str, tuple[float, list[str], float | None]]]
+
+
+def _resolve_locus(
+    calls: Mapping[str, GeneCall],
+    loci: _Loci,
+    key: tuple[str, int],
+    families: Mapping[str, tuple[float, list[str], float | None]],
+    document: SerotypeDocumentV2,
+) -> tuple[str, bool] | None:
+    """Which phase family yields one contested locus: ``(loser, by_ownership)``.
+
+    The shared-antigen rules speak first (the ends signal, then who can best
+    afford to move). When they cannot decide — or the antigens differ — a locus
+    one family's own gene owns outright is settled by identity alone: the other
+    family only cross-reacts there. ``None`` leaves the locus to the ranker.
+    """
+    family_a_score, family_a_genes, phase_a = families["h1"]
+    family_b_score, family_b_genes, phase_b = families["h2"]
+    if _same_antigen(family_a_genes, family_b_genes):
         loser = _phase_by_ends(phase_a, phase_b) or _phase_loser(
             loci, key, ("h1", family_a_score), ("h2", family_b_score)
         )
-        if loser is None:
-            continue
-        for gene in family_a_genes if loser == "h1" else family_b_genes:
-            kept.pop(gene, None)
-            # The locus may only be one phase, but the antigen it named is still
-            # a lead: keep it as a low-confidence candidate instead of erasing it
-            # (measured: Braenderup's `e,h` references fit the `fljB` locus better
-            # than its own `fliC`, and deleting that name lost the serovar).
-            demoted.setdefault(loser, []).append(_antigen_name(gene))
-    return kept, {family: tuple(dict.fromkeys(names)) for family, names in demoted.items()}
+        if loser is not None:
+            return loser, False
+    loser = _locus_loser(calls, family_a_genes, family_b_genes, document)
+    return None if loser is None else (loser, True)
+
+
+#: A locus hit this identical is the family's own gene (the same bar a
+#: truncated hit must clear to be ranked by identity). The other phase family's
+#: hits BELOW the bar on that locus are the conserved flagellin middle
+#: cross-reacting. Measured on 16 NCBI Newport genomes: `fljB` `1,2` at 99.9 %
+#: with `h1` `z39` 96.4 % / `e,n,x` 94.9 % on the same interval, the true `fliC`
+#: `e,h` split across two contigs at 99.9 % over 90.2 % (0.90 by identity x
+#: coverage) lost to both, and the genomes typed `6,8:z39:1,2` / `6,8:e,n,x:1,2`.
+LOCUS_OWNER_IDENTITY = TRUNCATED_IDENTITY
+
+
+def _locus_loser(
+    calls: Mapping[str, GeneCall],
+    family_a_genes: list[str],
+    family_b_genes: list[str],
+    document: SerotypeDocumentV2,
+) -> str | None:
+    """The family that only cross-reacts at a locus the other family owns.
+
+    Ownership is a tier test on each family's most identical hit at the locus:
+    one family at ``LOCUS_OWNER_IDENTITY`` or better and the other below it.
+    Both below (two divergent alleles) or both above (genuinely similar antigens)
+    is not ownership by identity, and the ranker keeps the locus as it always has.
+
+    Inside a tier, though, a whole gene owns the locus over a hit of the other
+    family that covers only part of its reference. The conserved end of a
+    flagellin gene cross-reacts with the other phase pool at 98 % and more, so
+    identity alone cannot tell a second gene from the end of the first one — but
+    a gene is never half-covered inside another gene. The partial hit keeps the
+    locus only when it is meaningfully the more identical, the standard the ranker
+    holds a partial hit to as well (``PARTIAL_IDENTITY_MARGIN``): that is the
+    assembly's own break in the family's gene, not a cross-reaction.
+
+    Measured on eight Paratyphi B var. Java genomes: `fljB` `l,v` hit 98.23 % over
+    52.63 % entirely inside the intact `fliC` `b` gene, both owned the locus, and
+    the genomes typed Wien (`1,4,12,[27]:b:l,v`); the antigen tools find no phase-2
+    gene (`1,4,[5],12:b:-`).
+    """
+
+    def most_identical(genes: list[str]) -> GeneCall | None:
+        return max(
+            (calls[gene] for gene in genes), key=lambda call: call.identity_pct, default=None
+        )
+
+    first, second = most_identical(family_a_genes), most_identical(family_b_genes)
+    if first is None or second is None:
+        return None
+    owns_first = first.identity_pct >= LOCUS_OWNER_IDENTITY
+    owns_second = second.identity_pct >= LOCUS_OWNER_IDENTITY
+    if owns_first != owns_second:
+        return "h2" if owns_first else "h1"
+    first_whole = _present(first, document.coverage_floor, document.identity_floor)
+    second_whole = _present(second, document.coverage_floor, document.identity_floor)
+    if first_whole == second_whole:
+        return None
+    whole, partial = (first, second) if first_whole else (second, first)
+    if partial.identity_pct >= whole.identity_pct + PARTIAL_IDENTITY_MARGIN:
+        return None
+    return "h2" if first_whole else "h1"
 
 
 def _loci(
@@ -909,35 +1245,77 @@ def _loci(
     """
     groups: dict[tuple[str, int], dict[str, tuple[float, list[str], float | None]]] = {}
     spans: dict[tuple[str, int], tuple[int, int]] = {}
+    # Single-contig hits first, so a hit unioned across contigs finds the locus
+    # of its anchor already in ``spans`` (see ``_locus_key``).
     for gene, call in sorted(
-        calls.items(), key=lambda item: (item[1].contig or "", item[1].start, item[1].end)
+        calls.items(),
+        key=lambda item: (
+            "," in (item[1].contig or ""),
+            item[1].contig or "",
+            item[1].start,
+            item[1].end,
+        ),
     ):
         family = gene.partition("_")[0]
         if family not in _PHASE_FAMILIES or call.contig is None:
             continue
-        key = _locus_key(call, spans)
-        span_start, span_end = spans.get(key, (call.start, call.end))
-        spans[key] = (min(span_start, call.start), max(span_end, call.end))
+        joined = "," in call.contig
         score = _antigen_score(call, document)
-        bucket = groups.setdefault(key, {})
-        best, genes, phase = bucket.get(family, (0.0, [], None))
-        if call.phase_pct is not None and (phase is None or call.phase_pct > phase):
-            phase = call.phase_pct
-        bucket[family] = (max(best, score), [*genes, gene], phase)
+        for key in _locus_keys(call, spans):
+            if key not in spans:
+                spans[key] = (call.start, call.end)
+            elif not joined:
+                # Only a single-contig hit's interval lies on this locus.
+                start, end = spans[key]
+                spans[key] = (min(start, call.start), max(end, call.end))
+            bucket = groups.setdefault(key, {})
+            best, genes, phase = bucket.get(family, (0.0, [], None))
+            if call.phase_pct is not None and (phase is None or call.phase_pct > phase):
+                phase = call.phase_pct
+            bucket[family] = (max(best, score), [*genes, gene], phase)
     return groups, spans
 
 
-def _locus_key(call: GeneCall, spans: Mapping[tuple[str, int], tuple[int, int]]) -> tuple[str, int]:
-    """The existing locus this hit overlaps, or a new key for it."""
+def _locus_keys(
+    call: GeneCall, spans: Mapping[tuple[str, int], tuple[int, int]]
+) -> list[tuple[str, int]]:
+    """Every locus this hit has a block on: the existing loci overlapping it on
+    the contigs it lists, and a locus of its own on a contig that holds none.
+
+    A hit unioned across contigs (``contig`` is a comma-joined list) has a block
+    on each listed contig but carries the coordinates of its anchor block only.
+    It joins EVERY overlapping locus rather than one of them: which contig holds
+    the anchor cannot be known here (in a draft assembly every flagellin piece
+    can sit at the start of its own contig), and the hit must answer for the
+    contests on all of its blocks. A reference spliced from the ``fljB`` gene
+    and the 5' piece of a split ``fliC`` reports 100 % coverage; keyed on the
+    joined string it was a locus of its own, outside every contest on the
+    ``fljB`` gene, and outranked the real allele after every honest
+    cross-reaction had yielded (measured on NCBI Newport genomes).
+
+    Where a listed contig holds no locus yet, the block on it is one all the
+    same, and it becomes a locus of its own. Loci are created by single-contig
+    hits, and a gene the assembly broke at every end leaves few of those: when
+    the junction rule put a four-piece ``fljB`` back together, every ``1,2``
+    hit was a four-contig union that found a locus only on the 288 bp piece a
+    ``fliC`` reference also matched, lost that one contest, and — registered
+    nowhere else — was deleted whole (measured on a Typhimurium genome, which
+    then typed Tsevie on an ``e,n,z15`` cross-reaction).
+    """
     assert call.contig is not None
     width = call.end - call.start or 1
-    for key, (start, end) in spans.items():
-        if key[0] != call.contig:
-            continue
-        overlap = min(end, call.end) - max(start, call.start)
-        if overlap > 0 and overlap / min(end - start or 1, width) > SAME_LOCUS:
-            return key
-    return (call.contig, call.start)
+    keys: list[tuple[str, int]] = []
+    for contig in call.contig.split(","):
+        for key, (start, end) in spans.items():
+            if key[0] != contig or key in keys:
+                continue
+            overlap = min(end, call.end) - max(start, call.start)
+            if overlap > 0 and overlap / min(end - start or 1, width) > SAME_LOCUS:
+                keys.append(key)
+                break
+        else:
+            keys.append((contig, call.start))
+    return keys
 
 
 #: Below this score a family's surviving locus is too weak to justify erasing a
@@ -1255,10 +1633,15 @@ def _break_o_subfactor(
 def _special_notes(
     phenotype: str, calls: Mapping[str, GeneCall], document: SerotypeDocumentV2
 ) -> tuple[str, ...]:
-    """Post-decision serovar refinements (oafA, gntR/STM3356, sdf...)."""
+    """Post-decision serovar refinements (oafA, gntR/STM3356, sdf...), and the
+    notes a row carries unconditionally."""
     out: list[str] = []
     for check in document.special_checks:
         if check.serovar not in ("*", phenotype):
+            continue
+        if not check.markers:
+            # Nothing to test: the note belongs to the decided row itself.
+            out.append(check.note)
             continue
         mine = _best_gene_evidence(check.markers, calls, document)
         if check.when == "absent":
@@ -1325,6 +1708,74 @@ def _class_exact_serovars(
             and row.h2 in h2_tokens
             and row.serovar not in found
         ):
+            found.append(row.serovar)
+    return tuple(found)
+
+
+_PHASE_PIECE = re.compile(r"\[[^\]]*\]|[^,\[\]]+")
+
+
+def _phase_factors(phase: str) -> tuple[frozenset[str], frozenset[str]] | None:
+    """``(required, optional)`` factors of a phase spelling; None for one this
+    pass does not read — an absent phase, or a spelling with parentheses, whose
+    meaning the table does not fix."""
+    if phase == FALLBACK_PHASE or "(" in phase or ")" in phase:
+        return None
+    required: set[str] = set()
+    optional: set[str] = set()
+    for piece in _PHASE_PIECE.findall(phase):
+        target = optional if piece.startswith("[") else required
+        target.update(factor.strip() for factor in piece.strip("[]").split(",") if factor.strip())
+    if not required and not optional:
+        return None
+    return frozenset(required), frozenset(optional)
+
+
+def _same_factors(
+    detected: tuple[frozenset[str], frozenset[str]], spelled: tuple[frozenset[str], frozenset[str]]
+) -> bool:
+    """Whether two phase spellings name the same factors once the bracketed
+    (optional) ones are allowed on either side: every factor one of them
+    requires, the other carries."""
+    return detected[0] <= spelled[0] | spelled[1] and spelled[0] <= detected[0] | detected[1]
+
+
+def _factor_serovars(
+    document: SerotypeDocumentV2,
+    o_tokens: tuple[str, ...],
+    h1: _FamilyCall,
+    h2: _FamilyCall,
+    *,
+    subspecies: str = "enterica",
+) -> tuple[str, ...]:
+    """Rows for the detected factors, the optional ones apart — declaration
+    order.
+
+    The Kauffmann-White table brackets a factor that may be absent, so a phase
+    detected without it is still that antigen: ``g,m,s`` is Montevideo's
+    ``g,m,[p],s``. The exact lookup misses the row (the spelling differs) and
+    the class pass reaches it only through the whole ``g,m`` class, which also
+    carries Rissen (``f,g``), Oranienburg (``m,t``) and the rest as
+    cross-reacting relatives. Between the two sits this pass, and a row is the
+    same antigen only if it carries every detected factor. An absent phase is
+    matched to the ``-`` row alone; its aliases stay with the class pass.
+    """
+
+    def detected_is(detected: str | None, spelled: str) -> bool:
+        if detected is None:
+            return spelled == FALLBACK_PHASE
+        factors, row = _phase_factors(detected), _phase_factors(spelled)
+        return factors is not None and row is not None and _same_factors(factors, row)
+
+    if not o_tokens or h1.name is None or _phase_factors(h1.name) is None:
+        return ()
+    if h2.name is not None and _phase_factors(h2.name) is None:
+        return ()
+    found: list[str] = []
+    for row in document.formulas:
+        if row.subspecies != subspecies or row.o not in o_tokens or row.serovar in found:
+            continue
+        if detected_is(h1.name, row.h1) and detected_is(h2.name, row.h2):
             found.append(row.serovar)
     return tuple(found)
 
@@ -1571,21 +2022,48 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
     decided = len(o.equal_ties) <= 1 and len(h1.equal_ties) <= 1 and len(h2.equal_ties) <= 1
     exact_serovars = _exact_serovars(document, observed) if decided else []
     class_exact = False
+    by_factors = False
     if not exact_serovars and decided:
-        # No row spells the formula the way the panel does: read it through each
-        # antigen's own class first (a bracket spelling is the same antigen), and
-        # only widen over every tied name when even that finds nothing.
+        # No row spells the formula the way the panel does. Read it by its
+        # factors first — a bracketed factor may be absent (Montevideo is
+        # ``g,m,[p],s``, so ``g,m,s`` is that formula) — then through each
+        # antigen's own class (a cross-reacting spelling is the same antigen),
+        # and only widen over every tied name when even that finds nothing.
         o_tokens: tuple[str, ...] = (o.name,) if o_exact and o.name else o.ties
-        exact_serovars = list(_class_exact_serovars(document, o_tokens, h1, h2))
-        class_exact = bool(exact_serovars)
+        exact_serovars = list(_factor_serovars(document, o_tokens, h1, h2))
+        if exact_serovars:
+            by_factors = True
+            class_exact = True
+        else:
+            exact_serovars = list(_class_exact_serovars(document, o_tokens, h1, h2))
+            class_exact = bool(exact_serovars)
     if exact_serovars:
+        joint = _joint_report(document, tuple(exact_serovars), h2_absent=h2.name is None)
+        if joint is not None:
+            # Every name is real and none is THE serovar: the report carries
+            # them all, with nothing singled out as a runner-up.
+            report, joint_note = joint
+            notes.append(joint_note)
+            final = final_formula(report, confirmed=False)
+            return SchemeCall(
+                phenotype=report,
+                antigenic_formula=final,
+                score=round(score, 4),
+                confidence=_confidence(widened=class_exact, shared=True),
+                components=components,
+                notes=tuple(notes),
+            )
         # The table carries the observed formula: that row IS the call. The
         # widening pass exists for formulas it does not carry, and running it
         # here only imports sibling serovars the antigens never named.
         if len(exact_serovars) > 1 and class_exact:
             # Two DIFFERENT rows matched through the class: genuine ambiguity, not
             # one formula with two names, so no primary may be picked.
-            notes.append("formula matched several serovars after widening")
+            notes.append(
+                "formula matched several serovars on their factors, the optional ones apart"
+                if by_factors
+                else "formula matched several serovars after widening"
+            )
             final = final_formula(None, confirmed=False)
             return SchemeCall(
                 phenotype=None,
@@ -1600,7 +2078,9 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
                 notes=tuple(notes),
             )
         if len(exact_serovars) > 1:
-            chosen, rest, priority_note = _apply_naming_priority(document, tuple(exact_serovars))
+            chosen, rest, priority_note = _apply_naming_priority(
+                document, tuple(exact_serovars), h2_absent=h2.name is None
+            )
             if chosen is not None:
                 notes.append(priority_note or "")
                 notes.append(f"formula shared with {', '.join(rest)}")
@@ -1638,8 +2118,14 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
                 notes.append(discriminator_note)
             notes.append(f"formula shared with {', '.join(exact_serovars[1:])}")
         if class_exact:
-            notes.append("matched after widening the antigen names to their class")
-        merged_name, merge_note = _apply_naming_merge(document, exact_serovars[0])
+            notes.append(
+                "matched on its factors, the bracketed (optional) ones apart"
+                if by_factors
+                else "matched after widening the antigen names to their class"
+            )
+        merged_name, merge_note = _apply_naming_merge(
+            document, exact_serovars[0], h2_absent=h2.name is None
+        )
         if merge_note is not None:
             notes.append(merge_note)
         notes.extend(_special_notes(merged_name or exact_serovars[0], calls, document))
@@ -1707,6 +2193,25 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
                 ),
                 notes=tuple(notes),
             )
+    # Nothing to stand on: with neither the O antigen nor phase 1 read, the only
+    # rows an absent phase 1 can reach are the non-motile ones (`-` in both phases,
+    # Gallinarum), and a missing O group widens to every serogroup — so they would
+    # match on what was *not* read. The widening is for genomes whose phases were
+    # read (`-:i:1,2`); a genome with no antigen read stays unnamed.
+    if o.name is None and h1.name is None:
+        notes.append(
+            "neither the O antigen nor phase 1 was read: no serovar is named on"
+            " antigens that were not read"
+        )
+        final = final_formula(None, confirmed=False)
+        return SchemeCall(
+            phenotype=None,
+            antigenic_formula=final,
+            score=round(score, 4),
+            confidence="low",
+            components=components,
+            notes=tuple(notes),
+        )
     serovars = _lookup_formula(
         document,
         o.ties,
@@ -1724,7 +2229,9 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
     if len(serovars) == 1:
         # The widened pass found exactly one row: a name, but evidence weaker
         # than reading the formula off the table (hence never `high`).
-        merged_name, merge_note = _apply_naming_merge(document, serovars[0])
+        merged_name, merge_note = _apply_naming_merge(
+            document, serovars[0], h2_absent=h2.name is None
+        )
         if merge_note is not None:
             notes.append(merge_note)
         notes.extend(_special_notes(merged_name or serovars[0], calls, document))
@@ -1741,7 +2248,9 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
             notes=tuple(notes),
         )
     if len(serovars) > 1:
-        chosen, rest, priority_note = _apply_naming_priority(document, serovars)
+        chosen, rest, priority_note = _apply_naming_priority(
+            document, serovars, h2_absent=h2.name is None
+        )
         if chosen is not None:
             notes.append(priority_note or "")
             notes.extend(_special_notes(chosen, calls, document))

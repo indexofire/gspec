@@ -1,9 +1,9 @@
 {
   "schema": "gspec.naming_priority/1",
   "name": "sen_sero_naming_priority",
-  "description": "Which serovar name to report when an antigenic formula names several. This is a NOMENCLATURE decision, not an antigen test: the pairs below are indistinguishable by wzx/wzy and, for Brikama/Goldcoast, indistinguishable by slide agglutination in a reference laboratory (PMC9150820). The block makes the convention explicit and auditable instead of leaving it to the order rows happen to sit in.",
+  "description": "Which serovar name to report when an antigenic formula names several. This is a NOMENCLATURE decision, not an antigen test: the pairs below are indistinguishable by wzx/wzy and, for Brikama/Goldcoast, indistinguishable by slide agglutination in a reference laboratory (PMC9150820). The block makes the convention explicit and auditable instead of leaving it to the order rows happen to sit in. A rule with \"report\": \"all\" goes the other way: it names every one of them, because no antigen separates the pair and no convention should pick one. A rule with \"scope\": \"h2_absent\" speaks only for a formula matched without a phase 2: such a tie comes from the table's \"H2 may be missing\" rows of serovars that a phase-2 read does separate, so a call that read the twin's own phase 2 is left alone.",
   "license": "gspec curation (nomenclature convention), not upstream data",
-  "updated": "2026-11-19",
+  "updated": "2026-11-29",
   "rules": [
     {
       "primary": "Goldcoast",
@@ -33,6 +33,49 @@
       "evidence": [
         "SeqSero2 Initial_Conditions.rename_dict",
         "WHO 2007 formula table row order"
+      ]
+    },
+    {
+      "primary": "Panama",
+      "others": ["Houston"],
+      "report": "all",
+      "formula": "9,12:l,v:1,5",
+      "note": "9,12:l,v:1,5 — Panama and Houston are one formula. SISTR names Panama by cgMLST and SeqSero2 by a curated rename (Houston → Panama in Initial_Conditions.rename_dict); neither is antigen evidence, so both names are reported.",
+      "evidence": [
+        "SeqSero2 Initial_Conditions.rename_dict",
+        "WHO 2007 antigenic formulae table"
+      ]
+    },
+    {
+      "primary": "Paratyphi C",
+      "others": ["Choleraesuis", "Typhisuis"],
+      "report": "all",
+      "formula": "6,7:c:1,5",
+      "note": "6,7:c:1,5 — Choleraesuis, Paratyphi C and Typhisuis are one formula; which one an isolate is takes a biochemical test, so all three names are reported.",
+      "evidence": [
+        "WHO 2007 antigenic formulae table"
+      ]
+    },
+    {
+      "primary": "Gallinarum",
+      "others": ["Pullorum"],
+      "formula": "D1:-:-",
+      "note": "D1:-:- — Gallinarum and Pullorum are one antigenic formula: the biovars differ biochemically, not by antigens, and the White-Kauffmann-Le Minor scheme no longer lists Pullorum as a serovar of its own (it is Gallinarum biovar Pullorum). Gallinarum is the only name reported (panel decision 2026-11-29).",
+      "evidence": [
+        "White-Kauffmann-Le Minor scheme: Pullorum is a biovar of Gallinarum, not a serovar",
+        "SISTR antigen table (WHO 2007): both rows carry 1,9,12:-:-"
+      ]
+    },
+    {
+      "primary": "Corvallis",
+      "others": ["Chailey"],
+      "scope": "h2_absent",
+      "formula": "C2-C3:z4,z23:-",
+      "note": "C2-C3:z4,z23:- — the read of a strain with H1 z4,z23 and no phase 2. Both rows are reached through the table's 'H2 may be missing' alias (Corvallis is 8,20:z4,z23:z6, Chailey 6,8:z4,z23:e,n,z15), and the O call stops at the group — factors 6 and 20 have no marker in the panel — so the antigens cannot separate them. Corvallis is reported: of 18,970 RefSeq assemblies typed on 2026-11-27 the 56 of this read include 28 labelled genomes, all labelled Corvallis and none Chailey, and SeqSero2 reads their O as 8. The rule is scoped to that read: a Chailey whose phase 2 e,n,z15 was read stays Chailey. The call is capped at medium with Chailey as RUNNER_UP; a monophasic Chailey would be reported as Corvallis (panel decision 2026-11-29).",
+      "evidence": [
+        "RefSeq (18,970 assemblies typed 2026-11-27): 28 labelled genomes of this read, all labelled Corvallis, none labelled Chailey",
+        "SeqSero2 on the same genomes: Corvallis, O 8",
+        "SISTR antigen table (WHO 2007): can_h2_be_missing on both rows"
       ]
     }
   ]

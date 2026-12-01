@@ -6,16 +6,30 @@ its WHO-2007 formula table, rewritten as gspec/v1 records plus a
 AGENTS.md §6 gate 1 a converted permissive dataset may ride the wheel, but it
 must carry `license`, `note` and a verbatim `attribution`, which these tests pin.
 
-Coverage is honest, not aspirational: 97.4 % of the upstream formula rows are
-reachable from the shipped antigen references. The rest name alleles that
-SISTR's reference FASTAs themselves do not contain (`z67`, `z91`, `g,m,t`, …);
-the similarity-group widening the port does carry reconciles the bracket tokens
-(`l,[z13],[z28]` and friends), and the test below pins the measured percentage
-so a future regression cannot hide.
+Coverage is honest, not aspirational: 2,623 of the 2,781 formula rows are
+reachable from the shipped antigen references. 69 of those are reached through
+widening classes gspec curated on 2026-11-30 for antigens whose reference is the
+same sequence under another label — the O:48 group, spelled `Y1` in SISTR's
+table and `Y` in its FASTAs; phase 2 `1,6,7` (Oakland), `z67` (Franken,
+California) and `1,2,5` (Dortmund, Melaka), each a declared `1,6`, `z6` or
+`1,2` flagellin. The other 158 rows (152 serovars) name antigens no public
+sequence resolves from their sibling antigen: the O:54 group, phase 1 `z44`,
+`z60`, `z91`, phase 2 `z64`, `1,(2),5`, … The reference sequences that were
+found for four of them (INSDC records of the scheme's reference strains) sit
+inside the allelic diversity of `k`, `z`, `b` and `1,2` and, measured on
+24,939 genomes, took calls from Paratyphi B, Poona, Texas, Memphis and Detmold
+— so they are not in the bundle (`scripts/salmonella/README.md`). The
+unreachable rows stay in the table, marked, so that their serovars are still
+known to everything that reads names from it. The tests below pin the numbers
+so a future regression cannot hide. Thirteen rows are gspec's own, not
+upstream: serovars of the White-Kauffmann-Le Minor scheme (9th edition) that
+SISTR's table lacks.
 """
 
+import csv
 import json
 from pathlib import Path
+from typing import Literal
 
 from click.testing import CliRunner
 
@@ -27,9 +41,16 @@ from gspec.fasta import iter_fasta
 from gspec.formats.typing_result import TypingResultDocument
 from gspec.typing.results import SchemeCall
 from gspec.typing.serotype_engine import evaluate_serotype
-from gspec.typing.serotype_models import ODiscriminator, SerotypeDocumentV2, read_serotype_document
+from gspec.typing.serotype_models import (
+    ODiscriminator,
+    SerotypeDocumentV2,
+    read_serotype_document,
+    unreachable_families,
+)
 
 ASSET = Path(__file__).resolve().parents[1] / "src/gspec/data/dbs/sen_sero"
+SUPPLEMENT = Path(__file__).resolve().parents[1] / "scripts/salmonella/wkl9_2007_supplement.tsv"
+CROSS_LABELS = Path(__file__).resolve().parents[1] / "scripts/salmonella/cross_labels.json"
 runner = CliRunner()
 
 
@@ -84,39 +105,156 @@ def test_document_declares_the_expected_families() -> None:
     o = next(family for family in document.antigens if family.key == "o")
     assert len({entry.name for entry in o.entries}) == 46
     assert {entry.locus for entry in o.entries} == {"wzx", "wzy"}
-    assert len(document.formulas) > 1500
+    assert len(document.formulas) == 2781
 
 
-def test_most_formula_rows_are_reachable() -> None:
-    """Every shipped reference antigen resolves to a family entry, and at least
-    95 % of the upstream formula rows name only antigens that exist.
-
-    The unreachable remainder is the documented gap (WKL bracket tokens that
-    SISTR widens through similarity groups); pinning the number keeps the port
+def test_every_formula_row_is_callable_or_marked_unreachable() -> None:
+    """No row is dropped silently: each one is either reachable from the
+    reference antigens (directly or through a similarity class) or carries
+    ``unreachable`` with exactly the families that are not, and a callable row
+    carries no mark. The unreachable rows are the documented gap — antigens no
+    public sequence resolves from its sibling (the O:54 group, phase 1 ``z44``,
+    ``z60``, ``z91``, phase 2 ``z64`` …); pinning their number keeps the port
     honest instead of claiming full coverage.
     """
     document = _document()
-    known = {
-        family.key: {entry.name for entry in family.entries} | {"-"} for family in document.antigens
-    }
-
-    def reachable_token(family: str, token: str) -> bool:
-        if token in known[family]:
-            return True
-        for group in document.similarity_groups.get(family):  # type: ignore[arg-type]
-            if token in group and any(member in known[family] for member in group):
-                return True
-        return False
-
-    reachable = [
-        row
-        for row in document.formulas
-        if reachable_token("o", row.o)
-        and reachable_token("h1", row.h1)
-        and reachable_token("h2", row.h2)
-    ]
-    assert len(reachable) / len(document.formulas) >= 0.97
+    for row in document.formulas:
+        assert unreachable_families(document, row) == row.unreachable, row.serovar
+    marked = [row for row in document.formulas if row.unreachable]
+    assert len(marked) == 158
+    assert len({row.serovar for row in marked}) == 152  # some rows share a name
+    by_serovar = {row.serovar: row.unreachable for row in marked}
+    assert by_serovar["Uccle"] == ("o",)  # O:54 is not carried by wzx/wzy at all
+    assert by_serovar["Bulovka"] == ("h1",)  # phase 1 ``z44``: its reference reads as ``k``
+    assert by_serovar["Mygdal"] == (
+        "h1",
+    )  # phase 1 ``z91``: its reference reads as Paratyphi B's ``b``
+    assert by_serovar["Aesch"] == ("h1",)  # ``z60``: no public sequence
+    assert by_serovar["Oakey"] == ("h2",)  # phase 2 ``z64``: no public sequence
+    assert by_serovar["Thayngen"] == (
+        "h2",
+    )  # ``1,(2),5``: a weakly agglutinable factor 2, not ``1,[2],5``
     assert set(document.similarity_groups) == {"o", "h1", "h2"}
+
+
+def test_cross_labelled_classes_reach_their_rows(tmp_path: Path) -> None:
+    """Four antigens whose reference is a declared antigen's sequence under
+    another label are widening classes, so a genome that reads the declared
+    antigen reaches their rows when no row matches exactly: `C1:z:1,6` is
+    Oakland (`6,7:z:1,6,7`), `E1:z41:1,2` is Dortmund (`3,10:z41:1,2,5`), and
+    the O:48 group — `Y` in SISTR's FASTAs, `Y1` in its table — names its
+    serovars (Djakarta `48:z4,z24:-`)."""
+    for name in ("oakland", "dortmund", "djakarta"):
+        (tmp_path / name).mkdir()
+    oakland = _designate(tmp_path / "oakland", ("o", "C1"), ("h1", "z"), ("h2", "1,6"))
+    assert oakland.phenotype == "Oakland"
+    assert any("widening" in note for note in oakland.notes)
+    dortmund = _designate(tmp_path / "dortmund", ("o", "E1"), ("h1", "z41"), ("h2", "1,2"))
+    assert dortmund.phenotype == "Dortmund"
+    djakarta = _designate(tmp_path / "djakarta", ("o", "Y"), ("h1", "z4,z24"))
+    assert djakarta.phenotype == "Djakarta"
+    assert djakarta.antigenic_formula == "48:z4,z24:-"
+
+
+def test_the_classes_widen_only_when_no_row_matches_exactly(tmp_path: Path) -> None:
+    """A genome whose formula has a row of its own keeps it: the widening is
+    the fallback, not a rename. `C2-C3:i:z6` is Kentucky although `z6` shares
+    a class with `z67`; `G:z:1,6` is Poona although `1,6` shares a class with
+    `1,6,7`; `D2:a:1,2` is Detmold although `1,2` shares a class with `1,2,5`
+    — a Detmold genome carries the Dortmund phase-2 allele itself."""
+    for name in ("kentucky", "poona", "detmold"):
+        (tmp_path / name).mkdir()
+    assert _designate(
+        tmp_path / "kentucky", ("o", "C2-C3"), ("h1", "i"), ("h2", "z6")
+    ).phenotype == ("Kentucky")
+    assert (
+        _designate(tmp_path / "poona", ("o", "G"), ("h1", "z"), ("h2", "1,6")).phenotype == "Poona"
+    )
+    assert _designate(tmp_path / "detmold", ("o", "D2"), ("h1", "a"), ("h2", "1,2")).phenotype == (
+        "Detmold"
+    )
+
+
+def test_every_audited_class_is_a_widening_class_of_the_panel() -> None:
+    """Each cross-labelled pair of scripts/salmonella/cross_labels.json sits in
+    one similarity class of the bundled panel: the in-place update and a fresh
+    import fold them the same way, and a pair left apart would strand its
+    serovar rows again."""
+    document = _document()
+    audited = json.loads(CROSS_LABELS.read_text(encoding="utf-8"))
+    for family, components in audited["groups"].items():
+        classes = [set(group) for group in document.similarity_groups.get(family, ())]
+        for component in components:
+            members = [name for name in component if name]
+            if len(members) < 2:
+                continue
+            assert any(set(members) <= group for group in classes), (family, members)
+    curated: tuple[tuple[Literal["o", "h1", "h2"], str, str], ...] = (
+        ("o", "Y", "Y1"),
+        ("h2", "1,6", "1,6,7"),
+        ("h2", "z6", "z67"),
+        ("h2", "1,2", "1,2,5"),
+    )
+    for family, first, second in curated:
+        assert any({first, second} <= set(group) for group in document.similarity_groups[family]), (
+            family,
+            first,
+            second,
+        )
+
+
+def test_the_tried_reference_sequences_are_not_in_the_bundle() -> None:
+    """The INSDC records found for phase 1 ``z44`` and ``z91`` and phase 2
+    ``1,2,5`` are not references of the panel. Measured on 24,939 genomes, each
+    sat inside the allelic diversity of a common antigen and took its calls
+    (Paratyphi B → unnamed on 23 assemblies through ``z91``, Poona → unnamed on
+    six through ``z44``, Texas, Memphis and Detmold likewise), so the antigens
+    stay undeclared and their rows marked; a reference for them needs a rule
+    that keeps the sibling antigen's calls, not just the sequence."""
+    document = _document()
+    declared = {entry.name for family in document.antigens for entry in family.entries}
+    assert {"z44", "z91", "1,2,5", "z60", "z64"}.isdisjoint(declared)
+    accessions = {
+        decode_seqid(record.id, "sen_sero").accession for record in iter_fasta(ASSET / "sequences")
+    }
+    assert not any(accession.startswith("insdc:") for accession in accessions)
+    bundle = json.loads((ASSET / "bundled.json").read_text(encoding="utf-8"))
+    assert any(
+        "widening classes are gspec-curated" in text for text in bundle["guidance"]["caveats"]
+    )
+
+
+def test_the_wkl_supplement_follows_the_upstream_rows() -> None:
+    """Thirteen serovars of the White-Kauffmann-Le Minor scheme (9th edition,
+    2007) are missing from SISTR's table; gspec adds them at the end, so that a
+    formula one of them shares with an upstream serovar (the panel keys O by
+    serogroup letter: Midway ``6,14,24:d:1,7`` and Florida
+    ``[1],6,14,[25]:d:1,7`` read the same) keeps the upstream serovar as the
+    call and the new one as the runner-up. Their O formulas go into
+    ``serovar_o``.
+    """
+    with SUPPLEMENT.open(encoding="utf-8", newline="") as handle:
+        lines = [line for line in handle if not line.startswith("#")]
+    added = [row["serovar"] for row in csv.DictReader(lines, delimiter="\t")]
+    assert len(added) == 13
+    document = _document()
+    names = [row.serovar for row in document.formulas]
+    assert set(names[-len(added) :]) == set(added)
+    # the enterica lookup only reads enterica rows (SISTR files ``3,10:a:e,n,x``
+    # under subspecies II as well; the scheme puts Masembe in enterica)
+    by_key: dict[tuple[str, str, str], list[str]] = {}
+    for row in document.formulas:
+        if row.subspecies == "enterica":
+            by_key.setdefault((row.o, row.h1, row.h2), []).append(row.serovar)
+    assert by_key[("H", "d", "1,7")][0] == "Florida"
+    assert by_key[("H", "d", "1,7")][-1] == "Midway"
+    assert by_key[("E1", "a", "1,7")] == ["Oxford"]
+    assert by_key[("E1", "a", "e,n,x")] == ["Masembe"]
+    assert document.serovar_o["Oxford"] == "3,{10}{_15_}{_15_,_34_}"
+    assert document.serovar_o["Madelia"] == "_1_,6,_14_,25"
+    for name in added:
+        row = next(r for r in document.formulas if r.serovar == name)
+        assert unreachable_families(document, row) == ()
 
 
 def test_typhimurium_markers_reach_the_right_row(tmp_path: Path) -> None:
@@ -148,6 +286,59 @@ def test_phase_off_alias_reaches_the_monophasic_row(tmp_path: Path) -> None:
     alias row the importer writes makes a genome without fljB address it."""
     call = _designate(tmp_path, ("o", "A"), ("h1", "a"))
     assert "Paratyphi A" in _candidates(call) or call.phenotype == "Paratyphi A"
+
+
+def test_monophasic_typhimurium_is_named(tmp_path: Path) -> None:
+    """group B + H:i and no phase 2 is the monophasic variant of Typhimurium.
+
+    SISTR's table carries the formula as its own serovar name (`I 1,4,[5],12:i:-`),
+    so the call used to read as a bare formula while the literature, RefSeq's
+    label and SISTR all say Typhimurium. The panel now names it.
+    """
+    call = _designate(tmp_path, ("o", "B"), ("h1", "i"))
+    assert call.phenotype == "Typhimurium monophasic variant"
+    assert call.antigenic_formula == "_1_,4,[5],12:i:-"
+
+
+def test_the_monophasic_oafa_check_follows_the_renamed_serovar() -> None:
+    """``special_checks`` are keyed by serovar name: the rename must reach the
+    oafA check written for the monophasic Typhimurium row, or it never fires."""
+    document = _document()
+    (check,) = [c for c in document.special_checks if "monophasic Typhimurium" in c.note]
+    assert check.serovar == "Typhimurium monophasic variant"
+    assert document.serovar_o["Typhimurium monophasic variant"] == "_1_,4,[5],12"
+
+
+def test_the_unnamed_monophasic_heidelberg_formula_carries_its_literature_name(
+    tmp_path: Path,
+) -> None:
+    """group B + H:r and no phase 2 is the unnamed row ``I 1,4,[5],12:r:-``.
+
+    It is not a named serovar, so the call stays the formula; the note carries
+    what the literature calls strains of this formula — the monophasic variant
+    of Heidelberg (``4,[5],12:r:1,2``), whose ``fljB``-``fljA`` region is
+    replaced by plasmid DNA (Li et al. 2021, Front Microbiol 12:777817).
+    """
+    for name in ("r_minus", "biphasic"):
+        (tmp_path / name).mkdir()
+    call = _designate(tmp_path / "r_minus", ("o", "B"), ("h1", "r"))
+    assert call.phenotype == "I 1,4,[5],12:r:-"
+    assert call.antigenic_formula == "_1_,4,[5],12:r:-"
+    assert any("monophasic variant of Heidelberg" in note for note in call.notes)
+
+    heidelberg = _designate(tmp_path / "biphasic", ("o", "B"), ("h1", "r"), ("h2", "1,2"))
+    assert heidelberg.phenotype == "Heidelberg"
+    assert not any("monophasic variant of Heidelberg" in note for note in heidelberg.notes)
+
+
+def test_the_heidelberg_note_is_also_in_the_panel_source() -> None:
+    """The bundle is generated from ``o_subfactor.json``: a note that exists
+    only in the generated file would vanish at the next rebuild."""
+    source = Path(__file__).resolve().parents[1] / "scripts" / "salmonella" / "o_subfactor.json"
+    checks = json.loads(source.read_text(encoding="utf-8"))["special_checks"]
+    (check,) = [c for c in checks if c["serovar"] == "I 1,4,[5],12:r:-"]
+    assert check["markers"] == []
+    assert "monophasic variant of Heidelberg" in check["note"]
 
 
 def _designate(tmp_path: Path, *antigens: tuple[str, str]) -> SchemeCall:

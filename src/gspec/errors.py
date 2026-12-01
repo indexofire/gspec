@@ -25,6 +25,7 @@ ERROR_CODES: frozenset[str] = frozenset(
         "ARCHIVE_TOO_LARGE",
         "BLASTDBCMD_PARSE_FAILED",
         "BLAST_FAILED",
+        "BLAST_OPTION_UNSUPPORTED",
         "BLAST_PARSE_FAILED",
         "BLAST_VERSION_CHECK_FAILED",
         "BLAST_VERSION_TOO_OLD",

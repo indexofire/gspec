@@ -15,7 +15,7 @@ from click.testing import CliRunner
 
 from gspec.cli import app
 from gspec.db.bundled import find_bundled, materialize_bundled
-from gspec.dbcodec import decode_seqid
+from gspec.dbcodec import decode_seqid, encode_seqid
 from gspec.fasta import iter_fasta
 from gspec.records import read_manifest
 
@@ -189,3 +189,79 @@ def test_in_place_build_rejects_input_shaping_flags(datadir: Path) -> None:
     envelope = json.loads(result.stderr.splitlines()[-1])
     assert envelope["code"] == "USAGE_ERROR"
     assert "--tsv" in envelope["message"]
+
+
+def _write_kmer_substrate(db: Path, *, of: str, against: str) -> None:
+    """Give a built gene database a k-mer substrate: one differential set naming
+    two of its records by seqid, plus the subspecies k-mer sidecar."""
+    records = [json.loads(line) for line in (db / "records.jsonl").read_text().splitlines()]
+    seqids = {
+        record["gene"]: encode_seqid(record["db"], record["gene"], record["accession"], [])
+        for record in records
+    }
+    document = {
+        "schema": "gspec.kmerdb/1",
+        "k": 15,
+        "sets": {"probe": {"of": seqids[of], "against": [seqids[against]]}},
+    }
+    (db / "kmer.json").write_text(json.dumps(document), encoding="utf-8")
+    (db / "subspecies_kmers.json").write_text(
+        '{"schema": "gspec.subspecies_kmers/1"}', encoding="utf-8"
+    )
+
+
+def _add_record(db: Path, gene: str, new_name: str) -> None:
+    lines = (db / "records.jsonl").read_text(encoding="utf-8").splitlines()
+    source = next(line for line in lines if json.loads(line)["gene"] == gene)
+    added = json.dumps({**json.loads(source), "gene": new_name})
+    (db / "records.jsonl").write_text("\n".join([*lines, added]) + "\n", encoding="utf-8")
+
+
+def test_rebuild_keeps_the_kmer_substrate(datadir: Path) -> None:
+    """Given a gene database carrying a k-mer substrate, When a record is added
+    and the database is rebuilt in place, Then the substrate survives instead of
+    being dropped: its document and the subspecies sidecar are still there, the
+    declared set is re-materialized, and every record — the added one included —
+    gets its full set."""
+    _materialize("lmo_sero", "lm", datadir)
+    db = datadir / "lm"
+    _write_kmer_substrate(db, of="lmo0737", against="prs")
+    _add_record(db, "prs", "prs_extra")
+
+    result = runner.invoke(app, ["db", "build", "lm", "--datadir", str(datadir)])
+
+    assert result.exit_code == 0, result.stderr
+    assert json.loads((db / "subspecies_kmers.json").read_text())["schema"] == (
+        "gspec.subspecies_kmers/1"
+    )
+    assert json.loads((db / "kmer.json").read_text())["sets"]["probe"]["n"] > 0
+    assert (db / "kmers" / "probe.u64").is_file()
+    full = {
+        decode_seqid(path.name.removesuffix(".full.u64"), default_db="lm").gene
+        for path in (db / "kmers").glob("*.full.u64")
+    }
+    assert full == {"prs", "prs_extra", "lmo0737", "lmo1118", "ORF2819", "ORF2110"}
+
+
+def test_a_stale_kmer_substrate_fails_the_rebuild_without_touching_the_database(
+    datadir: Path,
+) -> None:
+    """Given a k-mer substrate naming a record that is no longer in the
+    database, When the in-place rebuild runs, Then it fails with a typed error
+    and leaves the installed artifacts untouched — the substrate is never
+    dropped in silence."""
+    _materialize("lmo_sero", "lm", datadir)
+    db = datadir / "lm"
+    _write_kmer_substrate(db, of="lmo0737", against="prs")
+    before = (db / "sequences").read_bytes()
+    records = [json.loads(line) for line in (db / "records.jsonl").read_text().splitlines()]
+    (db / "records.jsonl").write_text(
+        "".join(json.dumps(record) + "\n" for record in records if record["gene"] != "prs"),
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["db", "build", "lm", "--datadir", str(datadir)])
+
+    assert result.exit_code == 4
+    assert json.loads(result.stderr.splitlines()[-1])["code"] == "KMERDB_UNKNOWN_LOCUS"
+    assert (db / "sequences").read_bytes() == before

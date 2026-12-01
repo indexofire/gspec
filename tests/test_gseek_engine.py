@@ -80,6 +80,23 @@ def test_engine_mode_default_and_validation(monkeypatch: pytest.MonkeyPatch) -> 
         engine_mode()
 
 
+def test_gseek_bridge_refuses_a_non_parity_blast_task(tmp_path: Path) -> None:
+    """The bridge issues the SPEC.md §3 invocation only: a panel asking for
+    another task (or a word size) must not be screened with blastn silently."""
+    from gspec.align import gseek as bridge
+    from gspec.errors import GspecError
+    from gspec.report import ScreeningParams
+
+    for params in (
+        ScreeningParams(db="test", blast_task="megablast"),
+        ScreeningParams(db="test", blast_word_size=20),
+    ):
+        with pytest.raises(GspecError) as exc_info:
+            bridge.run_blast_gseek(">q\nACGT\n", _database(tmp_path), params, dbtype="nucl")
+        assert exc_info.value.code == "BLAST_OPTION_UNSUPPORTED"
+        assert exc_info.value.exit_code == 2
+
+
 def test_blast_mapping_preserves_blast_coordinates(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

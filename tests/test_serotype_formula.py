@@ -21,11 +21,16 @@ from pathlib import Path
 import pytest
 
 from gspec.cluster.core import GeneCall
+from gspec.dbcodec import decode_seqid
+from gspec.errors import DatabaseError
+from gspec.fasta import iter_fasta
 from gspec.typing.serotype_engine import evaluate_serotype
 from gspec.typing.serotype_models import (
     SerotypeDocumentV2,
     SerotypeFormula,
     read_serotype_document,
+    unreachable_families,
+    validate_serotype_references,
 )
 
 IMPORTER = Path(__file__).resolve().parents[1] / "scripts" / "salmonella" / "import_upstream.py"
@@ -369,6 +374,144 @@ def test_special_check_when_absent_annotates_a_deletion() -> None:
     assert "oafA absent: O5- variant" not in call_with_gene.notes
 
 
+def test_special_check_without_markers_annotates_the_decided_row() -> None:
+    """A check with no marker is the row's own note: nothing to test, so it rides
+    with the call whenever that serovar is the answer — and with no other.
+
+    The unnamed formula ``I 1,4,[5],12:r:-`` is not a serovar, so the call stays
+    the formula; what the literature calls strains of this formula (the
+    monophasic variant of Heidelberg) is attached this way.
+    """
+    note = "strains of this formula are described as the monophasic variant of Heidelberg"
+    checks: list[dict[str, object]] = [{"serovar": "Enteritidis", "markers": [], "note": note}]
+    document = _document(special_checks=checks)
+    enteritidis = {"invA": _call("invA"), "o_9": _call("o_9"), "h1_gm": _call("h1_gm")}
+    call = evaluate_serotype(enteritidis, document)
+    assert call.phenotype == "Enteritidis"
+    assert note in call.notes
+
+    typhimurium = {
+        "invA": _call("invA"),
+        "o_4": _call("o_4"),
+        "h1_i": _call("h1_i"),
+        "h2_12": _call("h2_12"),
+    }
+    call = evaluate_serotype(typhimurium, document)
+    assert call.phenotype == "Typhimurium"
+    assert note not in call.notes
+
+
+def test_special_check_without_markers_refuses_what_it_cannot_use() -> None:
+    """``when`` and ``versus`` compare markers, and ``*`` needs one to speak: a
+    marker-less check that declares any of them is an authoring mistake and is
+    refused when the document is read."""
+    check: dict[str, object] = {"serovar": "Enteritidis", "markers": [], "note": "x"}
+    contradictions: tuple[dict[str, object], ...] = (
+        {"when": "absent"},
+        {"versus": ["h1_i"]},
+        {"serovar": "*"},
+    )
+    for contradiction in contradictions:
+        with pytest.raises(ValueError, match="without markers"):
+            _document(special_checks=[{**check, **contradiction}])
+
+
+def test_special_check_without_markers_must_name_a_formula_row() -> None:
+    """Keyed by the serovar alone, a misspelled name would never fire: the
+    reference check refuses it instead of dropping the note in silence."""
+    genes = frozenset({"invA", "o_4", "o_9", "o_2", "h1_i", "h1_gm", "h1_a", "h2_12"})
+    misspelled: list[dict[str, object]] = [{"serovar": "Enteritidis ", "markers": [], "note": "x"}]
+    with pytest.raises(DatabaseError) as refused:
+        validate_serotype_references(_document(special_checks=misspelled), genes)
+    assert refused.value.code == "SEROTYPE_UNKNOWN_SEROVAR"
+
+    named: list[dict[str, object]] = [{"serovar": "Enteritidis", "markers": [], "note": "x"}]
+    validate_serotype_references(_document(special_checks=named), genes)
+
+
+_ROWS: list[dict[str, object]] = [
+    {"o": "4", "h1": "i", "h2": "1,2", "serovar": "Typhimurium"},
+    {"o": "9", "h1": "g,m", "h2": "-", "serovar": "Enteritidis"},
+    {"o": "2", "h1": "a", "h2": "-", "serovar": "Paratyphi A"},
+]
+
+
+def test_a_row_no_genome_can_resolve_is_kept_and_marked() -> None:
+    """A formula row whose token has no reference sequence (directly or through
+    a similarity class) can never be called. It used to be dropped at
+    conversion, which made the serovar vanish from the panel and from
+    everything that reads names from it; it is kept now and marked
+    ``unreachable``, and a callable row carries no mark."""
+    document = _document(
+        formulas=[
+            *_ROWS,
+            {"o": "4", "h1": "z91", "h2": "1,2", "serovar": "Mygdal", "unreachable": ["h1"]},
+        ]
+    )
+    assert document.formulas[-1].unreachable == ("h1",)
+    assert unreachable_families(document, document.formulas[-1]) == ("h1",)
+    assert unreachable_families(document, document.formulas[0]) == ()
+    assert document.formulas[0].unreachable == ()
+
+
+def test_an_unreachable_mark_must_be_true() -> None:
+    """The mark says "this row can never be called". A token that has a
+    reference, that a similarity class reaches, or that is ``-`` can be
+    resolved, so marking its family is refused when the document is read: a
+    reference added later cannot leave a stale mark behind. An unresolvable row
+    left unmarked is not an error — a panel may simply not record it."""
+    with pytest.raises(ValueError, match="marked unreachable"):
+        _document(formulas=[{**_ROWS[0], "unreachable": ["h2"]}])
+    with pytest.raises(ValueError, match="marked unreachable"):
+        _document(formulas=[{**_ROWS[1], "unreachable": ["h2"]}])
+    with pytest.raises(ValueError, match="marked unreachable"):
+        _document(
+            similarity_groups={"h1": [["i", "z91"]]},
+            formulas=[
+                *_ROWS,
+                {"o": "4", "h1": "z91", "h2": "1,2", "serovar": "Mygdal", "unreachable": ["h1"]},
+            ],
+        )
+    unmarked = _document(
+        formulas=[*_ROWS, {"o": "47", "h1": "z44", "h2": "z64", "serovar": "Quinhon"}]
+    )
+    assert unmarked.formulas[-1].unreachable == ()
+    assert unreachable_families(unmarked, unmarked.formulas[-1]) == ("o", "h1", "h2")
+
+
+def test_unreachable_families_are_listed_once_in_family_order() -> None:
+    row: dict[str, object] = {"o": "47", "h1": "z44", "h2": "z64", "serovar": "Quinhon"}
+    with pytest.raises(ValueError, match="in that order"):
+        SerotypeFormula.model_validate({**row, "unreachable": ["h2", "o"]})
+    with pytest.raises(ValueError, match="at most once"):
+        SerotypeFormula.model_validate({**row, "unreachable": ["o", "o"]})
+    assert SerotypeFormula.model_validate({**row, "unreachable": ["o", "h2"]}).unreachable == (
+        "o",
+        "h2",
+    )
+
+
+def test_an_unreachable_row_is_never_called() -> None:
+    """Nothing a genome reads can reach such a row: its unresolvable token is
+    never read, and an undecided O widens only to the declared serogroups."""
+    document = _document(
+        formulas=[
+            *_ROWS,
+            {"o": "4", "h1": "z91", "h2": "1,2", "serovar": "Mygdal", "unreachable": ["h1"]},
+            {"o": "O:48", "h1": "i", "h2": "1,2", "serovar": "Toucra", "unreachable": ["o"]},
+        ]
+    )
+    without_phase_1 = evaluate_serotype(
+        {"invA": _call("invA"), "o_4": _call("o_4"), "h2_12": _call("h2_12")}, document
+    )
+    assert without_phase_1.phenotype != "Mygdal"
+    without_o = evaluate_serotype(
+        {"invA": _call("invA"), "h1_i": _call("h1_i"), "h2_12": _call("h2_12")}, document
+    )
+    assert without_o.phenotype == "Typhimurium"
+    assert without_o.runner_up is None or without_o.runner_up.phenotype != "Toucra"
+
+
 def test_non_enterica_subspecies_renders_numeric_formula() -> None:
     """A non-enterica subspecies is reported as ``NUMERAL O:H1:H2``, not as a
     serovar name from the enterica-only table."""
@@ -466,6 +609,201 @@ def test_a_near_tie_still_names_the_formula_with_a_visible_margin_note() -> None
     assert call.phenotype == "Enteritidis"
     assert any(note.startswith("H1 near-tie within 0.01: g,q") for note in call.notes)
     assert any(note.startswith("H1: g,m via h1_gm (99.93% id, 100.00% cov)") for note in call.notes)
+
+
+def _o_hit(
+    gene: str, identity: float, *, contig: str, start: int, end: int, reference: int
+) -> GeneCall:
+    """An O-antigen hit with its place on the contig and its reference length."""
+    return GeneCall(
+        gene_id=gene,
+        start=start,
+        end=end,
+        strand="+",
+        coverage_pct=100.0,
+        identity_pct=identity,
+        verdict="present",
+        subject_len=reference,
+        contig=contig,
+    )
+
+
+def _two_gene_o_document() -> SerotypeDocumentV2:
+    """Two O groups 0.3 % apart, each met by a reference of its own length."""
+    return _document(
+        antigens=[
+            {
+                "key": "o",
+                "entries": [
+                    {"name": "F", "genes": ["o_F"], "locus": "wzx"},
+                    {"name": "C1", "genes": ["o_C1"], "locus": "wzx"},
+                ],
+            },
+            {"key": "h1", "entries": [{"name": "k", "genes": ["h1_k"]}]},
+            {"key": "h2", "entries": [{"name": "1,5", "genes": ["h2_15"]}]},
+        ],
+        formulas=[
+            {"o": "F", "h1": "k", "h2": "1,5", "serovar": "Abaetetuba"},
+            {"o": "C1", "h1": "k", "h2": "1,5", "serovar": "Thompson"},
+        ],
+    )
+
+
+def test_o_reference_length_is_evidence_only_between_hits_on_one_gene() -> None:
+    """A longer reference outranks a shorter one only where both sit on the same
+    gene: there it shows more of that gene. On two different genes each hit is
+    the whole of its own gene, the length is the locus's, and the more identical
+    hit leads (measured on an O:11 reference strain: an O:11 reference at 100 %
+    over 1080 bp lost to O:6,7 at 99.72 % over 1445 bp on a gene 6 kb away)."""
+    document = _two_gene_o_document()
+    phases = {"invA": _call("invA"), "h1_k": _call("h1_k"), "h2_15": _call("h2_15")}
+    apart = {
+        "o_F": _o_hit("o_F", 100.0, contig="c", start=100, end=1179, reference=1080),
+        "o_C1": _o_hit("o_C1", 99.72, contig="c", start=6441, end=7885, reference=1445),
+    }
+    call = evaluate_serotype({**phases, **apart}, document)
+    assert call.phenotype == "Abaetetuba"
+    assert any(note.startswith("O near-tie within 0.01: C1") for note in call.notes)
+
+    together = {
+        "o_F": _o_hit("o_F", 100.0, contig="c", start=366, end=1445, reference=1080),
+        "o_C1": _o_hit("o_C1", 99.5, contig="c", start=1, end=1445, reference=1445),
+    }
+    call = evaluate_serotype({**phases, **together}, document)
+    assert call.phenotype == "Thompson"
+
+
+def _two_locus_o_document() -> SerotypeDocumentV2:
+    """One O gene met by group E1 and another met by group E4, as for O:3,10
+    against O:1,3,19: the first gene is shared and leans E1, the second is an
+    E4 reference exactly."""
+    return _document(
+        antigens=[
+            {
+                "key": "o",
+                "entries": [
+                    {"name": "E1", "genes": ["o_E1_shared"], "locus": "wzx"},
+                    {"name": "E4", "genes": ["o_E4_specific"], "locus": "wzy"},
+                ],
+            },
+            {"key": "h1", "entries": [{"name": "k", "genes": ["h1_k"]}]},
+            {"key": "h2", "entries": [{"name": "1,5", "genes": ["h2_15"]}]},
+        ],
+        formulas=[
+            {"o": "E1", "h1": "k", "h2": "1,5", "serovar": "Alpha"},
+            {"o": "E4", "h1": "k", "h2": "1,5", "serovar": "Beta"},
+        ],
+    )
+
+
+def test_o_genes_that_disagree_are_reconciled_by_identity_not_by_length() -> None:
+    """The two O genes name different groups: the more identical hit settles it,
+    however long its reference is, and a lead inside the margin keeps both names
+    live. Gene length belongs to the locus (wzx genes are ~1.1 kb, wzy ~1.5 kb),
+    so score x length let the longer reference win every such disagreement
+    (measured on a Senftenberg reference strain: an E4 hit at 100 % over 1191 bp
+    lost to E1 at 99.87 % over 1539 bp)."""
+    document = _two_locus_o_document()
+    phases = {"invA": _call("invA"), "h1_k": _call("h1_k"), "h2_15": _call("h2_15")}
+    shared = _o_hit("o_E1_shared", 99.87, contig="c", start=100, end=1638, reference=1539)
+    specific = _o_hit("o_E4_specific", 100.0, contig="c", start=1820, end=3010, reference=1191)
+
+    call = evaluate_serotype({**phases, "o_E1_shared": shared, "o_E4_specific": specific}, document)
+    assert call.phenotype == "Beta"
+    assert any(note.startswith("O near-tie within 0.01: E1") for note in call.notes)
+
+    weaker = _o_hit("o_E1_shared", 98.5, contig="c", start=100, end=1638, reference=1539)
+    call = evaluate_serotype({**phases, "o_E1_shared": weaker, "o_E4_specific": specific}, document)
+    assert call.phenotype == "Beta"
+    assert not any(note.startswith("O near-tie") for note in call.notes)
+
+
+def _g_m_class_document(montevideo: bool) -> SerotypeDocumentV2:
+    """The phase-1 antigens of the ``g,m`` class, with and without the row a
+    ``g,m,s`` call is really about."""
+    rows: list[dict[str, str]] = [
+        {"o": "C1", "h1": "f,g", "h2": "-", "serovar": "Rissen"},
+        {"o": "C1", "h1": "g,m,[t]", "h2": "-", "serovar": "Othmarschen"},
+        {"o": "C1", "h1": "g,s,q", "h2": "-", "serovar": "Plumaugat"},
+        {"o": "C1", "h1": "m,t", "h2": "-", "serovar": "Oranienburg"},
+    ]
+    if montevideo:
+        rows.insert(0, {"o": "C1", "h1": "g,m,[p],s", "h2": "-", "serovar": "Montevideo"})
+    return _document(
+        antigens=[
+            {"key": "o", "entries": [{"name": "C1", "genes": ["o_C1"]}]},
+            {"key": "h1", "entries": [{"name": "g,m,s", "genes": ["h1_gms"]}]},
+            {"key": "h2", "entries": [{"name": "1,2", "genes": ["h2_12"]}]},
+        ],
+        formulas=rows,
+        similarity_groups={"h1": [["g,m,s", "f,g", "g,m,[t]", "g,s,q", "m,t"]]},
+    )
+
+
+def test_a_candidate_must_carry_every_detected_factor() -> None:
+    """Between the exact row and the similarity class sits the factor rule: a
+    row is the same antigen when its factors are the detected ones, bracketed
+    (optional) factors aside. ``6,7:g,m,s:-`` is Montevideo (``g,m,[p],s``) and
+    nobody else — Rissen is ``f,g``, Othmarschen ``g,m,[t]``, Plumaugat
+    ``g,s,q`` and Oranienburg ``m,t``: each lacks a detected factor, and only
+    the class pass, which carries them as cross-reacting relatives, ever
+    reached them (measured: the Montevideo reference strains stayed unnamed
+    behind those four)."""
+    calls = {"invA": _call("invA"), "o_C1": _call("o_C1"), "h1_gms": _call("h1_gms")}
+    call = evaluate_serotype(calls, _g_m_class_document(montevideo=True))
+    assert call.phenotype == "Montevideo"
+    assert call.confidence == "medium"
+    assert any(note.startswith("matched on its factors") for note in call.notes)
+
+    # Without that row the class pass still runs, relatives and all.
+    call = evaluate_serotype(calls, _g_m_class_document(montevideo=False))
+    assert call.phenotype is None
+    assert {entry.phenotype for entry in call.ambiguous} == {
+        "Rissen",
+        "Othmarschen",
+        "Plumaugat",
+        "Oranienburg",
+    }
+
+
+def test_an_optional_factor_detected_is_still_that_antigen() -> None:
+    """The rule reads both ways: a bracketed factor the engine did detect
+    (``g,m,s,t`` against the row ``g,m,[s],t``) is the same antigen, while a
+    row without that factor at all is not a candidate."""
+    document = _document(
+        antigens=[
+            {"key": "o", "entries": [{"name": "C1", "genes": ["o_C1"]}]},
+            {"key": "h1", "entries": [{"name": "g,m,s,t", "genes": ["h1_gmst"]}]},
+            {"key": "h2", "entries": [{"name": "1,2", "genes": ["h2_12"]}]},
+        ],
+        formulas=[
+            {"o": "C1", "h1": "g,m,[s],t", "h2": "-", "serovar": "Othmarschen"},
+            {"o": "C1", "h1": "g,m,t", "h2": "-", "serovar": "Tyresoe"},
+        ],
+        similarity_groups={"h1": [["g,m,s,t", "g,m,t", "g,m,[s],t"]]},
+    )
+    call = evaluate_serotype(
+        {"invA": _call("invA"), "o_C1": _call("o_C1"), "h1_gmst": _call("h1_gmst")}, document
+    )
+    assert call.phenotype == "Othmarschen"
+
+
+def test_an_absent_phase_is_not_an_optional_only_phase() -> None:
+    """The rule reads a phase that WAS detected. An absent phase is matched to
+    the ``-`` row only: a row whose phase is optional throughout (``[1,7]``)
+    stays with the class pass and its alias rows, as before."""
+    document = _document(
+        antigens=[
+            {"key": "o", "entries": [{"name": "D1", "genes": ["o_D1"]}]},
+            {"key": "h1", "entries": [{"name": "g,m", "genes": ["h1_gm"]}]},
+            {"key": "h2", "entries": [{"name": "1,7", "genes": ["h2_17"]}]},
+        ],
+        formulas=[{"o": "D1", "h1": "g,m", "h2": "[1,7]", "serovar": "Enteritidis"}],
+    )
+    call = evaluate_serotype(
+        {"invA": _call("invA"), "o_D1": _call("o_D1"), "h1_gm": _call("h1_gm")}, document
+    )
+    assert call.phenotype == "Salmonella D1:g,m:- (serovar not in the formula table)"
 
 
 def test_loader_dispatches_on_the_schema_tag(tmp_path: Path) -> None:
@@ -613,6 +951,453 @@ def test_importer_parses_both_upstream_layouts(tmp_path: Path) -> None:
     assert document2["formulas"][0]["serovar"] == "Typhimurium"
 
 
+COMPLETE = Path(__file__).resolve().parents[1] / "scripts" / "salmonella" / "complete_formulas.py"
+ADD_REFERENCES = (
+    Path(__file__).resolve().parents[1] / "scripts" / "salmonella" / "add_antigen_references.py"
+)
+
+
+def _run(script: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(script), *args], capture_output=True, text=True, check=False
+    )
+
+
+def _sistr_fixture(tmp_path: Path, table: str) -> Path:
+    """A tiny SISTR data directory: two O groups, one phase-1 allele, one phase-2
+    allele, and the real column layout of the WHO-2007 table."""
+    sistr = tmp_path / "sistr"
+    (sistr / "antigens").mkdir(parents=True)
+    (sistr / "antigens" / "wzy.fasta").write_text(
+        ">ref|gene|O:4\n" + "ACGT" * 200 + "\n>ref|gene|O:9\n" + "ACGT" * 200 + "\n",
+        encoding="utf-8",
+    )
+    (sistr / "antigens" / "fliC.fasta").write_text(
+        ">ref|gene|i\n" + "TTTT" * 200 + "\n", encoding="utf-8"
+    )
+    (sistr / "antigens" / "fljB.fasta").write_text(
+        ">ref|gene|1,2\n" + "GGGG" * 200 + "\n", encoding="utf-8"
+    )
+    (sistr / "Salmonella-serotype_serogroup_antigen_table-WHO_2007.csv").write_text(
+        table, encoding="utf-8"
+    )
+    return sistr
+
+
+WHO_HEADER = "Serovar,O_antigen,H1,H2,H_other,Serogroup,can_h2_be_missing,subspecies\n"
+SUPPLEMENT_TABLE = (
+    "# source: the scheme, for the test\n"
+    "serovar\tserogroup\to_antigen\th1\th2\n"
+    "Midway\tO:4\t4\ti\t1,2\n"
+    "Oxford\tO:4\t[4]\ta\t1,7\n"
+    "Typhimurium\tO:4\t4\ti\t1,2\n"
+)
+
+
+def test_importer_keeps_an_unresolvable_row_and_marks_it(tmp_path: Path) -> None:
+    """A formula row whose antigen has no reference sequence can never be
+    called. It used to be dropped at conversion, which made the serovar vanish
+    from the panel and from everything that reads names from it. It is kept
+    now, marked ``unreachable``, a callable row carries no mark, and the
+    bundle's caveats say how many and which."""
+    sistr = _sistr_fixture(
+        tmp_path,
+        WHO_HEADER
+        + 'Typhimurium,4,i,"1,2",,O:4,TRUE,enterica\n'
+        + 'Mygdal,"4,12",z91,-,,O:4,FALSE,enterica\n'
+        + 'Toucra,48,z,"1,5",,O:48,FALSE,enterica\n',
+    )
+    dest = tmp_path / "db"
+    _import("sistr", "--source", str(sistr), "--dest", str(dest), "--name", "sal_sistr", "--bundle")
+    raw = json.loads((dest / "serotype.json").read_text(encoding="utf-8"))
+    assert "unreachable" not in raw["formulas"][0]  # Typhimurium is callable
+    document = read_serotype_document(dest / "serotype.json")
+    assert isinstance(document, SerotypeDocumentV2)
+    marks = {row.serovar: row.unreachable for row in document.formulas}
+    assert marks == {"Typhimurium": (), "Mygdal": ("h1",), "Toucra": ("o", "h1")}
+    caveats = json.loads((dest / "bundled.json").read_text(encoding="utf-8"))["guidance"]["caveats"]
+    kept = next(text for text in caveats if "carry" in text)
+    assert "2 upstream serovar rows" in kept and "Mygdal" in kept and "Toucra" in kept
+    assert not any("dropped" in text for text in caveats)
+
+
+def test_importer_appends_the_supplement_after_the_upstream_rows(tmp_path: Path) -> None:
+    """Names the upstream table lacks come from a curated supplement and go
+    after the upstream rows: a formula the two share keeps its upstream serovar
+    as the call, the new one rides in RUNNER_UP. A name upstream already has is
+    not added twice; the supplement's O formula lands in ``serovar_o``; its
+    ``# source:`` line is required and travels into the notes."""
+    sistr = _sistr_fixture(tmp_path, WHO_HEADER + 'Typhimurium,4,i,"1,2",,O:4,TRUE,enterica\n')
+    supplement = tmp_path / "supplement.tsv"
+    supplement.write_text(SUPPLEMENT_TABLE, encoding="utf-8")
+    dest = tmp_path / "db"
+    _import(
+        "sistr",
+        "--source",
+        str(sistr),
+        "--dest",
+        str(dest),
+        "--name",
+        "sal_sistr",
+        "--supplement",
+        str(supplement),
+        "--bundle",
+    )
+    document = read_serotype_document(dest / "serotype.json")
+    assert isinstance(document, SerotypeDocumentV2)
+    assert [row.serovar for row in document.formulas] == [
+        "Typhimurium",
+        "Typhimurium",
+        "Midway",
+        "Oxford",
+    ]
+    assert [row.unreachable for row in document.formulas] == [(), (), (), ("h1", "h2")]
+    assert document.serovar_o["Midway"] == "4" and document.serovar_o["Oxford"] == "[4]"
+    gene = {(f.key, e.name): e.genes[0] for f in document.antigens for e in f.entries}
+    call = evaluate_serotype(
+        {
+            gene[("o", "O:4")]: _call(gene[("o", "O:4")]),
+            gene[("h1", "i")]: _call(gene[("h1", "i")]),
+            gene[("h2", "1,2")]: _call(gene[("h2", "1,2")]),
+        },
+        document,
+    )
+    assert call.phenotype == "Typhimurium"
+    assert call.runner_up is not None and call.runner_up.phenotype == "Midway"
+    info = json.loads((dest / "info.json").read_text(encoding="utf-8"))
+    assert "2 formula row(s) were added by gspec curation" in info["note"]
+    assert "the scheme, for the test" in info["note"]
+    assert "4 serovar formulas" in info["description"]
+
+    anonymous = tmp_path / "anonymous.tsv"
+    anonymous.write_text(
+        SUPPLEMENT_TABLE.replace("# source: the scheme, for the test\n", ""), encoding="utf-8"
+    )
+    refused = _run(
+        IMPORTER,
+        "sistr",
+        "--source",
+        str(sistr),
+        "--dest",
+        str(tmp_path / "refused"),
+        "--name",
+        "sal_sistr",
+        "--supplement",
+        str(anonymous),
+    )
+    assert refused.returncode != 0 and "'# source:' line" in refused.stderr
+
+
+#: a curated reference for an antigen the fixture has none for: phase 1 ``z91``
+Z91_SEQUENCE = "ACGTTGCAGGCATCTA" * 40
+REFERENCE: dict[str, str] = {
+    "family": "h1",
+    "antigen": "z91",
+    "accession": "insdc:AY000000.1",
+    "serovar": "Mygdal",
+    "source": "GenBank AY000000.1: fliC of the scheme's reference strain",
+    "citation": "Nobody 2026: the record's publication",
+    "note": "nearest declared antigen i, 90 % identity",
+    "sequence": Z91_SEQUENCE,
+}
+REFERENCES_DOCUMENT: dict[str, object] = {
+    "schema": "gspec.antigen_references/1",
+    "references": [REFERENCE],
+}
+CROSS_LABEL_DOCUMENT = {
+    "schema": "gspec.cross_labels/1",
+    "groups": {"o": [["O:4", "O:48"]]},
+    "pairs": [{"family": "o", "first": "O:4", "second": "O:48", "note": "one O group, two names"}],
+}
+
+
+def _write_json(path: Path, payload: object) -> Path:
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path
+
+
+def test_importer_adds_curated_references_with_their_provenance(tmp_path: Path) -> None:
+    """A reference gspec curated for an antigen upstream has none for (an INSDC
+    record, with its citation) rides the bundle under its own accession: the
+    row that names the antigen becomes reachable, the k-mer substrate gains the
+    antigen's set, and ``info.json`` / ``bundled.json`` say which records are
+    gspec's, where they came from and how far each sits from the nearest
+    declared antigen. A reference without its provenance is refused."""
+    sistr = _sistr_fixture(
+        tmp_path,
+        WHO_HEADER
+        + 'Typhimurium,4,i,"1,2",,O:4,TRUE,enterica\n'
+        + 'Mygdal,"4,12",z91,-,,O:4,FALSE,enterica\n'
+        + 'Toucra,48,z,"1,5",,O:48,FALSE,enterica\n',
+    )
+    references = _write_json(tmp_path / "references.json", REFERENCES_DOCUMENT)
+    dest = tmp_path / "db"
+    _import(
+        "sistr",
+        "--source",
+        str(sistr),
+        "--dest",
+        str(dest),
+        "--name",
+        "sal_sistr",
+        "--bundle",
+        "--kmerdb",
+        "15",
+        "--antigen-references",
+        str(references),
+    )
+    document = read_serotype_document(dest / "serotype.json")
+    assert isinstance(document, SerotypeDocumentV2)
+    assert {row.serovar: row.unreachable for row in document.formulas} == {
+        "Typhimurium": (),
+        "Mygdal": (),
+        "Toucra": ("o", "h1"),
+    }
+    h1 = next(family for family in document.antigens if family.key == "h1")
+    assert [(entry.name, entry.genes) for entry in h1.entries if entry.name == "z91"] == [
+        ("z91", ("h1_z91",))
+    ]
+    records = {
+        decode_seqid(record.id, "sal_sistr"): record.sequence
+        for record in iter_fasta(dest / "sequences")
+    }
+    (header,) = [key for key in records if key.gene == "h1_z91"]
+    assert records[header] == Z91_SEQUENCE
+    assert header.accession == "insdc:AY000000.1" and header.function == "antigen"
+    # the record sits in its family's block, after the last upstream h1 record
+    order = [decode_seqid(record.id, "sal_sistr").gene for record in iter_fasta(dest / "sequences")]
+    assert order.index("h1_i") < order.index("h1_z91") < order.index("h2_1_2")
+    sets = json.loads((dest / "kmer.json").read_text(encoding="utf-8"))["sets"]
+    assert "acc=insdc:AY000000.1" in sets["h1_z91"]["of"]
+    assert any("gene=h1_z91" in other for other in sets["h1_i"]["against"])
+    bundle = json.loads((dest / "bundled.json").read_text(encoding="utf-8"))
+    caveats = bundle["guidance"]["caveats"]
+    caveat = next(text for text in caveats if "antigen reference(s) are gspec-curated" in text)
+    for expected in ("insdc:AY000000.1", "h1 z91", "Mygdal", "nearest declared antigen i"):
+        assert expected in caveat
+    assert any(
+        entry["citation"] == "Nobody 2026: the record's publication"
+        for entry in bundle["guidance"]["references"]
+    )
+    note = json.loads((dest / "info.json").read_text(encoding="utf-8"))["note"]
+    assert "1 antigen reference(s) are gspec-curated, not upstream: insdc:AY000000.1" in note
+
+    refusals: list[tuple[dict[str, object], str]] = [
+        ({**REFERENCE, "citation": ""}, "missing ['citation']"),
+        ({**REFERENCE, "sequence": "ACGTN" * 100}, "ACGT only"),
+        ({**REFERENCES_DOCUMENT, "schema": "gspec.other/1"}, "gspec.antigen_references/1"),
+    ]
+    for broken, message in refusals:
+        document = (
+            broken if "references" in broken else {**REFERENCES_DOCUMENT, "references": [broken]}
+        )
+        path = _write_json(tmp_path / "broken.json", document)
+        refused = subprocess.run(
+            [
+                sys.executable,
+                str(IMPORTER),
+                "sistr",
+                "--source",
+                str(sistr),
+                "--dest",
+                str(tmp_path / "refused"),
+                "--name",
+                "sal_sistr",
+                "--antigen-references",
+                str(path),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert refused.returncode != 0 and message in refused.stderr, (message, refused.stderr)
+
+
+def test_in_place_update_matches_a_fresh_import(tmp_path: Path) -> None:
+    """The bundled panel cannot be imported again to gain a curated reference
+    or an audited class (it carries edits a fresh import would lose), so
+    ``add_antigen_references.py`` applies both to the converted panel in place.
+    What it writes — the antigen entry, the appended record, the class, the
+    marks, the k-mer set — is what the importer produces with the same inputs,
+    and a second run changes nothing."""
+    sistr = _sistr_fixture(
+        tmp_path,
+        WHO_HEADER
+        + 'Typhimurium,4,i,"1,2",,O:4,TRUE,enterica\n'
+        + 'Mygdal,"4,12",z91,-,,O:4,FALSE,enterica\n'
+        + 'Toucra,48,z,"1,5",,O:48,FALSE,enterica\n',
+    )
+    references = _write_json(tmp_path / "references.json", REFERENCES_DOCUMENT)
+    cross_labels = _write_json(tmp_path / "cross_labels.json", CROSS_LABEL_DOCUMENT)
+    fresh = tmp_path / "fresh"
+    _import(
+        "sistr",
+        "--source",
+        str(sistr),
+        "--dest",
+        str(fresh),
+        "--name",
+        "sal_sistr",
+        "--bundle",
+        "--kmerdb",
+        "15",
+        "--antigen-references",
+        str(references),
+        "--cross-labels",
+        str(cross_labels),
+    )
+    staged = tmp_path / "staged"
+    _import(
+        "sistr",
+        "--source",
+        str(sistr),
+        "--dest",
+        str(staged),
+        "--name",
+        "sal_sistr",
+        "--bundle",
+        "--kmerdb",
+        "15",
+    )
+    args = (
+        "--dest",
+        str(staged),
+        "--references",
+        str(references),
+        "--cross-labels",
+        str(cross_labels),
+    )
+    done = _run(ADD_REFERENCES, *args)
+    assert done.returncode == 0, done.stderr
+    assert "references added: insdc:AY000000.1 (genes h1_z91)" in done.stdout
+    for name in ("serotype.json", "kmer.json"):
+        assert json.loads((staged / name).read_text(encoding="utf-8")) == json.loads(
+            (fresh / name).read_text(encoding="utf-8")
+        ), name
+    assert (staged / "sequences").read_bytes() == (fresh / "sequences").read_bytes()
+    document = read_serotype_document(staged / "serotype.json")
+    assert isinstance(document, SerotypeDocumentV2)
+    assert {row.serovar: row.unreachable for row in document.formulas} == {
+        "Typhimurium": (),
+        "Mygdal": (),
+        "Toucra": ("h1",),
+    }
+    once = {
+        name: (staged / name).read_bytes()
+        for name in ("serotype.json", "kmer.json", "sequences", "bundled.json", "info.json")
+    }
+    again = _run(ADD_REFERENCES, *args)
+    assert again.returncode == 0, again.stderr
+    assert "already carried: insdc:AY000000.1" in again.stdout
+    assert {name: (staged / name).read_bytes() for name in once} == once
+    caveats = json.loads((staged / "bundled.json").read_text(encoding="utf-8"))["guidance"][
+        "caveats"
+    ]
+    assert any(
+        "1 widening classes are gspec-curated" in text and "o: O:4/O:48" in text for text in caveats
+    )
+
+
+def test_complete_formulas_marks_restores_and_supplements_in_place(tmp_path: Path) -> None:
+    """A panel converted while unresolvable rows were still dropped is brought up
+    to date without being imported again (it may carry edits a fresh import
+    would lose): its rows stay first and untouched, the dropped upstream rows
+    are appended and marked, the supplement follows, and a second run changes
+    nothing. A panel that already stands must be valid."""
+    sistr = _sistr_fixture(
+        tmp_path,
+        WHO_HEADER
+        + 'Typhimurium,4,i,"1,2",,O:4,FALSE,enterica\n'
+        + 'Mygdal,"4,12",z91,-,,O:4,FALSE,enterica\n'
+        + 'Toucra,48,z,"1,5",,O:48,FALSE,enterica\n',
+    )
+    panel = tmp_path / "panel"
+    panel.mkdir()
+    # the panel spells its O groups the way the upstream table does (``O:4``)
+    payload = _document().model_dump(mode="json", by_alias=True)
+    for family in payload["antigens"]:
+        if family["key"] == "o":
+            for entry in family["entries"]:
+                entry["name"] = f"O:{entry['name']}"
+    for formula in payload["formulas"]:
+        formula["o"] = f"O:{formula['o']}"
+    (panel / "serotype.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    (panel / "info.json").write_text(
+        json.dumps(
+            {
+                "schema": "gspec.dbinfo/1",
+                "name": "sal_test",
+                "description": "x: 3 serovar formulas",
+                "note": "converted",
+            }
+        ),
+        encoding="utf-8",
+    )
+    (panel / "bundled.json").write_text(
+        json.dumps(
+            {
+                "guidance": {
+                    "caveats": [
+                        "a caveat",
+                        "220 upstream serovar rows were dropped at conversion: A, B",
+                    ]
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    supplement = tmp_path / "supplement.tsv"
+    supplement.write_text(SUPPLEMENT_TABLE, encoding="utf-8")
+    args = (
+        "--dest",
+        str(panel),
+        "--source",
+        str(sistr),
+        "--supplement",
+        str(supplement),
+    )
+    done = _run(COMPLETE, *args)
+    assert done.returncode == 0, done.stderr
+    document = read_serotype_document(panel / "serotype.json")
+    assert isinstance(document, SerotypeDocumentV2)
+    assert [(row.serovar, row.unreachable) for row in document.formulas] == [
+        ("Typhimurium", ()),
+        ("Enteritidis", ()),
+        ("Paratyphi A", ()),
+        ("Mygdal", ("h1",)),
+        ("Toucra", ("o", "h1", "h2")),
+        ("Midway", ()),
+        ("Oxford", ("h2",)),
+    ]
+    assert document.serovar_o["Oxford"] == "[4]"
+    once = (panel / "serotype.json").read_bytes()
+    again = _run(COMPLETE, *args)
+    assert again.returncode == 0, again.stderr
+    assert (panel / "serotype.json").read_bytes() == once
+    info = json.loads((panel / "info.json").read_text(encoding="utf-8"))
+    assert info["description"] == "x: 7 serovar formulas"
+    assert info["note"].count("Formula table completed on") == 1
+    caveats = json.loads((panel / "bundled.json").read_text(encoding="utf-8"))["guidance"][
+        "caveats"
+    ]
+    assert caveats[0] == "a caveat"
+    assert any(
+        "3 serovar rows carry an antigen" in text for text in caveats
+    )  # Mygdal, Toucra, Oxford
+    assert any("2 formula row(s) are gspec-curated" in text for text in caveats)
+    assert not any("were dropped" in text for text in caveats)
+
+    stale = tmp_path / "stale"
+    stale.mkdir()
+    stale_payload = {
+        **payload,
+        "formulas": [{**payload["formulas"][0], "unreachable": ["h1"]}, *payload["formulas"][1:]],
+    }
+    (stale / "serotype.json").write_text(json.dumps(stale_payload), encoding="utf-8")
+    refused = _run(COMPLETE, "--dest", str(stale), "--source", str(sistr))
+    assert refused.returncode != 0 and "marked unreachable" in refused.stderr
+
+
 def test_a_disagreeing_hit_set_is_not_a_perfect_call() -> None:
     """SISTR's rule: a family is perfect only when a 100 %-id/100 %-cov hit
     exists AND every hit names the same antigen. A cross-labelled reference
@@ -739,6 +1524,148 @@ def test_a_divergent_partial_hit_is_still_rejected() -> None:
     }
     call = evaluate_serotype(calls, _document())
     assert "formula -:g,m:-" in call.notes
+
+
+def _phase_floor_document() -> SerotypeDocumentV2:
+    """H1 `i` with H2 `1,2`: Typhimurium, or monophasic when the second phase is absent."""
+    return _document(
+        antigens=[
+            {"key": "o", "entries": [{"name": "B", "genes": ["o_B"]}]},
+            {"key": "h1", "entries": [{"name": "i", "genes": ["h1_i"]}]},
+            {"key": "h2", "entries": [{"name": "1,2", "genes": ["h2_12"]}]},
+        ],
+        formulas=[
+            {"o": "B", "h1": "i", "h2": "-", "serovar": "I 1,4,[5],12:i:-"},
+            {"o": "B", "h1": "i", "h2": "1,2", "serovar": "Typhimurium"},
+        ],
+        phase_floor=0.75,
+    )
+
+
+def test_a_partial_hit_below_the_rank_bar_cannot_name_a_phase() -> None:
+    """A hit below the coverage floor is ranked by identity alone only from 99.5 %.
+
+    Measured on the 18,970-genome RefSeq corpus: of the antigens the engine named
+    on a hit below the coverage floor, those at 95-99.5 % identity were wrong in 42
+    of 55 cases (ten `fljB` `1,7` over 46 % on monophasic Typhimurium, `l,v` over
+    52 % inside `fliC`, a `wzx` F over 48 % on Mbandaka), and those at 99.5 % or
+    more were right or a class mate in 90 of 94. Ranked by identity, a 98 %-identical
+    half gene cleared the phase floor and named the phase; by identity x coverage
+    it reads 0.52, below the floor, and the phase is simply not there.
+    """
+    calls = {
+        "invA": _call("invA"),
+        "o_B": _call("o_B"),
+        "h1_i": _call("h1_i"),
+        "h2_12": _call("h2_12", identity=98.23, coverage=52.63),
+    }
+    call = evaluate_serotype(calls, _phase_floor_document())
+    assert call.phenotype == "I 1,4,[5],12:i:-"
+
+
+def test_a_truncated_phase_gene_above_the_rank_bar_still_names() -> None:
+    """The case the weaker rule exists for is untouched: a `fljB` the assembly cut
+    at 55 % that is 99.66 % identical to its reference is the family's own gene."""
+    calls = {
+        "invA": _call("invA"),
+        "o_B": _call("o_B"),
+        "h1_i": _call("h1_i"),
+        "h2_12": _call("h2_12", identity=99.66, coverage=55.0),
+    }
+    call = evaluate_serotype(calls, _phase_floor_document())
+    assert call.phenotype == "Typhimurium"
+
+
+def test_a_partial_hit_outranks_a_far_less_identical_whole_hit_below_the_bar() -> None:
+    """The bar is for a family with nothing whole to compare against. Next to a whole
+    hit, a partial one keeps the identity rank when it is meaningfully the more
+    identical — the standard that already applied — even below the bar.
+
+    Measured on three Enteritidis genomes of the RefSeq corpus: `fliC` `g,m` cut at
+    49 % and 99.3-99.5 % identical, beside a `d` reference that covered 100 % at
+    91-92 % identity (the conserved flagellin middle). With the partial demoted the
+    `d` hit named the phase and the genomes read `Typhi` (`9,12[Vi]:d:-`, medium);
+    led by the partial, the formula has no row and the call stays unresolved.
+    """
+    document = _document(
+        antigens=[
+            {"key": "o", "entries": [{"name": "B", "genes": ["o_B"]}]},
+            {
+                "key": "h1",
+                "entries": [{"name": "d", "genes": ["h1_d"]}, {"name": "b", "genes": ["h1_b"]}],
+            },
+            {"key": "h2", "entries": [{"name": "1,2", "genes": ["h2_12"]}]},
+        ],
+        formulas=[
+            {"o": "B", "h1": "d", "h2": "-", "serovar": "CrossReaction"},
+            {"o": "B", "h1": "b", "h2": "1,2", "serovar": "Paratyphi B"},
+        ],
+        phase_floor=0.75,
+    )
+    calls = {
+        "invA": _call("invA"),
+        "o_B": _call("o_B"),
+        "h1_d": _call("h1_d", identity=91.2),
+        "h1_b": _call("h1_b", identity=99.4, coverage=49.4),
+    }
+    call = evaluate_serotype(calls, document)
+    assert call.phenotype != "CrossReaction"
+    assert any(note.startswith("H1: b via h1_b") for note in call.notes)
+
+
+def test_a_partial_hit_somewhat_ahead_of_whole_cross_reactions_is_demoted() -> None:
+    """Between the two: a partial hit a few points ahead of whole cross-reactions is one
+    of them, and loses the identity rank.
+
+    Measured on ten monophasic Typhimurium genomes of the RefSeq corpus: `fljB` `1,7`
+    at 97.72 % over 46 % led `1,2` references covered 74 % at 94.63 % by 3.09 points,
+    kept the identity rank under a one-point margin, and named a second phase the
+    strain does not have (`1,4,[5],12:i:1,7`). Across the corpus such leads of 1-5
+    points named the right antigen in 4 of 22 cases and leads of 5 points or more in
+    11 of 12.
+    """
+    document = _document(
+        antigens=[
+            {"key": "o", "entries": [{"name": "B", "genes": ["o_B"]}]},
+            {"key": "h1", "entries": [{"name": "i", "genes": ["h1_i"]}]},
+            {
+                "key": "h2",
+                "entries": [
+                    {"name": "1,2", "genes": ["h2_12"]},
+                    {"name": "1,7", "genes": ["h2_17"]},
+                ],
+            },
+        ],
+        formulas=[
+            {"o": "B", "h1": "i", "h2": "-", "serovar": "I 1,4,[5],12:i:-"},
+            {"o": "B", "h1": "i", "h2": "1,7", "serovar": "InventedPhase"},
+            {"o": "B", "h1": "i", "h2": "1,2", "serovar": "Typhimurium"},
+        ],
+        phase_floor=0.75,
+    )
+    calls = {
+        "invA": _call("invA"),
+        "o_B": _call("o_B"),
+        "h1_i": _call("h1_i"),
+        "h2_17": _call("h2_17", identity=97.72, coverage=46.15),
+        "h2_12": _call("h2_12", identity=94.63, coverage=74.36),
+    }
+    call = evaluate_serotype(calls, document)
+    assert call.phenotype == "I 1,4,[5],12:i:-"
+
+
+def test_a_partial_serogroup_hit_below_the_bar_is_named_only_as_low() -> None:
+    """The O family has no naming floor — a serogroup is still read off the best
+    evidence there is — but a half-covered `wzx` at 98 % identity is weak evidence
+    and must say so."""
+    calls = {
+        "invA": _call("invA"),
+        "o_9": _call("o_9", coverage=52.0, identity=98.0),
+        "h1_gm": _call("h1_gm"),
+    }
+    call = evaluate_serotype(calls, _document())
+    assert call.phenotype == "Enteritidis"
+    assert call.confidence == "low"
 
 
 def test_the_discriminator_settles_a_serogroup_the_references_cannot() -> None:
@@ -996,6 +1923,221 @@ def test_an_unambiguous_serogroup_reports_its_numeric_o() -> None:
     assert "O group P = O:38" in call.notes
 
 
+def test_a_near_perfect_partial_beside_a_whole_hit_is_measured_against_it() -> None:
+    """The 99.5 % bar is for a family with nothing whole in it. Next to a whole hit
+    a partial one is a cross-reaction until it leads by the full margin, however
+    near-perfect it looks on its own.
+
+    Measured on the RefSeq corpus: `i` over 49-59 % at 99.50-99.86 % identity
+    beside `r` covered 95-100 % turned a Heidelberg and two Infantis genomes into
+    Typhimurium and Oritamerin, and an E1 `wzx` over 46 % at 99.72 % beside C2-C3
+    covered end to end at 99.70 % turned a Bovismorbificans into Ughelli. None of
+    the partials the bar kept beside a whole hit rescued a call: where they named
+    the right antigen, the whole hit named it too.
+    """
+    document = _document(
+        antigens=[
+            {"key": "o", "entries": [{"name": "B", "genes": ["o_B"]}]},
+            {
+                "key": "h1",
+                "entries": [{"name": "i", "genes": ["h1_i"]}, {"name": "r", "genes": ["h1_r"]}],
+            },
+            {"key": "h2", "entries": [{"name": "1,2", "genes": ["h2_12"]}]},
+        ],
+        formulas=[{"o": "B", "h1": "r", "h2": "1,2", "serovar": "Heidelberg"}],
+    )
+    calls = {
+        "invA": _call("invA"),
+        "o_B": _call("o_B"),
+        "h2_12": _call("h2_12"),
+        "h1_i": _call("h1_i", identity=99.86, coverage=49.68),
+        "h1_r": _call("h1_r", identity=99.72, coverage=94.67),
+    }
+    call = evaluate_serotype(calls, document)
+    assert (call.phenotype, call.confidence) == ("Heidelberg", "high")
+    assert any(note.startswith("H1: r via h1_r") for note in call.notes)
+
+
+def test_a_near_perfect_partial_beside_a_whole_hit_keeps_the_one_point_standard() -> None:
+    """The five-point lead is for partials below the bar. A near-perfect partial is
+    the assembly's own cut in the allele and needs only the original full point.
+
+    Measured on the RefSeq corpus: beside a whole hit, near-perfect partials named
+    the right antigen with leads of 1.3-2.3 points in 3 of 3 cases (a Gombe genome:
+    `d` over 52.6 % at 99.62 % beside `k` covered end to end at 98.32 %), while
+    partials under the bar with a lead of 1-3.5 points were wrong in 17 of 17.
+    """
+
+    document = _document(
+        antigens=[
+            {"key": "o", "entries": [{"name": "C1", "genes": ["o_C1"]}]},
+            {
+                "key": "h1",
+                "entries": [{"name": "d", "genes": ["h1_d"]}, {"name": "k", "genes": ["h1_k"]}],
+            },
+            {"key": "h2", "entries": [{"name": "1,5", "genes": ["h2_15"]}]},
+        ],
+        formulas=[{"o": "C1", "h1": "d", "h2": "1,5", "serovar": "Isangi"}],
+    )
+    calls = {
+        "invA": _call("invA"),
+        "o_C1": _call("o_C1"),
+        "h2_15": _call("h2_15"),
+        "h1_d": _call("h1_d", identity=99.62, coverage=52.6),
+        "h1_k": _call("h1_k", identity=98.32),
+    }
+    call = evaluate_serotype(calls, document)
+    assert call.phenotype == "Isangi"
+    assert any(note.startswith("H1: d via h1_d") for note in call.notes)
+
+
+def test_a_near_perfect_partial_serogroup_hit_yields_to_a_whole_slightly_less_identical_one() -> (
+    None
+):
+    """The O family is held to the same standard beside a whole hit.
+
+    Measured on a Bovismorbificans genome of the RefSeq corpus: an E1 `wzx` over
+    45.7 % at 99.72 % identity led C2-C3 references covered end to end at 99.70 %
+    by 0.02 points. Ranked by identity alone it won the family and the genome
+    typed Ughelli (`3,10:r:1,5`); the conserved half of a sibling `wzx` is all the
+    partial hit is.
+    """
+
+    document = _document(
+        antigens=[
+            {
+                "key": "o",
+                "entries": [
+                    {"name": "C2-C3", "genes": ["o_C2C3"]},
+                    {"name": "E1", "genes": ["o_E1"]},
+                ],
+            },
+            {"key": "h1", "entries": [{"name": "r", "genes": ["h1_r"]}]},
+            {"key": "h2", "entries": [{"name": "1,5", "genes": ["h2_15"]}]},
+        ],
+        formulas=[
+            {"o": "C2-C3", "h1": "r", "h2": "1,5", "serovar": "Bovismorbificans"},
+            {"o": "E1", "h1": "r", "h2": "1,5", "serovar": "Ughelli"},
+        ],
+    )
+    calls = {
+        "invA": _call("invA"),
+        "h1_r": _call("h1_r"),
+        "h2_15": _call("h2_15"),
+        "o_C2C3": _call("o_C2C3", identity=99.70),
+        "o_E1": _call("o_E1", identity=99.72, coverage=45.74),
+    }
+    call = evaluate_serotype(calls, document)
+    assert call.phenotype == "Bovismorbificans"
+
+
+def test_an_antigen_is_evidenced_by_its_best_observed_hit_among_equal_scores() -> None:
+    """The identity rank scores a 78 %-covered gene like a 96 %-covered one. Which
+    of the equal scores becomes the antigen's recorded hit must not fall to gene
+    order: everything downstream (the coverage guards, the locus, the confidence)
+    reads that one call.
+
+    Measured on a Typhimurium genome of a 1,124-genome corpus: the `1,2` entry held
+    one reference at 100.00 % over 77.98 % and others at 100.00 % over 95.79 %. The
+    poorly covered one came first, the complete-hit guard read the antigen as a
+    half-observed gene and demoted it to 0.78, and a `1,5` cross-reaction at
+    99.18 % over 95.92 % named the phase (`1,4,[5],12:i:1,5`, Lagos).
+    """
+
+    document = _document(
+        antigens=[
+            {"key": "o", "entries": [{"name": "B", "genes": ["o_B"]}]},
+            {"key": "h1", "entries": [{"name": "i", "genes": ["h1_i"]}]},
+            {
+                "key": "h2",
+                "entries": [
+                    {"name": "1,2", "genes": ["h2_12_cut", "h2_12"]},
+                    {"name": "1,5", "genes": ["h2_15"]},
+                ],
+            },
+        ],
+        formulas=[
+            {"o": "B", "h1": "i", "h2": "1,2", "serovar": "Typhimurium"},
+            {"o": "B", "h1": "i", "h2": "1,5", "serovar": "Lagos"},
+        ],
+    )
+    calls = {
+        "invA": _call("invA"),
+        "o_B": _call("o_B"),
+        "h1_i": _call("h1_i"),
+        "h2_12_cut": _call("h2_12_cut", identity=100.0, coverage=77.98),
+        "h2_12": _call("h2_12", identity=100.0, coverage=95.79),
+        "h2_15": _call("h2_15", identity=99.18, coverage=95.92),
+    }
+    call = evaluate_serotype(calls, document)
+    assert call.phenotype == "Typhimurium"
+    assert any(note.startswith("H2: 1,2 via h2_12 ") for note in call.notes)
+
+
+def test_the_o_length_tie_break_ranks_whole_hits_only() -> None:
+    """The O family breaks a margin tie by reference length — a whole longer gene is
+    the real `wzx` — but a truncated hit's reference length is not evidence.
+
+    Measured on two Rissen genomes: the `wzx` gene ended its contig at 55.6 %, the C1
+    references were 100 % identical over 55.57 % and the F reference 99.50 % over
+    52.46 %. Both scored by identity alone, both sat inside the margin, and the F
+    reference being the longer named serogroup F (O:11) — the formula read `11:f,g:-`
+    for a `6,7:f,g:-` strain.
+    """
+    document = _document(
+        antigens=[
+            {
+                "key": "o",
+                "entries": [{"name": "C1", "genes": ["o_C1"]}, {"name": "F", "genes": ["o_F"]}],
+            },
+            {"key": "h1", "entries": [{"name": "f,g", "genes": ["h1_f_g"]}]},
+            {"key": "h2", "entries": [{"name": "1,2", "genes": ["h2_12"]}]},
+        ],
+        formulas=[
+            {"o": "C1", "h1": "f,g", "h2": "-", "serovar": "Rissen"},
+            {"o": "F", "h1": "f,g", "h2": "-", "serovar": "Moers"},
+        ],
+    )
+    calls = {
+        "invA": _call("invA"),
+        "o_C1": _call("o_C1", identity=100.0, coverage=55.57).model_copy(
+            update={"subject_len": 1446}
+        ),
+        "o_F": _call("o_F", identity=99.5, coverage=52.46).model_copy(update={"subject_len": 1530}),
+        "h1_f_g": _call("h1_f_g"),
+    }
+    call = evaluate_serotype(calls, document)
+    assert "formula C1:f,g:-" in call.notes
+
+
+def test_a_whole_longer_gene_still_leads_an_o_margin_tie() -> None:
+    """The tie-break itself is unchanged for whole hits: a 1,539 bp `wzx` at the same
+    score as a 1,293 bp paralog leads (measured: an E1 `wzx` against a B-like one)."""
+    document = _document(
+        antigens=[
+            {
+                "key": "o",
+                "entries": [{"name": "E1", "genes": ["o_E1"]}, {"name": "B", "genes": ["o_B"]}],
+            },
+            {"key": "h1", "entries": [{"name": "f,g", "genes": ["h1_f_g"]}]},
+            {"key": "h2", "entries": [{"name": "1,2", "genes": ["h2_12"]}]},
+        ],
+        formulas=[
+            {"o": "E1", "h1": "f,g", "h2": "-", "serovar": "Give"},
+            {"o": "B", "h1": "f,g", "h2": "-", "serovar": "Derby"},
+        ],
+    )
+    calls = {
+        "invA": _call("invA"),
+        "o_E1": _call("o_E1", identity=99.93).model_copy(update={"subject_len": 1539}),
+        "o_B": _call("o_B", identity=99.93).model_copy(update={"subject_len": 1293}),
+        "h1_f_g": _call("h1_f_g"),
+    }
+    call = evaluate_serotype(calls, document)
+    assert "formula E1:f,g:-" in call.notes
+    assert any(note.startswith("O: E1 via o_E1") for note in call.notes)
+
+
 def test_a_multi_factor_serogroup_gets_no_numeric_claim() -> None:
     """`C2-C3` covers 6,8 / 8,20 / 8 / 6,8,20, so there is no single number to
     print and the note must stay absent."""
@@ -1159,6 +2301,228 @@ def test_partial_true_allele_still_beats_a_full_cross_reaction() -> None:
     assert any(note.startswith("O: 9 via o_9") for note in call.notes)
 
 
+def test_a_complete_cross_reaction_trimmed_to_the_core_cannot_outrank_the_true_allele() -> None:
+    """Under a search that trims at the divergence (``megablast``) the same
+    cross-reaction clears the strict floors: `i` is 100.00 % identical over
+    64.17 % of its reference ON the true `r` locus, against `r` at 99.64 % over
+    87.86 %. Both hits are complete, so the partial guard never sees it. A hit
+    that explains less of its reference keeps the identity-only rank only when
+    it is meaningfully more identical than the most completely aligned one.
+
+    Measured on eight NCBI Bovismorbificans genomes that typed `8,20:i:1,5`
+    (Bargny) under megablast and `6,8,20:r:1,5` under blastn.
+    """
+    document = _document(
+        antigens=[
+            {"key": "o", "entries": [{"name": "4", "genes": ["o_4"]}]},
+            {
+                "key": "h1",
+                "entries": [{"name": "r", "genes": ["h1_r"]}, {"name": "i", "genes": ["h1_i"]}],
+            },
+            {"key": "h2", "entries": [{"name": "1,5", "genes": ["h2_15"]}]},
+        ],
+        formulas=[{"o": "4", "h1": "r", "h2": "1,5", "serovar": "Testovar"}],
+    )
+    calls = {
+        "invA": _call("invA"),
+        "o_4": _call("o_4"),
+        "h1_r": _call("h1_r", identity=99.64, coverage=87.86),
+        "h1_i": _call("h1_i", identity=100.0, coverage=64.17),
+        "h2_15": _call("h2_15"),
+    }
+    call = evaluate_serotype(calls, document)
+    assert call.antigenic_formula == "4:r:1,5"
+    assert any(note.startswith("H1: r via h1_r") for note in call.notes)
+
+
+def test_a_hundredth_of_coverage_is_not_a_coverage_deficit() -> None:
+    """The guard keys on a real gap. A true `1,2` at 100.00 % over 97.90 % keeps
+    its lead over siblings at 97.96 %: measured on an NCBI genome where the
+    guard firing on 0.06 pp promoted `1,2,7`, turned the phase ambiguous and
+    lost the serovar."""
+    document = _document(
+        antigens=[
+            {"key": "o", "entries": [{"name": "4", "genes": ["o_4"]}]},
+            {"key": "h1", "entries": [{"name": "i", "genes": ["h1_i"]}]},
+            {
+                "key": "h2",
+                "entries": [
+                    {"name": "1,2", "genes": ["h2_12"]},
+                    {"name": "1,2,7", "genes": ["h2_127"]},
+                    {"name": "1,5", "genes": ["h2_15"]},
+                ],
+            },
+        ],
+        formulas=[{"o": "4", "h1": "i", "h2": "1,2", "serovar": "Testovar"}],
+    )
+    calls = {
+        "invA": _call("invA"),
+        "o_4": _call("o_4"),
+        "h1_i": _call("h1_i", identity=99.24, coverage=97.85),
+        "h2_12": _call("h2_12", identity=100.0, coverage=97.90),
+        "h2_127": _call("h2_127", identity=99.80, coverage=97.96),
+        "h2_15": _call("h2_15", identity=99.13, coverage=97.96),
+    }
+    call = evaluate_serotype(calls, document)
+    assert any(note.startswith("H2: 1,2 via h2_12") for note in call.notes)
+
+
+def test_an_antigen_keeps_its_whole_hits_when_its_cut_hit_is_demoted() -> None:
+    """The guards judge a hit; an antigen is the best of the hits that survive them.
+
+    Measured on a RefSeq Heidelberg genome: antigen `1,2` had one reference
+    100.00 % identical over 93.29 % (the identity rank: 1.0000) and two 99.94 %
+    identical over 100 % (0.9994). The antigen was recorded by its cut hit, the
+    complete-hit guard saw a hit explaining less of its reference than `1,2,7`
+    at 99.88 % over 100 % and not a point more identical, and demoted `1,2` to
+    0.9329 — its whole hits, each ahead of `1,2,7`, went with it. The phase read
+    `1,2,7`, which is no serovar's formula, and the genome was left unresolved.
+    """
+    document = _document(
+        antigens=[
+            {"key": "o", "entries": [{"name": "B", "genes": ["o_B"]}]},
+            {"key": "h1", "entries": [{"name": "r", "genes": ["h1_r"]}]},
+            {
+                "key": "h2",
+                "entries": [
+                    {"name": "1,2", "genes": ["h2_12_cut", "h2_12_a", "h2_12_b"]},
+                    {"name": "1,2,7", "genes": ["h2_127"]},
+                    {"name": "1,5", "genes": ["h2_15"]},
+                ],
+            },
+        ],
+        formulas=[
+            {"o": "B", "h1": "r", "h2": "1,2", "serovar": "Heidelberg"},
+            {"o": "B", "h1": "r", "h2": "1,5", "serovar": "Bradford"},
+        ],
+    )
+    calls = {
+        "invA": _call("invA"),
+        "o_B": _call("o_B"),
+        "h1_r": _call("h1_r"),
+        "h2_12_cut": _call("h2_12_cut", identity=100.0, coverage=93.29),
+        "h2_12_a": _call("h2_12_a", identity=99.94),
+        "h2_12_b": _call("h2_12_b", identity=99.94),
+        "h2_127": _call("h2_127", identity=99.88),
+        "h2_15": _call("h2_15", identity=99.26),
+    }
+    call = evaluate_serotype(calls, document)
+    assert (call.phenotype, call.confidence) == ("Heidelberg", "medium")
+    assert any(
+        note.startswith("H2: 1,2 via h2_12_a (99.94% id, 100.00% cov)") for note in call.notes
+    )
+
+
+def test_an_antigen_keeps_its_whole_hit_when_its_partial_is_demoted() -> None:
+    """The partial guard judges the partial, not the antigen it belongs to.
+
+    Antigen `a` has a reference 99.00 % identical over 50 % — the conserved half
+    of some other gene, which does not lead the family's whole hits by the five
+    points a partial under the bar needs — and another reference of its own,
+    97.50 % identical over 100 %. Demoting the antigen to the partial's identity
+    x coverage (0.4950) handed the family to `b` at 95.00 % over 100 %, though
+    the best whole hit on the DNA is `a`'s.
+    """
+    document = _document(
+        antigens=[
+            {"key": "o", "entries": [{"name": "4", "genes": ["o_4"]}]},
+            {
+                "key": "h1",
+                "entries": [
+                    {"name": "a", "genes": ["h1_a_cut", "h1_a_whole"]},
+                    {"name": "b", "genes": ["h1_b"]},
+                ],
+            },
+            {"key": "h2", "entries": [{"name": "1,2", "genes": ["h2_12"]}]},
+        ],
+        formulas=[
+            {"o": "4", "h1": "a", "h2": "1,2", "serovar": "Paratum"},
+            {"o": "4", "h1": "b", "h2": "1,2", "serovar": "Paratum B"},
+        ],
+    )
+    calls = {
+        "invA": _call("invA"),
+        "o_4": _call("o_4"),
+        "h2_12": _call("h2_12"),
+        "h1_a_cut": _call("h1_a_cut", identity=99.0, coverage=50.0),
+        "h1_a_whole": _call("h1_a_whole", identity=97.5),
+        "h1_b": _call("h1_b", identity=95.0),
+    }
+    call = evaluate_serotype(calls, document)
+    assert call.phenotype == "Paratum"
+    assert any(
+        note.startswith("H1: a via h1_a_whole (97.50% id, 100.00% cov)") for note in call.notes
+    )
+
+
+def test_the_hit_that_explains_most_is_the_most_identical_of_the_widest_ones() -> None:
+    """The complete-hit guard measures a truncated hit against the candidate that
+    explains most of its reference: the widest coverage, and among the hits within
+    the coverage gap of it the most identical one — not the single widest hit.
+
+    Measured on the Bristol reference strain NCTC 9853 (`13,22:z:1,7`): a `1,2`
+    cross-reaction covered 98.25 % of its reference at 96.49 % identity, 0.03
+    points more than the true `1,7` at 99.57 %, and an `e,n,z15` reference matched
+    the conserved middle of the gene at 98.96 % over 74.70 %. Measured against
+    the widest single hit the middle cross-reaction was `meaningfully more
+    identical` than its 96.49 %, kept the identity rank 0.0061 behind `1,7`, and
+    turned a `high` call into a near-tie.
+    """
+    document = _document(
+        antigens=[
+            {"key": "o", "entries": [{"name": "G", "genes": ["o_G"]}]},
+            {"key": "h1", "entries": [{"name": "z", "genes": ["h1_z"]}]},
+            {
+                "key": "h2",
+                "entries": [
+                    {"name": "1,7", "genes": ["h2_17"]},
+                    {"name": "1,2", "genes": ["h2_12"]},
+                    {"name": "e,n,z15", "genes": ["h2_enz15"]},
+                ],
+            },
+        ],
+        formulas=[{"o": "G", "h1": "z", "h2": "1,7", "serovar": "Bristol"}],
+    )
+    calls = {
+        "invA": _call("invA"),
+        "o_G": _call("o_G", identity=99.92),
+        "h1_z": _call("h1_z"),
+        "h2_17": _call("h2_17", identity=99.57, coverage=98.22),
+        "h2_12": _call("h2_12", identity=96.49, coverage=98.25),
+        "h2_enz15": _call("h2_enz15", identity=98.96, coverage=74.70),
+    }
+    call = evaluate_serotype(calls, document)
+    assert (call.phenotype, call.confidence) == ("Bristol", "high")
+    assert not any("near-tie" in note for note in call.notes)
+
+
+def test_a_partial_needs_a_full_point_of_extra_identity_to_outrank_the_complete_allele() -> None:
+    """0.57 pp is not "meaningfully more identical". Under megablast a
+    cross-reactive `i` reads 99.49 % over 56.03 % — partial evidence — against
+    a complete `r` at 98.92 % over 100 %, and named H1 on an NCBI genome. On
+    blastn-shaped alignments the two margins type the corpus identically."""
+    document = _document(
+        antigens=[
+            {"key": "o", "entries": [{"name": "4", "genes": ["o_4"]}]},
+            {
+                "key": "h1",
+                "entries": [{"name": "r", "genes": ["h1_r"]}, {"name": "i", "genes": ["h1_i"]}],
+            },
+            {"key": "h2", "entries": [{"name": "1,5", "genes": ["h2_15"]}]},
+        ],
+        formulas=[{"o": "4", "h1": "r", "h2": "1,5", "serovar": "Testovar"}],
+    )
+    calls = {
+        "invA": _call("invA"),
+        "o_4": _call("o_4"),
+        "h1_r": _call("h1_r", identity=98.92, coverage=100.0),
+        "h1_i": _call("h1_i", identity=99.49, coverage=56.03),
+        "h2_15": _call("h2_15"),
+    }
+    call = evaluate_serotype(calls, document)
+    assert any(note.startswith("H1: r via h1_r") for note in call.notes)
+
+
 def test_a_naming_rule_renames_the_twin_of_a_spelling_pair() -> None:
     """`C2-C3:r:1,5` and `C2-C3:r,[i]:1,5` are two KEYS, so the lookup resolves
     one row and never sees the twin — the tie lives in the H1 spelling. A rule
@@ -1250,3 +2614,330 @@ def test_a_naming_rule_does_not_touch_a_third_serovar() -> None:
     # rest in RUNNER_UP) without any nomenclature note.
     assert not any(note.startswith("nomenclature priority") for note in call.notes)
     assert call.runner_up is not None and call.runner_up.phenotype == "Bardo"
+
+
+@pytest.mark.parametrize(
+    ("names", "rule", "expected"),
+    [
+        (("Houston", "Panama"), {"primary": "Panama", "others": ["Houston"]}, "Panama or Houston"),
+        (
+            ("Choleraesuis", "Paratyphi C", "Typhisuis"),
+            {"primary": "Paratyphi C", "others": ["Choleraesuis", "Typhisuis"]},
+            "Paratyphi C or Choleraesuis or Typhisuis",
+        ),
+    ],
+)
+def test_a_naming_rule_can_report_every_name_of_the_formula(
+    names: tuple[str, ...], rule: dict[str, object], expected: str
+) -> None:
+    """``9,12:l,v:1,5`` is Panama and Houston; ``6,7:c:1,5`` is Choleraesuis,
+    Paratyphi C or Typhisuis until a biochemical test decides. No antigen
+    separates them and no convention should pick one: a rule with
+    ``report: all`` names every one of them, the primary first."""
+    trio = len(names) == 3
+    document = _document(
+        antigens=[
+            {
+                "key": "o",
+                "entries": [{"name": "C1", "genes": ["o_C1"]}, {"name": "D1", "genes": ["o_D1"]}],
+            },
+            {"key": "h1", "entries": [{"name": "c" if trio else "l,v", "genes": ["h1_x"]}]},
+            {"key": "h2", "entries": [{"name": "1,5", "genes": ["h2_15"]}]},
+        ],
+        formulas=[
+            {
+                "o": "C1" if trio else "D1",
+                "h1": "c" if trio else "l,v",
+                "h2": "1,5",
+                "serovar": name,
+            }
+            for name in names
+        ],
+        naming_priority=[{**rule, "report": "all"}],
+    )
+    calls = {
+        "invA": _call("invA"),
+        "o_C1" if trio else "o_D1": _call("o_C1" if trio else "o_D1"),
+        "h1_x": _call("h1_x"),
+        "h2_15": _call("h2_15"),
+    }
+    call = evaluate_serotype(calls, document)
+    assert call.phenotype == expected
+    # Every name is real, none is THE serovar: never `high`, no runner-up picked.
+    assert call.confidence == "medium"
+    assert call.runner_up is None
+    assert any(note.startswith("formula shared by ") for note in call.notes)
+
+
+def test_importer_renames_the_monophasic_typhimurium_formula() -> None:
+    """SISTR's table names ``1,4,[5],12:i:-`` by its own formula; the import renames
+    it everywhere the document keys on the serovar — the formula row, the oafA
+    special check written for it, ``naming_priority`` — and gives the name the
+    Typhimurium row's WHO O, so the formula column is unchanged by the rename."""
+    import importlib.util
+
+    from pydantic import TypeAdapter
+
+    spec = importlib.util.spec_from_file_location("import_upstream", IMPORTER)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+
+    formulas: list[dict[str, str]] = [
+        {"o": "B", "h1": "i", "h2": "-", "serovar": "I 1,4,[5],12:i:-", "subspecies": "enterica"},
+        {"o": "B", "h1": "i", "h2": "1,2", "serovar": "Typhimurium", "subspecies": "enterica"},
+    ]
+    checks: list[dict[str, str | list[str]]] = [
+        {"serovar": "I 1,4,[5],12:i:-", "markers": ["special_oafA"], "when": "absent", "note": "x"},
+        {"serovar": "Typhimurium", "markers": ["special_oafA"], "when": "absent", "note": "y"},
+    ]
+    rules: list[dict[str, str | list[str]]] = [
+        {"primary": "I 1,4,[5],12:i:-", "others": ["Other"], "formula": "B:i:-"}
+    ]
+    document: dict[str, object] = {
+        "formulas": formulas,
+        "special_checks": checks,
+        "naming_priority": rules,
+        "serovar_o": {"Typhimurium": "_1_,4,[5],12", "I 1,4,[5],12:i:-": "stale", "Zzz": "z"},
+    }
+    assert module._apply_serovar_renames(document) == 1
+    assert [row["serovar"] for row in formulas] == [
+        "Typhimurium monophasic variant",
+        "Typhimurium",
+    ]
+    assert [check["serovar"] for check in checks] == [
+        "Typhimurium monophasic variant",
+        "Typhimurium",
+    ]
+    (rule,) = rules
+    assert rule["primary"] == "Typhimurium monophasic variant"
+    assert rule["others"] == ["Other"]
+    renamed_o = document["serovar_o"]
+    assert isinstance(renamed_o, dict)
+    assert renamed_o == {
+        "Typhimurium": "_1_,4,[5],12",
+        "Typhimurium monophasic variant": "_1_,4,[5],12",
+        "Zzz": "z",
+    }
+    # In place: the renamed entry keeps the upstream label's position.
+    ordered = TypeAdapter(dict[str, str]).validate_python(renamed_o)
+    assert list(ordered) == ["Typhimurium", "Typhimurium monophasic variant", "Zzz"]
+
+
+def test_importer_carries_a_naming_rule_report_field() -> None:
+    """``report`` is what tells a rule to name every serovar of the formula
+    instead of a primary; the importer must not drop it on the way into the
+    panel. The curated source and the bundled panel carry the same two rules."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("import_upstream", IMPORTER)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+
+    scripts = IMPORTER.parent
+    rules = module._read_naming_priority(scripts / "naming_priority.json")
+    joint = [rule for rule in rules if rule.get("report") == "all"]
+    assert [(rule["primary"], rule["others"]) for rule in joint] == [
+        ("Panama", ["Houston"]),
+        ("Paratyphi C", ["Choleraesuis", "Typhisuis"]),
+    ]
+    assert all(rule.get("report") == "primary" for rule in rules if rule not in joint)
+
+    panel = json.loads(
+        (
+            scripts.parents[1] / "src" / "gspec" / "data" / "dbs" / "sen_sero" / "serotype.json"
+        ).read_text(encoding="utf-8")
+    )
+    assert [
+        (rule["primary"], rule["others"])
+        for rule in panel["naming_priority"]
+        if rule.get("report") == "all"
+    ] == [
+        ("Panama", ["Houston"]),
+        ("Paratyphi C", ["Choleraesuis", "Typhisuis"]),
+    ]
+
+
+def test_pullorum_is_reported_as_gallinarum() -> None:
+    """The White-Kauffmann-Le Minor scheme lists Pullorum as a biovar of Gallinarum,
+    not as a serovar of its own. The two rows are one formula (`D1:-:-`), so the rule
+    makes Gallinarum the only name — whichever of the two rows the lookup reaches."""
+    document = _document(
+        antigens=[
+            {"key": "o", "entries": [{"name": "D1", "genes": ["o_D1"]}]},
+            {"key": "h1", "entries": [{"name": "g,m", "genes": ["h1_gm"]}]},
+            {"key": "h2", "entries": [{"name": "1,7", "genes": ["h2_17"]}]},
+        ],
+        formulas=[
+            {"o": "D1", "h1": "-", "h2": "-", "serovar": "Pullorum"},
+            {"o": "D1", "h1": "-", "h2": "-", "serovar": "Gallinarum"},
+        ],
+        serovar_o={"Gallinarum": "_1_,9,12", "Pullorum": "_1_,9,12"},
+        naming_priority=[{"primary": "Gallinarum", "others": ["Pullorum"], "formula": "D1:-:-"}],
+    )
+    calls = {"invA": _call("invA"), "o_D1": _call("o_D1")}  # non-motile: no phase read
+    call = evaluate_serotype(calls, document)
+    assert call.phenotype == "Gallinarum"
+    assert call.antigenic_formula == "_1_,9,12:-:-"
+    assert call.runner_up is not None and call.runner_up.phenotype == "Pullorum"
+    # A twin named by convention is a resolved ambiguity, never `high`.
+    assert call.confidence == "medium"
+
+
+def test_a_strain_with_h1_z4_z23_and_no_phase_2_is_corvallis() -> None:
+    """`C2-C3:z4,z23:-` is reached through the H2-may-be-missing rows of Corvallis
+    (`8,20:z4,z23:z6`) and of Chailey (`6,8:z4,z23:e,n,z15`) alike, and the O call stops
+    at the group, so the antigens cannot choose. Row order used to name Chailey and print
+    its O (`6,8`); the rule names Corvallis, and the formula carries Corvallis's own O."""
+    document = _document(
+        antigens=[
+            {"key": "o", "entries": [{"name": "C2-C3", "genes": ["o_C2"]}]},
+            {"key": "h1", "entries": [{"name": "z4,z23", "genes": ["h1_z4z23"]}]},
+            {
+                "key": "h2",
+                "entries": [
+                    {"name": "e,n,z15", "genes": ["h2_enz15"]},
+                    {"name": "z6", "genes": ["h2_z6"]},
+                ],
+            },
+        ],
+        formulas=[
+            {"o": "C2-C3", "h1": "z4,z23", "h2": "e,n,z15", "serovar": "Chailey"},
+            {"o": "C2-C3", "h1": "z4,z23", "h2": "-", "serovar": "Chailey"},
+            {"o": "C2-C3", "h1": "z4,z23", "h2": "z6", "serovar": "Corvallis"},
+            {"o": "C2-C3", "h1": "z4,z23", "h2": "-", "serovar": "Corvallis"},
+        ],
+        serovar_o={"Corvallis": "8,_20_", "Chailey": "6,8"},
+        naming_priority=[
+            {
+                "primary": "Corvallis",
+                "others": ["Chailey"],
+                "scope": "h2_absent",
+                "formula": "C2-C3:z4,z23:-",
+            }
+        ],
+    )
+    base = {"invA": _call("invA"), "o_C2": _call("o_C2"), "h1_z4z23": _call("h1_z4z23")}
+    call = evaluate_serotype(base, document)
+    assert call.phenotype == "Corvallis"
+    assert call.antigenic_formula == "8,_20_:z4,z23:-"
+    assert call.runner_up is not None and call.runner_up.phenotype == "Chailey"
+    assert any(
+        note.startswith("nomenclature priority: Corvallis over Chailey") for note in call.notes
+    )
+    # With a phase 2 read, each row stands alone and the rule stays out of it.
+    assert (
+        evaluate_serotype({**base, "h2_enz15": _call("h2_enz15")}, document).phenotype == "Chailey"
+    )
+    assert evaluate_serotype({**base, "h2_z6": _call("h2_z6")}, document).phenotype == "Corvallis"
+
+
+def test_a_rule_speaks_for_every_call_of_its_twin_unless_scoped() -> None:
+    """A naming rule takes its twins' name wherever it comes up — that is what makes
+    `Hindmarsh → Bovismorbificans` a rename. It is why the Corvallis rule must carry
+    `scope: h2_absent`: unscoped, it would also take a Chailey read on its own phase 2."""
+
+    def document(scope: str) -> SerotypeDocumentV2:
+        return _document(
+            antigens=[
+                {"key": "o", "entries": [{"name": "C2-C3", "genes": ["o_C2"]}]},
+                {"key": "h1", "entries": [{"name": "z4,z23", "genes": ["h1_z4z23"]}]},
+                {"key": "h2", "entries": [{"name": "e,n,z15", "genes": ["h2_enz15"]}]},
+            ],
+            formulas=[
+                {"o": "C2-C3", "h1": "z4,z23", "h2": "e,n,z15", "serovar": "Chailey"},
+            ],
+            naming_priority=[
+                {
+                    "primary": "Corvallis",
+                    "others": ["Chailey"],
+                    "scope": scope,
+                    "formula": "C2-C3:z4,z23:-",
+                }
+            ],
+        )
+
+    calls = {
+        "invA": _call("invA"),
+        "o_C2": _call("o_C2"),
+        "h1_z4z23": _call("h1_z4z23"),
+        "h2_enz15": _call("h2_enz15"),
+    }
+    assert evaluate_serotype(calls, document("any")).phenotype == "Corvallis"
+    assert evaluate_serotype(calls, document("h2_absent")).phenotype == "Chailey"
+
+
+def test_the_bundled_panel_carries_every_curated_naming_rule() -> None:
+    """The curated file and the bundled panel must name the same twins in the same
+    order: a rule added to one and not to the other silently never fires."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("import_upstream", IMPORTER)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+
+    scripts = IMPORTER.parent
+    curated = module._read_naming_priority(scripts / "naming_priority.json")
+    panel = json.loads(
+        (
+            scripts.parents[1] / "src" / "gspec" / "data" / "dbs" / "sen_sero" / "serotype.json"
+        ).read_text(encoding="utf-8")
+    )
+
+    panel_rules = panel["naming_priority"]
+    panel_rules = panel["naming_priority"]
+    assert [
+        (r["primary"], list(r["others"]), r.get("report") or "primary", r.get("scope") or "any")
+        for r in panel_rules
+    ] == [
+        (r["primary"], list(r["others"]), r.get("report") or "primary", r.get("scope") or "any")
+        for r in curated
+    ]
+    serovars = {row["serovar"] for row in panel["formulas"]}
+    assert ("Gallinarum", ["Pullorum"], "primary", "any") in [
+        (r["primary"], list(r["others"]), r.get("report") or "primary", r.get("scope") or "any")
+        for r in curated
+    ]
+    assert ("Corvallis", ["Chailey"], "primary", "h2_absent") in [
+        (r["primary"], list(r["others"]), r.get("report") or "primary", r.get("scope") or "any")
+        for r in curated
+    ]
+    assert {"Gallinarum", "Pullorum", "Corvallis", "Chailey"} <= serovars
+
+
+def test_a_genome_with_neither_o_nor_phase_1_read_is_not_named() -> None:
+    """The non-motile rows (`-` in both phases) are the only ones an absent phase 1
+    can reach, and a missing O group widens to every serogroup: a genome in which
+    neither the O antigen nor phase 1 was read therefore matched Gallinarum and
+    Pullorum on what was *not* read. Their tie hid it (the call read as unnamed);
+    the naming rule that resolves the tie would have named it Gallinarum."""
+    document = _document(
+        antigens=[
+            {"key": "o", "entries": [{"name": "D1", "genes": ["o_D1"]}]},
+            {"key": "h1", "entries": [{"name": "g,m", "genes": ["h1_gm"]}]},
+            {"key": "h2", "entries": [{"name": "z6", "genes": ["h2_z6"]}]},
+        ],
+        formulas=[
+            {"o": "D1", "h1": "-", "h2": "-", "serovar": "Pullorum"},
+            {"o": "D1", "h1": "-", "h2": "-", "serovar": "Gallinarum"},
+        ],
+        serovar_o={"Gallinarum": "_1_,9,12", "Pullorum": "_1_,9,12"},
+        naming_priority=[{"primary": "Gallinarum", "others": ["Pullorum"], "formula": "D1:-:-"}],
+    )
+    nothing = evaluate_serotype({"invA": _call("invA")}, document)
+    assert nothing.phenotype is None  # unnamed, as it reads in the TSV (`-`)
+    assert nothing.confidence == "low"
+    assert not nothing.ambiguous
+    assert any("neither the O antigen nor phase 1 was read" in n for n in nothing.notes)
+    # A phase 2 alone does not change that.
+    only_h2 = evaluate_serotype({"invA": _call("invA"), "h2_z6": _call("h2_z6")}, document)
+    assert only_h2.phenotype is None
+    assert only_h2.confidence == "low"
+    # With the O antigen read, the non-motile formula is evidence and stands.
+    named = evaluate_serotype({"invA": _call("invA"), "o_D1": _call("o_D1")}, document)
+    assert named.phenotype == "Gallinarum"

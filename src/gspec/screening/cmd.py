@@ -321,6 +321,8 @@ def screen_command(
         eff_dedup = contigs_db.dedup if contigs_db else None
         eff_min_aligned = contigs_db.min_aligned_len if contigs_db else None
         eff_sketch = bool(contigs_db.allele_sketch) if contigs_db else False
+        eff_blast_task = contigs_db.blast_task if contigs_db else None
+        eff_blast_word = contigs_db.blast_word_size if contigs_db else None
         if (
             (min_identity > 0 or min_mapq > 0)
             and r1 is None
@@ -454,6 +456,8 @@ def screen_command(
                     dedup=eff_dedup or "query",
                     min_aligned_len=eff_min_aligned,
                     allele_sketch=eff_sketch,
+                    blast_task=eff_blast_task or "blastn",
+                    blast_word_size=eff_blast_word,
                     aligner=aligner,
                     min_gene_cov=min_gene_cov,
                     min_gene_id=min_gene_id,
