@@ -11,13 +11,22 @@ an analysis plan instead of a single panel:
 It is discovered like any other database (``gspec db list`` shows it with
 ``KIND=composite``), addressed like any other database (``gspec screen -d
 cje_penner``), and runs all of its stages — blastn panels, minimap2 loci, k-mer
-sets, in-silico PCR — before emitting the fused typing result. There is no
+sets, in-silico PCR, mash sketch libraries — before emitting the fused typing
+result. There is no
 separate command and no separate namespace: composite-ness is a property of the
 database directory.
 
 ``--bundle`` copies every panel the stages name into ``dbs/<panel>`` and pins
 ``db_root``, so the directory runs on a machine where none of those databases is
 installed. Without it the stages resolve against the datadir as usual.
+
+A mash stage's sketch library named by a relative ``library`` travels with the
+document like a primer set: its ``mash.json``, sketch and label table are copied
+into a directory of the same name beside the installed document, so the relative
+path keeps resolving. (A mash stage without ``library`` reads the library its
+``db`` database declares; ``--bundle`` copies that database's directory but not
+the sketch files its ``mash.json`` names elsewhere — give such a document
+absolute paths.)
 """
 
 from __future__ import annotations
@@ -28,6 +37,7 @@ from pathlib import Path
 from typing import Any
 
 from gspec import paths
+from gspec.align.mash import SKETCH_FILENAME, load_sketch_library
 from gspec.composite.models import DOCUMENT_FILENAME, CompositeDocument, read_composite
 from gspec.db import core as db
 from gspec.errors import DatabaseError, InputError
@@ -56,8 +66,32 @@ def composite_names(datadir: Path | None) -> tuple[str, ...]:
 
 
 def _panel_names(document: CompositeDocument) -> set[str]:
-    """The databases a composite's stages screen (PCR stages name no database)."""
-    return {stage.db for stage in document.stages if stage.kind in ("db", "kmer")}
+    """The databases a composite's stages screen (PCR stages name no database,
+    and neither does a mash stage that names its own sketch library)."""
+    return {
+        stage.db
+        for stage in document.stages
+        if stage.kind in ("db", "kmer") or (stage.kind == "mash" and stage.library is None)
+    }
+
+
+def _copy_library(source: Path, destination: Path) -> None:
+    """Copy a relative sketch library next to the installed document.
+
+    The library's three files (``mash.json``, the sketch, the label table) keep
+    their names inside a directory of the library's own name, so the document's
+    relative ``library`` path resolves unchanged. The library is loaded first:
+    a document that does not read, or names a file that is not there, is a
+    typed error before anything is copied.
+    """
+    library = load_sketch_library(source)
+    directory = source if source.is_dir() else source.parent
+    target = destination / directory.name
+    if directory.resolve() == target.resolve():
+        return  # the document is installed from the library's own directory
+    target.mkdir(parents=True, exist_ok=True)
+    for name in (SKETCH_FILENAME, Path(library.sketches).name, Path(library.label_table).name):
+        shutil.copy2(directory / name, target / name)
 
 
 def _installed_databases(datadir: Path | None) -> dict[str, Path]:
@@ -159,6 +193,24 @@ def build_composite(
             )
         shutil.copy2(origin, destination / primer.name)
 
+    # Relative sketch libraries travel the same way: copied beside the document
+    # under their own name, so the stage's relative path keeps resolving.
+    for stage in document.stages:
+        if stage.kind != "mash" or stage.library is None:
+            continue
+        given = Path(stage.library)
+        if given.is_absolute():
+            continue
+        origin = source_dir / given
+        if not origin.exists():
+            raise InputError(
+                f"composite {composite_name!r} references sketch library {given} that does not"
+                f" exist next to {source}",
+                code="INPUT_NOT_FOUND",
+                context={"file": str(origin), "composite": composite_name},
+            )
+        _copy_library(origin, destination)
+
     _write_manifest(destination, composite_name, document)
     return installed_document
 
@@ -177,6 +229,9 @@ def composite_summary(document: CompositeDocument) -> dict[str, Any]:
                 "db": stage.db,
                 "scheme": stage.scheme,
                 "tier": stage.tier,
+                # mash stages: the sketch library by its document path (None: the db's own);
+                # every other stage: None
+                "library": stage.library,
             }
             for stage in document.stages
         ],

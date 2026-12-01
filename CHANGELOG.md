@@ -74,6 +74,20 @@
   with paths relative to the database, so the datadir can be copied; `db build` (re-projection)
   and `db rename` carry the library along with the document. A `mash.json` of your own beside
   the database, or `--mash-library`, still replaces it.
+- **Composite databases gain a `mash` stage: the sketch library as a pipeline stage.** A
+  `kind: "mash"` stage reads a sketch library (`gspec.sketchdb/1`) instead of screening a
+  database — one `mash dist` per genome, no alignment — and the nearest label joins the
+  cascade like any other stage's call: within `max_distance` (default 0.05) it is the call,
+  `high` within `strong_distance` (0.002) and `medium` beyond; a second label within `margin`
+  (0.002) makes it a tie (`A or B`, confidence `low`, never accepted, so the next stage
+  decides); beyond `max_distance`, or sharing fewer hashes than `min_shared` (0.5), the label
+  is evidence only. The library is the stage's `library` (a path relative to the document,
+  copied beside it on install, or absolute) or the one its `db` database declares beside
+  itself. `EVIDENCE` renders `near=Typhimurium(0.9990)`. A gene stage's cached screen table
+  now records whether its database prescreens, so a table cached before a `mash.json` was
+  added is not reused. The stage fields are additive to `gspec.composite/1`
+  (`library`, `max_distance`, `strong_distance`, `margin`, `min_shared`) and the result's
+  stage block (`library`) — no schema bump, as for `antigenic_formula`.
 - **`sen_sero` keeps the formula rows it could not call, and gains 13 serovars of the
   White-Kauffmann-Le Minor scheme (9th edition, 2007).** Two changes to the bundled panel's
   formula table (2,541 → 2,781 rows). *Kept rows:* the conversion used to drop every row

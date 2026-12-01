@@ -3,9 +3,10 @@
 One typing document describes ONE database. Real serotyping workflows need
 several evidence layers whose tools, thresholds and databases differ: a
 marker panel (blastn, strict), a full-locus alignment (blastn + union
-coverage, or minimap2), an optional PCR/SNP layer. Today those layers are
-stitched together by scripts, which puts the *fusion policy* — not just its
-parameters — outside the configuration.
+coverage, or minimap2), an optional PCR/SNP layer, a sketch library of labelled
+reference genomes (mash). Today those layers are stitched together by scripts,
+which puts the *fusion policy* — not just its parameters — outside the
+configuration.
 
 A pipeline document makes the fusion declarative: an ordered list of
 ``stages``, each naming a database (and optionally one of its schemes) plus
@@ -102,8 +103,10 @@ class CompositeStage(BaseModel, frozen=True):
 
     # "db" designates from a database (alignment), "kmer" from a database's
     # k-mer substrate (no alignment), "pcr" refines the cascade's call with an
-    # in-silico PCR primer set (gseek.ispcr). One scheme can mix all three.
-    kind: Literal["db", "kmer", "pcr"] = "db"
+    # in-silico PCR primer set (gseek.ispcr), "mash" from a sketch library of
+    # labelled reference genomes (the genome's nearest label). One scheme can
+    # mix all four.
+    kind: Literal["db", "kmer", "pcr", "mash"] = "db"
     name: str = Field(min_length=1)
     db: str = Field(min_length=1)
     scheme: str | None = None
@@ -125,6 +128,24 @@ class CompositeStage(BaseModel, frozen=True):
     # Scan the whole primer set for evidence (default: only the pairs the
     # rules name — the rest only cost a genome scan each).
     report_all_products: bool = False
+    # mash stages (kind="mash"): the sketch library and the acceptance rule.
+    #: A sketch library (its ``mash.json``, or the directory holding it), read
+    #: relative to the composite document and copied beside it on install — or
+    #: absolute. None: the library the ``db`` database declares beside it
+    #: (``<db>/mash.json``), as a screen of that database would use.
+    library: str | None = None
+    #: The nearest label is the call when its mash distance is at most this;
+    #: farther, it is evidence only (confidence ``low``, never accepted).
+    max_distance: float = Field(default=0.05, ge=0.0, le=1.0)
+    #: Another label within this distance of the nearest makes the call a tie
+    #: — reported ``A or B`` at confidence ``low``, never accepted, so the next
+    #: stage decides (twins and phase variants share a genome).
+    margin: float = Field(default=0.002, ge=0.0, le=1.0)
+    #: Confidence is ``high`` within this distance, ``medium`` beyond it.
+    strong_distance: float = Field(default=0.002, ge=0.0, le=1.0)
+    #: A neighbour sharing a smaller fraction of its hashes than this is no
+    #: evidence: mash's distance needs enough shared hashes to mean anything.
+    min_shared: float = Field(default=0.5, ge=0.0, le=1.0)
 
     @model_validator(mode="after")
     def _kind_contract(self) -> "CompositeStage":
@@ -142,6 +163,17 @@ class CompositeStage(BaseModel, frozen=True):
         if self.kind != "kmer" and self.sets:
             raise ValueError(
                 f"stage {self.name!r} declares sets but kind is {self.kind!r} (sets are kmer-only)"
+            )
+        if self.kind != "mash" and self.library is not None:
+            raise ValueError(
+                f"stage {self.name!r} declares a library but kind is {self.kind!r}"
+                " (a sketch library is mash-only)"
+            )
+        if self.kind == "mash" and self.strong_distance > self.max_distance:
+            # A high-confidence call is still a call: it must also be acceptable.
+            raise ValueError(
+                f"mash stage {self.name!r}: strong_distance {self.strong_distance} exceeds"
+                f" max_distance {self.max_distance}"
             )
         return self
 

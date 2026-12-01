@@ -76,6 +76,9 @@ def render_composite_json(
                 "min_score": stage.min_score,
                 "require_confidence": stage.require_confidence,
                 "primers": stage.primers,
+                # mash stages: the sketch library by its document path (None:
+                # the db database's own); other stages: None
+                "library": stage.library,
             }
             for stage in document.stages
         ],

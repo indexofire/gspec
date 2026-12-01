@@ -7,7 +7,8 @@ addressed by `gspec screen -d NAME`, and built with `gspec db build NAME -C
 composite.json --bundle`. Real serotyping workflows need several
 evidence layers whose tools, thresholds and databases differ: a marker panel (blastn, strict
 identity, tiny references), a full-locus alignment (blastn with union coverage, or
-minimap2), an optional PCR/SNP layer. Until now those layers were stitched together by
+minimap2), an optional PCR/SNP layer, a sketch library of labelled reference genomes
+(mash). Until now those layers were stitched together by
 scripts, which put the *fusion policy* — not just its parameters — outside configuration.
 
 A **composite document** (`gspec.composite/1`) makes the fusion declarative: an ordered list of
@@ -50,12 +51,14 @@ audit or re-fuse without re-aligning.
 | Field | Meaning |
 |---|---|
 | `name` | Evidence label; must be unique across the composite |
-| `db` | Installed database to screen and type |
+| `db` | Installed database to screen and type (a `pcr` stage's `db` is a label, and so is a `mash` stage's when it names its own `library`) |
 | `scheme` | Scheme name inside that database; omit when the document declares exactly one |
 | `tier` | Label that flows to the result's `TIER` column (`A`, `B`, `C`, …) |
 | `min_score` | Reject a stage's call below this score (0..1) |
 | `require_confidence` | `any` (default) or `high` (accept only high-confidence calls) |
 | `min_cluster_cov` / `min_gene_cov` | Cluster databases only: the `-C` / `-g` gate for this stage, so one locus database can serve several tiers |
+| `library` | `mash` stages only: the sketch library (`mash.json` or its directory), relative to the document or absolute; omit to use the one `db` declares beside itself |
+| `max_distance` / `strong_distance` / `margin` / `min_shared` | `mash` stages only: the acceptance rule — see [Mash stages](#mash-stages-the-genomes-nearest-labelled-reference) |
 
 ## Installing a composite (so `-p NAME` works from anywhere)
 
@@ -75,11 +78,13 @@ Layout (one directory per composite, so relative primer files travel with it):
 ```text
 <datadir>/<composite>/<name>/composite.json
 <datadir>/<composite>/<name>/<primer files>
+<datadir>/<composite>/<name>/<sketch library>/   # mash stages: mash.json, the sketch, the label table
 ```
 
 `--install` validates the document, copies it as `composite.json` plus every relative
-primer file it references, and checks that every `kind: "db"` stage's database is
-installed (a PCR stage's `db` is a label, not a database). `--force` replaces an
+primer file and relative sketch library it references, and checks that every `kind: "db"`
+stage's database is installed (a PCR stage's `db` is a label, not a database; a `mash`
+stage's is a database only when it names no `library` of its own). `--force` replaces an
 install; `--name` renames. `-p` accepts a path or an installed name — a path that
 exists always wins, so older invocations keep working.
 
@@ -112,6 +117,13 @@ datadir. Copy the directory anywhere and run it with an empty datadir — the re
 is identical (verified byte for byte against the installed databases). `db_root`
 must be relative to the document and may not traverse upwards.
 
+A relative `library` of a `mash` stage travels the same way as a primer file: its
+`mash.json`, sketch and label table are copied into `<name>/<library>/`, so the
+document's relative path keeps resolving. A `mash` stage without `library` reads the
+library its `db` database declares; `--bundle` copies that database's directory but
+not the sketch files its `mash.json` names elsewhere — give such a document absolute
+paths, or copy the library and name it relatively.
+
 Bundling is **not** the same as merging the databases into one: the layers
 (tier schemes, PCR stage, conflict rules, per-stage evidence) are preserved, only
 the distribution unit becomes a single directory.
@@ -121,11 +133,14 @@ the distribution unit becomes a single directory.
 1. **Group by database.** Stages naming the same database share one screen run, so a locus
    database carrying `tier_a`/`tier_b`/`tier_c` schemes is aligned once and typed once
    (three stages, one alignment). Cluster stages re-screen only when their gate overrides
-   differ.
+   differ. A `mash` stage screens nothing — it reads a sketch library — so a composite
+   made only of mash stages runs no alignment at all.
 2. **Screen.** Each stage's database is screened through the same path `gspec screen` uses,
    so its own `screen.json` defaults apply — including the `gspec.screen/2` evidence model
    (`coverage: "union"`, `dedup: "subject"`, `min_aligned_len`), which is what makes a
-   divergent or repeat-laden locus measurable at all.
+   divergent or repeat-laden locus measurable at all, and the mash prescreen when the
+   database declares a `mash.json` beside itself (its neighbour rows ride the table into
+   the typing stage; see [Typing](typing.md)).
 3. **Type.** Gene databases designate per file through their typing document; cluster
    databases are already designated by their screen (`gspec.cluster/1` or `/2`), and the
    composite reads the scheme's call from it.
@@ -152,7 +167,7 @@ Three reasons, all of them structural rather than stylistic:
 ### Stage kinds: the methods a scheme can mix
 
 A composite document is an **analysis scheme**: ordered evidence stages, each one
-method, fused into one call. Four method families are available today, and a
+method, fused into one call. Five method families are available today, and a
 document may combine them freely:
 
 | `kind` | Method | Engine | Evidence it contributes |
@@ -161,6 +176,7 @@ document may combine them freely:
 | `db` (cluster) | whole-locus typing | minimap2 (asm20) | locus coverage/identity + key genes/k-mers → `cluster_match` |
 | `kmer` | alignment-free k-mer substrate | none (pure Python, process-parallel) | differential k-mer set hit fraction → phenotype |
 | `pcr` | in-silico PCR | `gseek.ispcr` (pure stdlib) | product size per pair → override / subtype bracket |
+| `mash` | sketch library of labelled reference genomes | `mash dist` (MinHash, no alignment) | nearest label + mash distance → phenotype, or a tie that defers |
 
 A `kmer` stage reads the database's `gspec.kmerdb/1` sidecar (the same substrate
 `spn_sero` uses for SNP-level pairs) and maps sets to phenotypes declaratively:
@@ -172,11 +188,11 @@ A `kmer` stage reads the database's `gspec.kmerdb/1` sidecar (the same substrate
 ```
 
 The same scheme can therefore read blastn markers, blastn loci, minimap2 loci,
-k-mer sets and PCR products, in the order that matches the assay it implements.
-Mixing is measured, not assumed: on the *C. jejuni* Penner set the four method
-families agree with the CjejuniTyper reference at 100% (marker tier A), 94.2%
-(minimap2 locus db) and 94.8% (k-mer sets) independently, and the fused answer is
-98.6% on the 600-genome check set.
+k-mer sets, PCR products and whole-genome sketches, in the order that matches the
+assay it implements. Mixing is measured, not assumed: on the *C. jejuni* Penner set
+those four alignment, k-mer and PCR families agree with the CjejuniTyper reference at
+100% (marker tier A), 94.2% (minimap2 locus db) and 94.8% (k-mer sets)
+independently, and the fused answer is 98.6% on the 600-genome check set.
 
 A `kind: "pcr"` stage is the refinement half of a composite. It does not designate
 from scratch: it runs an in-silico PCR (`gseek.ispcr`, pure stdlib — no exonerate
@@ -217,6 +233,68 @@ Semantics worth knowing:
   unrelated call, and a bracketed call keeps the assay's stage/tier (`PCR`).
 - **Substitutions only**: primer matching allows `max_mismatches` substitutions
   per primer; indel-bearing primer sites (which ipcress aligns) are not modelled.
+
+## Mash stages: the genome's nearest labelled reference
+
+A `kind: "mash"` stage asks a different question from an alignment: not *which gene
+is there* but *which labelled reference genome is this genome*. `mash dist` compares
+a MinHash sketch of the whole genome against a sketch library (`gspec.sketchdb/1`:
+one sketch per reference genome, and a label table saying what each one is — a
+serovar, a sequence type, a species), with no alignment and a run time that does not
+depend on how many references the library holds. That makes it the natural
+**fallback** of an antigen cascade — the stage that names the genomes whose antigen
+genes were not read — and a cheap **evidence column** on every call.
+
+```json
+{"name": "near", "kind": "mash", "db": "sen_sero", "tier": "N",
+ "max_distance": 0.05, "strong_distance": 0.002, "margin": 0.002, "min_shared": 0.5}
+```
+
+| Field | Meaning |
+|---|---|
+| `library` | The sketch library: a `mash.json`, or the directory holding it, read relative to the document (and copied beside it on install) or absolute. Omitted: the library the stage's `db` database declares beside itself (`<db>/mash.json`) — the one a plain `gspec screen` of that database takes its neighbour rows from |
+| `max_distance` | The nearest label is the call when its mash distance is at most this (default `0.05`); farther, it is evidence only |
+| `strong_distance` | Within this distance (default `0.002`) the call's confidence is `high`; between it and `max_distance`, `medium`. It may not exceed `max_distance` |
+| `margin` | Another label within this distance of the nearest's distance (default `0.002`) makes the call a tie |
+| `min_shared` | A neighbour sharing a smaller fraction of its hashes than this (default `0.5`) is no evidence: a small distance on few shared hashes means little |
+
+The stage's call follows one rule with three outcomes:
+
+- **A close, unique neighbour** — within `max_distance`, no tie, enough shared
+  hashes — is the call: the label, confidence `high` within `strong_distance` and
+  `medium` beyond it, `score` mash's identity estimate (`1 − distance`). It enters
+  the cascade like any other stage's call, so `min_score` and `require_confidence`
+  apply to it as usual.
+- **A tie** — a second label within `margin` — reads `A or B` at confidence `low`,
+  which the cascade never accepts, so the next stage decides. Twins and phase
+  variants share a genome; a sketch cannot tell them apart, and the stage says so
+  instead of guessing.
+- **A distant or poorly shared neighbour** reads as its label at confidence `low`:
+  evidence only. A genome far from every reference in the library (another species,
+  a contaminated assembly) names nothing.
+
+The label still shows in `EVIDENCE` in every case (`near=Typhimurium(0.9990)`,
+`near=Typhimurium or Typhimurium monophasic variant(0.9990)`), so a call made by a
+later stage carries what the neighbours said beside it.
+
+Semantics worth knowing:
+
+- **One `mash dist` per genome per stage**, whatever the library's size. `-t` is
+  passed to it and `-j` genomes run at once, as for a BLAST stage; nothing is
+  cached, because the run takes seconds rather than the minutes an alignment does.
+- **`scheme` is `mash`** in the evidence map. The stage's `db` names the database
+  whose library is read, or is a label when `library` is given.
+- **The library is a sidecar, not a panel**: `db fetch` never downloads one. It lives
+  beside the database it belongs to (the bundled `sen_sero` ships its own, unpacked into
+  the installed database on first use) or next to the composite document, and its labels
+  are the vocabulary the stage can call — a library labelled by serovar calls serovars,
+  one labelled by species calls species.
+- **It is not the same as a `db` stage's neighbour rows.** A gene database that
+  declares a `mash.json` gets `mash__<label>` rows in its screen table, and its
+  typing document's `neighbours` rules use them to *complete* the panel's own call
+  ([Typing](typing.md)); there the neighbours never name a serovar on their own. A
+  `mash` stage names one on its own — within the rule above — which is exactly
+  what a fallback stage must do.
 
 ## Running a scheme through `screen`
 

@@ -13,7 +13,9 @@ locus database carrying several tier schemes (``tier_a``/``tier_b``/
 ``tier_c``) is aligned once and typed once — three stages for the price of
 one. Cluster stages honour per-stage ``min_cluster_cov``/``min_gene_cov``
 overrides (one locus database, several gates) and therefore screen per
-distinct gate pair.
+distinct gate pair. A ``kind="mash"`` stage reads a sketch library
+(:mod:`gspec.composite.mash`) instead of a database's own screen: it joins the
+cascade in document order like any other evidence stage.
 """
 
 from pathlib import Path
@@ -23,9 +25,15 @@ from gspec.composite.calls import Call, FileCall
 from gspec.composite.cluster import cluster_calls
 from gspec.composite.gene import gene_calls, screen_gene_table
 from gspec.composite.kmer import kmer_calls
+from gspec.composite.mash import mash_calls
 from gspec.composite.models import CompositeDocument, CompositeStage
 from gspec.composite.pcr import base_type, load_primers, primer_products, primer_refine
-from gspec.composite.stages import gene_params, stage_database, stage_scheme
+from gspec.composite.stages import (
+    gene_params,
+    stage_database,
+    stage_library,
+    stage_scheme,
+)
 from gspec.db import core as db
 from gspec.screening.defaults import screen_defaults
 from gspec.typing.models import TypingDocument
@@ -103,10 +111,16 @@ def run_composite(
     ``kind="pcr"`` stages run after the database cascade: they refine the
     winning call (override, or bracket a complex type) from the primer products
     that amplified, and their evidence lands next to the database calls.
+    ``kind="mash"`` stages read a sketch library instead of a screen table: one
+    `mash dist` per genome, and the nearest label joins the cascade like any
+    other stage's call.
     """
     db_stages = tuple(stage for stage in document.stages if stage.kind == "db")
     kmer_stages = tuple(stage for stage in document.stages if stage.kind == "kmer")
-    evidence_stages = tuple(stage for stage in document.stages if stage.kind in ("db", "kmer"))
+    mash_stages = tuple(stage for stage in document.stages if stage.kind == "mash")
+    evidence_stages = tuple(
+        stage for stage in document.stages if stage.kind in ("db", "kmer", "mash")
+    )
     primer_stages = tuple(stage for stage in document.stages if stage.kind == "pcr")
     databases: dict[str, db.Database] = {}
     typing_docs: dict[str, TypingDocument] = {}
@@ -157,6 +171,10 @@ def run_composite(
     for stage in kmer_stages:
         database = stage_database(document, stage.db, datadir)
         evidence[stage.name] = kmer_calls(database, stage, paths, jobs=jobs)
+
+    for stage in mash_stages:
+        library = stage_library(document, stage, datadir)
+        evidence[stage.name] = mash_calls(library, stage, paths, jobs=jobs, threads=threads)
 
     staged: dict[str, dict[str, Call | None]] = {}
     for path in paths:

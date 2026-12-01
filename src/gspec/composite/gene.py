@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from gspec.align.mash import SKETCH_FILENAME
 from gspec.composite.calls import Call
 from gspec.composite.stages import cache_path, inputs_digest
 from gspec.db import core as db
@@ -29,10 +30,13 @@ def screen_gene_table(
     expensive half of a pipeline, and re-tuning only the typing layer (or the
     fusion) should not re-align thousands of genomes.
     """
+    # A database that declares a sketch library screens with the mash
+    # prescreen (extra `mash__` rows), so a table cached without it is stale.
+    prescreen = "mash" if (database.path / SKETCH_FILENAME).is_file() else "plain"
     key = (
         f"{database.name}-{params.minid:g}-{params.mincov:g}"
         f"-{params.coverage}-{params.dedup}-{params.min_aligned_len}"
-        f"-{'m' if params.merge_fragments else 'n'}-{inputs_digest(paths)}"
+        f"-{'m' if params.merge_fragments else 'n'}-{prescreen}-{inputs_digest(paths)}"
     )
     if cache_dir is not None:
         cached = cache_path(cache_dir, key, "tsv")

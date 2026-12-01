@@ -7,12 +7,13 @@ import hashlib
 from pathlib import Path
 from typing import Any
 
+from gspec.align.mash import SketchLibrary, load_sketch_library
 from gspec.composite.models import CompositeDocument, CompositeStage
 from gspec.db import core as db
 from gspec.db.bundled import resolve_screen_datadir
 from gspec.errors import DatabaseError
 from gspec.report import ScreeningParams
-from gspec.screening.contigs import find_database
+from gspec.screening.contigs import find_database, find_sketch_library
 from gspec.typing.models import TypingDocument
 
 
@@ -32,6 +33,45 @@ def stage_database(document: CompositeDocument, name: str, datadir: Path | None)
             if database.name == name:
                 return database
     return find_database(resolve_screen_datadir(datadir, name), name, quiet=True)
+
+
+def stage_library(
+    document: CompositeDocument, stage: CompositeStage, datadir: Path | None
+) -> SketchLibrary:
+    """Resolve a mash stage's sketch library.
+
+    ``stage.library`` wins: read next to the composite document (where install
+    copies it) or absolute. Otherwise the stage's ``db`` is a database, and the
+    library is the one it declares beside itself (``mash.json``) — the same
+    library a plain screen of that database takes its neighbours from.
+    """
+    if stage.library is not None:
+        given = Path(stage.library)
+        if not given.is_absolute():
+            if document.source_dir is None:
+                raise DatabaseError(
+                    f"mash stage {stage.name!r} names a library by a relative path,"
+                    f" but the document has no directory",
+                    code="COMPOSITE_MALFORMED",
+                    context={"stage": stage.name, "library": stage.library},
+                )
+            given = document.source_dir / given
+        if not given.exists():
+            raise DatabaseError(
+                f"mash stage {stage.name!r} names a sketch library that is not there: {given}",
+                code="SKETCHLIB_NOT_FOUND",
+                context={"stage": stage.name, "library": stage.library},
+            )
+        return load_sketch_library(given)
+    library = find_sketch_library(stage_database(document, stage.db, datadir))
+    if library is None:
+        raise DatabaseError(
+            f"mash stage {stage.name!r} needs a sketch library: give `library`, or name a"
+            f" database that declares one beside it (mash.json) — {stage.db!r} does not",
+            code="COMPOSITE_MALFORMED",
+            context={"stage": stage.name, "db": stage.db},
+        )
+    return library
 
 
 def stage_scheme(document: TypingDocument, stage: CompositeStage) -> str:
@@ -68,6 +108,8 @@ def gene_params(database: db.Database, defaults: Any, threads: int) -> Screening
         coverage=(contigs.coverage or "best_hsp") if contigs else "best_hsp",
         dedup=(contigs.dedup or "query") if contigs else "query",
         min_aligned_len=contigs.min_aligned_len if contigs else None,
+        blast_task=(contigs.blast_task or "blastn") if contigs else "blastn",
+        blast_word_size=contigs.blast_word_size if contigs else None,
     )
 
 
