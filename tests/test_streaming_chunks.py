@@ -256,6 +256,8 @@ def test_file1_emits_before_slow_file2_completes(
         return report
 
     monkeypatch.setattr(screening, "screen_file", slow_then_record)
+    # the slowdown is a patch of this process: keep --jobs in-process to see it
+    monkeypatch.setenv("GSPEC_JOBS_WORKERS", "threads")
     stamps: list[tuple[str, float]] = []
     run_screen(
         [CONTIGS / "full.fa", CONTIGS / "gap.fa"],
@@ -341,6 +343,8 @@ def test_file1_emits_before_slow_file2_completes_across_formats(
         return report
 
     monkeypatch.setattr(screening, "screen_file", slow_then_record)
+    # the slowdown is a patch of this process: keep --jobs in-process to see it
+    monkeypatch.setenv("GSPEC_JOBS_WORKERS", "threads")
     stamps: list[tuple[str, float]] = []
     run_screen(
         [CONTIGS / "full.fa", CONTIGS / "gap.fa"],

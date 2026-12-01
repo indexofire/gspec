@@ -15,13 +15,14 @@ print byte-identically; when active the bar REPLACES those notes (its
 M/N + description carry them).
 """
 
+import multiprocessing
 import os
 import shutil
 import sys
 from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import AbstractContextManager, contextmanager, nullcontext
-from typing import Final, Protocol
+from typing import Final, Literal, Protocol
 
 from rich.console import Console
 from rich.progress import (
@@ -196,6 +197,51 @@ def map_inputs[T, R](
         return
     with ThreadPoolExecutor(max_workers=jobs) as executor:
         yield from tracked(executor.map(worker, items))
+
+
+#: Set to ``threads`` to keep ``--jobs`` in one process (``map_inputs``): where
+#: spawning is not allowed, or on a box too small for a copy of the panel per job.
+WORKERS_ENV = "GSPEC_JOBS_WORKERS"
+
+
+def workers_kind() -> Literal["processes", "threads"]:
+    """How ``--jobs`` runs its workers: processes, or threads when
+    ``GSPEC_JOBS_WORKERS=threads``."""
+    raw = os.environ.get(WORKERS_ENV, "processes").strip().lower() or "processes"
+    return "threads" if raw == "threads" else "processes"
+
+
+def map_processes[T, R](
+    items: Sequence[T],
+    worker: Callable[[T], R],
+    *,
+    jobs: int,
+    on_done: Callable[[], None] | None = None,
+) -> Iterator[R]:
+    """Run ``worker`` over ``items`` in worker processes, yielding in input order.
+
+    ``map_inputs`` runs the same shape on threads, which is right while the
+    work is subprocess-bound. Screening a genome no longer is: about 60 % of
+    it is pure Python (the union fold, the locus assignment, the allele-sketch
+    annotation, the subspecies scan), and threads serialize that on the GIL —
+    measured on 48 genomes with ``-j 3``, threads gave 1.9x and ``-j 6`` no
+    more; processes give each worker its own interpreter.
+
+    Workers are started with ``spawn``: a worker inherits neither the parent's
+    memory nor its threads (the progress bar runs one), and pays the import and
+    the panel-index build once, in about a second. ``worker`` and its argument
+    must be picklable — a module-level function over a small dataclass — and a
+    failing item raises at its position exactly like ``executor.map``.
+    """
+    if jobs <= 1 or len(items) <= 1 or workers_kind() == "threads":
+        yield from map_inputs(items, worker, jobs=jobs, on_done=on_done)
+        return
+    context = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(max_workers=min(jobs, len(items)), mp_context=context) as executor:
+        for result in executor.map(worker, items):
+            if on_done is not None:
+                on_done()
+            yield result
 
 
 def warn_oversubscription(jobs: int, threads: int, *, quiet: bool) -> None:

@@ -7,7 +7,7 @@ stderr via ``render_error``.
 """
 
 from pathlib import Path
-from typing import Literal, NoReturn, cast
+from typing import Any, Literal, NoReturn, cast
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
@@ -120,6 +120,19 @@ class GspecError(Exception):
         super().__init__(message)
         self.code = code
         self.context: dict[str, str] = context if context is not None else {}
+
+    def __reduce__(self) -> tuple[Any, tuple[Any, ...]]:
+        # `code` and `context` are keyword-only, which the default pickling of
+        # an Exception (cls(*self.args)) cannot supply: a typed error raised in
+        # a worker process must come back as itself.
+        return (_rebuild_error, (type(self), str(self), self.code, self.context))
+
+
+def _rebuild_error(
+    cls: type[GspecError], message: str, code: str, context: dict[str, str]
+) -> GspecError:
+    """The other end of ``GspecError.__reduce__``."""
+    return cls(message, code=code, context=context)
 
 
 class UsageError(GspecError):

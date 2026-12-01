@@ -74,9 +74,15 @@ pixi 的 `default` 环境（启用 `py312` feature）使用 Python 3.12，并包
   重建会话），因此两层都不会逐文件重复探测所有 BLAST 二进制。如果安装的 gseek 暴露
   预计算 refs/外部 DB 钩子，bridge 只哈希一次 target，并让 gseek 直接用 gspec 现有的
   BLAST DB；较旧版本仍使用自己的索引。如果 gseek 还暴露 `align_many` 且所有输入都是
-  FASTA，gspec 会把文件合并为一次调用（按 `--jobs` 拆成至多 N 个 chunk），摊销
-  process/index 初始化；在带新 batch 选项的 gseek 上，gspec 还会跳过 query 输入哈希
-  和 gseek 的 canonical 排序，因为它自己会折叠并排序 hits。否则仍逐文件执行。
+  FASTA，gspec 对每个基因组调用一次 `align_many`（`CHUNK_GENOMES`），在 `--jobs` 的
+  worker 进程里完成折叠和全基因组注释；在带新 batch 选项的 gseek 上，gspec 还会跳过
+  query 输入哈希和 gseek 的 canonical 排序，因为它自己会折叠并排序 hits。否则仍逐文件
+  执行。在 48 个 `sen_sero` 基因组（megablast、allele sketch、mash）上实测，`--jobs 6`：
+  legacy 11.1 s，gseek 11.3 s，表逐字节相同。过去拉开两个引擎差距的不是比对器——两者
+  跑的是同一个 BLAST——而是折叠和 gseek 的记录对象构建（每基因组约 0.15 s 的 Python）
+  在线程池的 GIL 上串行，以及批处理路径在整个批次比对完后在主线程里逐基因组做注释。
+  16 个基因组一块的分块会让一个 worker 的折叠无法与下一个 worker 的 BLAST 等待重叠：
+  线程池 `-j 3` 下 35.7 s，对每基因组一次调用的 30.9 s。
 - **reads 与 cluster minimap2。** 有 `iter_align` 时，gseek bridge 直接流式产出 PAF
   记录给 gspec 的 breadth/cluster 计算，不再先由 `gseek.align` materialize。
 - **基因簇 minimap2（assembly 模式）。** cluster 构建（以及 `db setup`）会写出

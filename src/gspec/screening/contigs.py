@@ -9,6 +9,7 @@ imported from gspec.engines so every screening surface sees the same enums.
 """
 
 from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -21,8 +22,6 @@ from gspec.align.mash import (
     SKETCH_FILENAME,
     SketchLibrary,
     load_sketch_library,
-    neighbour_hits,
-    screen_neighbours,
 )
 from gspec.align.sketch import allele_sketches
 from gspec.composite.models import DOCUMENT_FILENAME
@@ -37,11 +36,13 @@ from gspec.paths import manifest_path
 from gspec.progress import (
     ChunkSink,
     map_inputs,
+    map_processes,
     screen_progress,
     terminal_rule,
     warn_oversubscription,
 )
-from gspec.report import Hit, Report, ScreeningParams
+from gspec.report import Report, ScreeningParams
+from gspec.screening import whole_genome
 from gspec.screening.batch import screen_batch
 from gspec.screening.cluster import (
     reject_cluster_engine_flags,
@@ -52,7 +53,6 @@ from gspec.screening.cluster import (
 from gspec.screening.defaults import screen_defaults
 from gspec.subspecies import (
     SUBSPECIES_FILENAME,
-    classify_fasta,
     load_subspecies_signatures,
 )
 
@@ -70,46 +70,6 @@ def _warm_caches(database: db.Database, params: ScreeningParams) -> None:
     sidecar = database.path / SUBSPECIES_FILENAME
     if sidecar.is_file():
         load_subspecies_signatures(sidecar)
-
-
-def _annotate_subspecies(report: Report, database: db.Database) -> Report:
-    """Append a synthetic ``subspecies_*`` hit when the database ships a
-    subspecies k-mer signature sidecar (``sen_sero`` does).
-
-    The hit is not a gene: it threads the whole-genome subspecies verdict into
-    the screen table, which ``gspec typing`` then folds into a gene call the
-    serotype engine reads for the non-enterica ``NUMERAL O:H1:H2`` rendering.
-    """
-    sidecar = database.path / SUBSPECIES_FILENAME
-    if not sidecar.is_file():
-        return report
-    k, signatures = load_subspecies_signatures(sidecar)
-    scored = classify_fasta(Path(report.file), signatures, k)
-    top = scored[0]
-    hit = Hit(
-        sequence="*",
-        start=1,
-        end=1,
-        strand="+",
-        gene=f"subspecies_{top.name}",
-        database=database.name,
-        accession="upstream:subspecies",
-        product=top.name,
-        function="subspecies",
-        s_start=1,
-        s_end=1,
-        s_len=1,
-        coverage_map="=",
-        gap_openings=0,
-        gaps=0,
-        identity_pct=100.0,
-        # The coverage cell carries the match share (purity), not recovery:
-        # the classifier's early stop truncates recovery to a lower bound,
-        # while the share is stable — a strong call must not look weak.
-        coverage_pct=round(top.share * 100.0, 2),
-        aligned_len=1,
-    )
-    return report.model_copy(update={"hits": (*report.hits, hit)})
 
 
 def find_sketch_library(
@@ -130,22 +90,42 @@ def find_sketch_library(
     return load_sketch_library(declared) if declared.is_file() else None
 
 
-def _annotate_neighbours(
-    report: Report,
-    library: SketchLibrary,
-    database: db.Database,
-    *,
-    top: int = DEFAULT_NEIGHBOURS,
-    threads: int = 1,
-) -> Report:
-    """Append one synthetic ``mash__<label>`` hit per neighbour label (align/mash.py).
+@dataclass(frozen=True)
+class ScreenTask:
+    """What a worker process needs to screen one genome — the per-file screen
+    plus the whole-genome annotations (``whole_genome.annotate``). Picklable,
+    and free of terminal state: the bar is advanced by the parent."""
 
-    The hits are not genes: they carry the genome's nearest labelled reference
-    genomes into the screen table, where ``gspec typing`` reads them when the
-    panel declares ``neighbours`` rules.
-    """
-    near = screen_neighbours(library, Path(report.file), top=top, threads=threads)
-    return report.model_copy(update={"hits": (*report.hits, *neighbour_hits(near, database.name))})
+    path: Path
+    database: db.Database
+    params: ScreeningParams
+    dbtype: Literal["nucl", "prot"]
+    debug: bool
+    merge_fragments: bool
+    library: SketchLibrary | None
+    neighbours: int
+    threads: int
+
+
+def screen_task(task: ScreenTask) -> Report:
+    """One genome in a worker process (``map_processes``): the per-file screen
+    and the whole-genome annotations, nothing else — the progress notes are
+    the parent's to print (a worker's stderr is not the caller's ``sys.stderr``)."""
+    report = screen_file(
+        task.path,
+        task.database,
+        task.params,
+        dbtype=task.dbtype,
+        debug=task.debug,
+        merge_fragments=task.merge_fragments,
+    )
+    return whole_genome.annotate(
+        report,
+        task.database,
+        task.library,
+        neighbours=task.neighbours,
+        threads=task.threads,
+    )
 
 
 def _resolve_inputs(files: list[Path] | None, fofn: Path | None) -> list[Path]:
@@ -450,10 +430,7 @@ def run_screen(
 
     def annotate(report: Report) -> Report:
         """The whole-genome evidence beside the gene hits: subspecies, neighbours."""
-        report = _annotate_subspecies(report, database)
-        if library is not None:
-            report = _annotate_neighbours(report, library, database, top=top, threads=threads)
-        return report
+        return whole_genome.annotate(report, database, library, neighbours=top, threads=threads)
 
     def screen_one(path: Path) -> Report:
         if task_id is not None:
@@ -485,11 +462,41 @@ def run_screen(
                 debug=debug,
                 merge_fragments=merge_fragments,
                 jobs=jobs,
+                library=library,
+                neighbours=top,
+                threads=threads,
             )
         if batch_reports is not None:
+            # the batch workers annotated as they folded
             for report in batch_reports:
                 bar.advance()
-                yield annotate(report)
+                yield report
+            return
+        if jobs > 1 and len(inputs) > 1:
+            tasks = [
+                ScreenTask(
+                    path=path,
+                    database=database,
+                    params=params,
+                    dbtype=dbtype,
+                    debug=debug,
+                    merge_fragments=merge_fragments,
+                    library=library,
+                    neighbours=top,
+                    threads=threads,
+                )
+                for path in inputs
+            ]
+            notes = task_id is None and not quiet
+            for task, report in zip(
+                tasks,
+                map_processes(tasks, screen_task, jobs=jobs, on_done=bar.advance),
+                strict=True,
+            ):
+                if notes:
+                    click.echo(f"Processing: {task.path}", err=True)
+                    click.echo(f"Found {len(report.hits)} genes in {task.path}", err=True)
+                yield report
             return
         yield from map_inputs(inputs, screen_one, jobs=jobs, on_done=bar.advance)
 

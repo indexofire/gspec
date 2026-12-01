@@ -247,8 +247,14 @@ tests/data/contigs/gap.fa	contig1	1	97	+	sul1	1-94/94	========/======	1/3	100.00
 ```
 
 用 `--jobs 2` 时两个文件并发筛查，但 stdout 仍按输入顺序排列，输出与串行运行完全
-一致。在 gseek 模式且输入全为 FASTA 时，gspec 会把工作合并为至多 `--jobs` 个 chunk
-（每个 chunk 一次 aligner 调用）；输出顺序仍是输入顺序。
+一致。worker 是**进程**，每个 job 一个，各有自己的解释器和自己的面板副本（约 250–350 MB）：
+筛查已不再是子进程绑定的工作——一个基因组约 60 % 的时间是纯 Python（union 折叠、位点分配、
+等位基因 sketch 注释、subspecies 扫描），线程会把它们串行在 GIL 上。在 48 个 `sen_sero`
+基因组（megablast + mash 初筛）上实测：单流 42.5 s，`-j 3` 19.2 s，`-j 6` 11.1 s
+（线程池时分别是 22.6 s 和 25.1 s）。`GSPEC_JOBS_WORKERS=threads` 让 worker 留在同一个
+进程里，供内存放不下每个 job 一份面板的机器，或需要在进程内给 screen 打补丁的调用方使用。
+在 gseek 模式且输入全为 FASTA 时，每个基因组在一个
+worker 进程里是一次 `gseek.align_many` 调用；输出与 legacy 引擎逐字节相同。
 
 ### 长批量任务的进度条
 

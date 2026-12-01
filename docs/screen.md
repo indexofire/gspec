@@ -198,9 +198,16 @@ tests/data/contigs/gap.fa	contig1	1	97	+	sul1	1-94/94	========/======	1/3	100.00
 ```
 
 With `--jobs 2` the two files are screened concurrently but stdout stays in input order, so the
-output is identical to the sequential run. In gseek mode with all-FASTA inputs, gspec
-batches the work into at most `--jobs` chunks (one aligner invocation per chunk); output
-order is still input order.
+output is identical to the sequential run. The workers are **processes**, one per job, each
+with its own interpreter and its own copy of the panel (about 250–350 MB): the work is no
+longer subprocess-bound — about 60 % of a genome's screen is pure Python (the union fold, the
+locus assignment, the allele-sketch annotation, the subspecies scan), which threads would
+serialize on the GIL. Measured on 48 genomes of `sen_sero` with megablast and the mash
+prescreen: 42.5 s single-stream, 19.2 s with `-j 3`, 11.1 s with `-j 6` (threads gave 22.6 s
+and 25.1 s). `GSPEC_JOBS_WORKERS=threads` keeps the workers in one process, for a box too
+small for a copy of the panel per job or a caller that patches the screen in-process. In
+gseek mode with all-FASTA inputs each genome is one `gseek.align_many` call
+in a worker process; the output is byte-identical to the legacy engine's.
 
 ### Progress bar on long batch runs
 

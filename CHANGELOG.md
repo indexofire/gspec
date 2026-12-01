@@ -4,6 +4,20 @@
 
 ### Changed
 
+- **`--jobs` screens in worker processes, and the two engines are equally fast.** The work
+  is no longer subprocess-bound — about 60 % of a genome's screen is pure Python (the union
+  fold, the locus assignment, the allele-sketch annotation, the subspecies scan) — so the
+  thread pool serialized it on the GIL: `-j 3` gave 1.9x and `-j 6` no more. Each job is now
+  a `spawn`ed process with its own interpreter and panel copy (about 250–350 MB); a typed
+  error raised in a worker comes back as itself (`GspecError` is picklable). Measured on 48
+  `sen_sero` genomes (megablast, allele sketch, mash): 42.5 s single-stream, 19.2 s `-j 3`,
+  11.1 s `-j 6` (threads: 22.6 s and 25.1 s); the tables are byte-identical.
+  `GSPEC_JOBS_WORKERS=threads` keeps the workers in one process. The gseek batch
+  path used to annotate every genome one after another in the main thread once the whole
+  batch had aligned, in chunks of 16 genomes that kept one worker's fold from overlapping
+  the next worker's BLAST wait; it now runs one `align_many` per genome in a worker process
+  with the annotations inside: 33.1 → 19.5 s at `-j 3`, 31.4 → 11.3 s at `-j 6`, within 3 %
+  of legacy and byte-identical to it.
 - **The screen costs less: `mash` pinned to one core, the subspecies scan stops once one
   subspecies leads.** mash's own thread pool busy-waits while it loads the library — one
   `mash dist` burned 1.1 s of CPU for 0.09 s of work on a 16-core machine, and `-p 1` did

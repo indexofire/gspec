@@ -88,10 +88,17 @@ database kind:
   the installed gseek exposes the precomputed-ref/external-DB hooks, the bridge hashes the
   target once and points gseek at gspec's existing BLAST DB; older gseek versions keep
   their own index. If gseek also exposes `align_many` and every input is FASTA, gspec
-  batches them into one invocation (split into at most `--jobs` chunks), which amortizes
-  process/index setup across queries. On a gseek build with the newer batch options,
-  gspec skips query-input hashing and gseek's canonical sort because it folds and orders
-  hits itself. Otherwise the bridge stays per-file.
+  runs one `align_many` call per genome (`CHUNK_GENOMES`), each in a worker process under
+  `--jobs`, fold and whole-genome annotations included; on a gseek build with the newer
+  batch options gspec skips query-input hashing and gseek's canonical sort because it folds
+  and orders hits itself. Otherwise the bridge stays per-file. Measured on 48 `sen_sero`
+  genomes (megablast, allele sketch, mash) with `--jobs 6`: legacy 11.1 s, gseek 11.3 s,
+  byte-identical tables. The gap that used to separate the two engines was not the
+  aligner — both run the same BLAST — but the fold and gseek's record materialization
+  (about 0.15 s of Python per genome) serializing on the GIL of a thread pool, and the
+  batch path annotating every genome one after another in the main thread once the whole
+  batch had aligned. Chunks of 16 genomes kept one worker's fold from overlapping the
+  next worker's BLAST wait: 35.7 s against 30.9 s for one genome per call (threads, `-j 3`).
 - **Reads and cluster minimap2.** The gseek bridge uses `iter_align` when available, so
   PAF records flow straight into gspec's breadth/cluster math instead of being
   materialized by `gseek.align`.
