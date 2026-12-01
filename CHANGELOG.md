@@ -203,6 +203,17 @@
 
 ### Fixed
 
+- **The gseek engine screens with the panel's BLAST search and culls only where the
+  coverage model says so.** The per-file bridge refused `blast_task: megablast` (and a word
+  size) with `BLAST_OPTION_UNSUPPORTED`, and the batch bridge — the one `gspec screen`
+  uses — silently ran plain `blastn` with `-culling_limit 1`: a panel calibrated on
+  megablast was screened another way, every allele-level hit was culled to one per query
+  range, and a `coverage: union` panel lost every block of a split locus (sen_sero: 18
+  rows against 1,050; the same serovar at a different confidence). Both bridges now take
+  `task`, `word_size` and the culling limit from one function the legacy argv reads too
+  (`hsp_flags`), so `GSPEC_ENGINE=gseek` and `legacy` return byte-identical tables on
+  sen_sero (megablast, union). The error code `BLAST_OPTION_UNSUPPORTED` has no raise site
+  left and is gone from the registry.
 - **`gspec db build NAME` and `gspec db rename` keep a gene database's k-mer substrate.**
   The in-place rebuild (`db build NAME` without an input, the curation path) carried a
   fixed list of sidecars across and `kmer.json`, the materialized `kmers/` sets and

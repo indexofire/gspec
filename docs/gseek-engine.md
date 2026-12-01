@@ -25,6 +25,15 @@ returns the legacy result.
 | Reads screening | streaming `minimap2` PAF | `gseek.align(backend="minimap2")` |
 | Cluster screening | `minimap2 -x asm20 --cs` | `gseek.align(backend="minimap2", preset="asm20", cs=True)` |
 
+For gene BLAST the bridge hands gseek the search the panel asked for: `blast_task`
+and `blast_word_size` from its `screen.json` (`megablast`, `dc-megablast`), and
+`-culling_limit 1` only where the coverage model is `best_hsp` — the same culling
+policy the legacy argv follows, so a `coverage: union` panel (sen_sero) is screened
+uncullued through gseek too and the two engines return the same rows (byte-identical
+tables on sen_sero's 12-genome check set). Before 2026-12 the per-file bridge refused a
+non-`blastn` task and the batch bridge silently screened with `blastn` and culled, which
+lost the allele-level evidence and every block of a split locus.
+
 gseek mode keeps gspec's thresholds, coordinate conventions, and output
 contracts; it only changes who plans the command and parses the rows. In gseek
 mode minimap2 PAF rows are materialized per lane by gseek's API, whereas the

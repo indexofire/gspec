@@ -10,7 +10,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from gspec.align.fragments import merge_fragment_hits, union_coverage_map, union_coverage_pct
-from gspec.align.gseek import engine, run_blast_gseek
+from gspec.align.gseek import culling_limit, engine, run_blast_gseek
 from gspec.align.loci import Assigner, phase_assigner
 from gspec.align.sketch import (
     allele_sketches,
@@ -174,15 +174,12 @@ def _word_size(params: ScreeningParams) -> list[str]:
     return ["-word_size", str(size)] if size is not None else []
 
 
-def _hsps(params: ScreeningParams) -> list[str]:
-    """HSP-selection flags: parity culling, or none for union coverage.
-
-    ``-culling_limit 1`` keeps one HSP per subject (abricate parity), which is
-    exactly what makes single-HSP coverage measure only the largest block of a
-    split locus. ``coverage="union"`` needs every block, so culling is dropped
-    there and BLAST's default (unlimited) HSP count applies.
-    """
-    return [] if params.coverage == "union" else ["-culling_limit", "1"]
+def hsp_flags(params: ScreeningParams) -> list[str]:
+    """HSP-selection flags: the shared culling policy (``gspec.align.gseek.
+    culling_limit``) as BLAST argv — one HSP per subject for parity coverage,
+    none for union coverage, which needs every block of a split locus."""
+    limit = culling_limit(params)
+    return [] if limit is None else ["-culling_limit", str(limit)]
 
 
 def run_blastn(
@@ -217,7 +214,7 @@ def run_blastn(
             str(params.threads),
             "-evalue",
             "1E-20",
-            *_hsps(params),
+            *hsp_flags(params),
             "-max_target_seqs",
             "10000",
         ]
@@ -240,7 +237,7 @@ def run_blastn(
             str(params.threads),
             "-evalue",
             "1E-20",
-            *_hsps(params),
+            *hsp_flags(params),
             "-max_target_seqs",
             "10000",
         ]

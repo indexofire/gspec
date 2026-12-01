@@ -6,6 +6,7 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Literal
 
 import pytest
 
@@ -80,21 +81,77 @@ def test_engine_mode_default_and_validation(monkeypatch: pytest.MonkeyPatch) -> 
         engine_mode()
 
 
-def test_gseek_bridge_refuses_a_non_parity_blast_task(tmp_path: Path) -> None:
-    """The bridge issues the SPEC.md §3 invocation only: a panel asking for
-    another task (or a word size) must not be screened with blastn silently."""
-    from gspec.align import gseek as bridge
-    from gspec.errors import GspecError
-    from gspec.report import ScreeningParams
+class _FakeBatchGseek(_FakeGseek):
+    """A gseek with the multi-query API: records tagged with their batch index."""
 
-    for params in (
-        ScreeningParams(db="test", blast_task="megablast"),
-        ScreeningParams(db="test", blast_word_size=20),
-    ):
-        with pytest.raises(GspecError) as exc_info:
-            bridge.run_blast_gseek(">q\nACGT\n", _database(tmp_path), params, dbtype="nucl")
-        assert exc_info.value.code == "BLAST_OPTION_UNSUPPORTED"
-        assert exc_info.value.exit_code == 2
+    def align_many(self, *, annotate_batch: bool, **kwargs: object) -> SimpleNamespace:
+        self.kwargs = kwargs
+        return SimpleNamespace(records=tuple(self.records))
+
+
+def test_gseek_bridge_passes_the_panels_task_and_word_size(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The bridge hands gseek the search the panel asked for in ``screen.json``
+    — ``blast_task`` (megablast, dc-megablast) and ``blast_word_size`` — as the
+    legacy argv does; a panel calibrated on megablast is screened on megablast
+    through gseek too (it used to be refused per file, and silently screened
+    with blastn in batch). Protein databases keep their ``blastx-fast``."""
+    from gspec.align.gseek import blast_params
+
+    params = ScreeningParams(db="test", blast_task="megablast", blast_word_size=16)
+    got = blast_params(params, dbtype="nucl")
+    assert (got["task"], got["word_size"], got["min_identity"], got["dust"]) == (
+        "megablast",
+        16,
+        params.minid,
+        False,
+    )
+    assert blast_params(ScreeningParams(db="test"), dbtype="nucl")["task"] == "blastn"
+    assert "word_size" not in blast_params(ScreeningParams(db="test"), dbtype="nucl")
+    assert blast_params(params, dbtype="prot")["task"] == "blastx-fast"
+
+    fake = _FakeGseek([_Record()])
+    monkeypatch.setattr("gspec.align.gseek._gseek", lambda: fake)
+    run_blast_gseek(">q\nACGT\n", _database(tmp_path), params, dbtype="nucl")
+    sent = fake.kwargs["params"]
+    assert isinstance(sent, dict) and sent["task"] == "megablast" and sent["word_size"] == 16
+
+
+@pytest.mark.parametrize(("coverage", "culled"), [("best_hsp", True), ("union", False)])
+def test_culling_follows_the_coverage_model_on_both_paths(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    coverage: Literal["best_hsp", "union"],
+    culled: bool,
+) -> None:
+    """``-culling_limit 1`` keeps one HSP per subject — right for parity
+    coverage, wrong for ``union``, which needs every block of a split locus.
+    Both bridges take the policy from the coverage model (one function, read by
+    the legacy argv too) instead of culling unconditionally."""
+    from gspec.align.gseek import culling_limit, run_blast_many_gseek
+
+    params = ScreeningParams(db="test", coverage=coverage)
+    assert culling_limit(params) == (1 if culled else None)
+    assert blast.hsp_flags(params) == (["-culling_limit", "1"] if culled else [])
+
+    single = _FakeGseek([_Record()])
+    monkeypatch.setattr("gspec.align.gseek._gseek", lambda: single)
+    run_blast_gseek(">q\nACGT\n", _database(tmp_path), params, dbtype="nucl")
+    sent_single = single.kwargs["params"]
+    assert isinstance(sent_single, dict) and ("culling_limit" in sent_single) is culled
+
+    batch = _FakeBatchGseek(
+        [_Record(tags={"batch_index": "0"}), _Record(tags={"batch_index": "1"})]
+    )
+    monkeypatch.setattr("gspec.align.gseek._gseek", lambda: batch)
+    groups = run_blast_many_gseek(
+        [tmp_path / "a.fna", tmp_path / "b.fna"], _database(tmp_path), params, dbtype="nucl"
+    )
+    assert groups is not None and [len(group) for group in groups] == [1, 1]
+    sent = batch.kwargs["params"]
+    assert isinstance(sent, dict) and ("culling_limit" in sent) is culled
+    assert sent["task"] == "blastn"
 
 
 def test_blast_mapping_preserves_blast_coordinates(

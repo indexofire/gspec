@@ -23,6 +23,13 @@ GSPEC_ENGINE=shadow   # 两套都跑，记录粗粒度差异，返回 legacy
 | reads 筛查 | 流式 `minimap2` PAF | `gseek.align(backend="minimap2")` |
 | cluster 筛查 | `minimap2 -x asm20 --cs` | `gseek.align(backend="minimap2", preset="asm20", cs=True)` |
 
+基因 BLAST 方面，桥接层把面板要求的搜索原样交给 gseek：`screen.json` 里的 `blast_task` 与
+`blast_word_size`（`megablast`、`dc-megablast`），以及只在覆盖度模型为 `best_hsp` 时才加的
+`-culling_limit 1`——与 legacy 命令行同一条 culling 策略，所以 `coverage: union` 的面板
+（sen_sero）在 gseek 下同样不做 culling，两个引擎返回相同的行（在 sen_sero 的 12 基因组
+检查集上表逐字节一致）。2026-12 之前，逐文件桥接拒绝非 `blastn` 任务，批处理桥接则静默地用
+`blastn` 并 culling，丢掉等位基因级别的证据和断裂位点的每一个块。
+
 gseek 模式保留 gspec 的阈值、坐标约定和输出契约，只改变命令规划与行解析。
 gseek 模式下 minimap2 PAF 由 gseek API 按 lane 物化，legacy 路径则是流式的。
 gseek 返回确定性的排序视图，因此原始 PAF 行序可能与 minimap2 不同；gspec 的

@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, TypeVar, cast
 
 from gspec.db.core import Database
-from gspec.errors import DependencyError, GspecError, UsageError
+from gspec.errors import DependencyError, GspecError
 from gspec.report import ScreeningParams
 
 if TYPE_CHECKING:
@@ -395,6 +395,40 @@ def _paf_record(record: _GseekRecord) -> PafRecord:
     )
 
 
+def culling_limit(params: ScreeningParams) -> int | None:
+    """``1`` where the coverage model wants one HSP per subject, else ``None``.
+
+    The one culling policy of both engines (the legacy argv's ``hsp_flags`` reads
+    it too). ``-culling_limit 1`` keeps one HSP per subject (abricate parity),
+    which is exactly what makes single-HSP coverage measure only the largest
+    block of a split locus; ``coverage="union"`` needs every block, so it
+    screens uncullued and BLAST's default (unlimited) HSP count applies. A
+    panel's choice, not the engine's: `sen_sero` declares ``union``.
+    """
+    return None if params.coverage == "union" else 1
+
+
+def blast_params(params: ScreeningParams, *, dbtype: Literal["nucl", "prot"]) -> dict[str, object]:
+    """The BLAST parameters both bridges hand gseek: the same ones the legacy
+    argv carries (SPEC.md §3 plus the panel's ``screen.json``) — the panel's
+    task and word size, and culling only where :func:`culling_limit` says so."""
+    gseek_params: dict[str, object] = {
+        "task": "blastx-fast" if dbtype == "prot" else params.blast_task,
+        "evalue": 1e-20,
+        "max_target_seqs": 10000,
+    }
+    if dbtype == "prot":
+        gseek_params["seg"] = False
+    else:
+        gseek_params["dust"] = False
+        gseek_params["min_identity"] = params.minid
+        if params.blast_word_size is not None:
+            gseek_params["word_size"] = params.blast_word_size
+    if (limit := culling_limit(params)) is not None:
+        gseek_params["culling_limit"] = limit
+    return gseek_params
+
+
 def run_blast_gseek(
     fasta_text: str,
     database: Database,
@@ -404,31 +438,7 @@ def run_blast_gseek(
     debug: bool = False,
 ) -> list[BlastRow]:
     """Run one normalized query through gseek's BLAST adapter."""
-    if params.blast_task != "blastn" or params.blast_word_size is not None:
-        # The bridge issues the SPEC.md §3 invocation only; silently screening
-        # with another task than the panel asked for is not an option.
-        raise UsageError(
-            "blast_task/blast_word_size are not supported by the gseek engine",
-            code="BLAST_OPTION_UNSUPPORTED",
-            context={
-                "blast_task": params.blast_task,
-                "blast_word_size": ""
-                if params.blast_word_size is None
-                else str(params.blast_word_size),
-            },
-        )
-    max_targets = 10000
-    gseek_params: dict[str, object] = {
-        "task": "blastx-fast" if dbtype == "prot" else "blastn",
-        "evalue": 1e-20,
-        "max_target_seqs": max_targets,
-        "culling_limit": 1,
-    }
-    if dbtype == "prot":
-        gseek_params["seg"] = False
-    else:
-        gseek_params["dust"] = False
-        gseek_params["min_identity"] = params.minid
+    gseek_params = blast_params(params, dbtype=dbtype)
     if debug:
         print(
             f"gspec: gseek blast: db={database.name} dbtype={dbtype}",
@@ -506,17 +516,7 @@ def run_blast_many_gseek(
     gseek = _gseek()
     if not supports_batch(gseek):
         return None
-    gseek_params: dict[str, object] = {
-        "task": "blastx-fast" if dbtype == "prot" else "blastn",
-        "evalue": 1e-20,
-        "max_target_seqs": 10000,
-        "culling_limit": 1,
-    }
-    if dbtype == "prot":
-        gseek_params["seg"] = False
-    else:
-        gseek_params["dust"] = False
-        gseek_params["min_identity"] = params.minid
+    gseek_params = blast_params(params, dbtype=dbtype)
     target_refs = cached_target_refs(database) if supports_api_refs(gseek) else None
     index_policy = "auto"
     if _supports_external_blast_db() and blast_db_ready(database):
