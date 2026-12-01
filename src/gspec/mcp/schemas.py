@@ -38,7 +38,11 @@ TOOLS: list[dict[str, object]] = [
         " when the db carries a single-scheme typing.json, or"
         " gspec.cluster/2 with a phenotypes map of every scheme's call"
         " when the typing.json holds more than one scheme, and the"
-        " min_gene_cov/min_gene_id/min_cluster_cov thresholds).",
+        " min_gene_cov/min_gene_id/min_cluster_cov thresholds)."
+        " A gene database that declares a sketch library (the bundled sen_sero"
+        " ships one) prescreens every genome with mash: mash_library replaces"
+        " the library, no_mash skips the prescreen, mash_neighbours caps the"
+        " neighbour labels (blastn only).",
         dict(
             files=_FILES,
             db=_STR,
@@ -54,6 +58,9 @@ TOOLS: list[dict[str, object]] = [
             min_gene_cov={"type": "number", "minimum": 0, "maximum": 100, "default": 90},
             min_gene_id={"type": "number", "minimum": 0, "maximum": 100, "default": 90},
             min_cluster_cov={"type": "number", "minimum": 0, "maximum": 100, "default": 96},
+            mash_library=_STR,
+            no_mash=_FLAG,
+            mash_neighbours={"type": "integer", "minimum": 1},
             datadir=_STR,
         ),
         ["files", "db"],

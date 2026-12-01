@@ -60,7 +60,9 @@
   9 % more, the typing 11 %. `mash` (>=2.3,<3) is a new dependency (it was already the
   sketching tool of the curated library) of the conda recipe and `environment.yml`;
   a pip install without it fails a screen of a database that ships a library with
-  `MISSING_DEPENDENCY`, naming the library and `-N`. New error codes
+  `MISSING_DEPENDENCY`, naming the library and `-N`. The MCP `screen` tool takes
+  the same controls — `mash_library`, `no_mash`, `mash_neighbours` (blastn only;
+  additive to the tool's input schema). New error codes
   `SKETCHLIB_MALFORMED`, `SKETCHLIB_NOT_FOUND` (exit 4), `MASH_MALFORMED`, `MASH_FAILED`
   (exit 5).
 - **The `sen_sero` sketch library rides the wheel.** The bundle ships the 3,405-genome mash

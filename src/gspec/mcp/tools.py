@@ -116,6 +116,17 @@ _ALIASED_SCREEN_KEYS = {
 }
 
 
+def _mash_neighbours(arguments: dict[str, Any]) -> int | None:
+    """``mash_neighbours``: None when omitted, else an integer >= 1 (the cap on
+    the neighbour labels a genome gains; 0 would mean none, which is ``no_mash``)."""
+    value: Any = arguments.get("mash_neighbours")
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        usage_fail(f"mash_neighbours must be an integer >= 1: got {value}")
+    return value
+
+
 def _canonical_screen_arguments(arguments: dict[str, Any]) -> dict[str, Any]:
     """Accept the pre-0.6.3 camelCase names while exposing snake_case."""
     normalized = dict(arguments)
@@ -150,9 +161,18 @@ def _tool_screen(arguments: dict[str, Any]) -> str:
     min_gene_cov = _number(arguments, "min_gene_cov", 90.0)
     min_gene_id = _number(arguments, "min_gene_id", 90.0)
     min_cluster_cov = _number(arguments, "min_cluster_cov", 96.0)
+    # The mash prescreen (the screen's -L/-N/-K): the same contradictions the
+    # CLI refuses are usage errors here, and it annotates the gene path only.
+    mash_library = _optional_path(arguments, "mash_library")
+    no_mash = _flag(arguments, "no_mash")
+    mash_neighbours = _mash_neighbours(arguments)
+    if no_mash and mash_library is not None:
+        usage_fail("no_mash and mash_library contradict each other")
     if aligner is AlignerEnum.minimap2:
         if merge_fragments:
             usage_fail("merge_fragments requires aligner blastn")
+        if no_mash or mash_library is not None or mash_neighbours is not None:
+            usage_fail("mash_library/no_mash/mash_neighbours require aligner blastn")
         # Non-default minid/mincov are rejected by the use-case too
         # (blastn-only thresholds), and the cluster thresholds are
         # cluster-db-only flags.
@@ -198,6 +218,9 @@ def _tool_screen(arguments: dict[str, Any]) -> str:
         min_gene_cov=min_gene_cov,
         min_gene_id=min_gene_id,
         min_cluster_cov=min_cluster_cov,
+        mash_library=mash_library,
+        no_mash=no_mash,
+        mash_neighbours=mash_neighbours,
     )
 
 
