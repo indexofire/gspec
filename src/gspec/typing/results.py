@@ -122,6 +122,10 @@ class SchemeCall(BaseModel, frozen=True):
     winner_missing: tuple[str, ...] | None = None
     locus_status: Literal["known", "unknown_locus", "none"] | None = None
     locus_confidence: Literal["typeable", "untypeable"] | None = None
+    #: The genome's nearest labelled reference genomes from the screen's mash
+    #: prescreen (``<label> <identity%>``, nearest first; serotype schemes
+    #: only) — additive, serialized only when the screen recorded any.
+    neighbours: tuple[str, ...] | None = None
 
     @model_serializer
     def _serialize(self) -> dict[str, object]:
@@ -150,6 +154,8 @@ class SchemeCall(BaseModel, frozen=True):
             data["locus_status"] = self.locus_status
         if self.locus_confidence is not None:
             data["locus_confidence"] = self.locus_confidence
+        if self.neighbours is not None:
+            data["neighbours"] = list(self.neighbours)
         return data
 
 

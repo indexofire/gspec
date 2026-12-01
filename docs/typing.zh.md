@@ -436,6 +436,32 @@ K_COVERAGE ...`）。历史 `/1` 安装——用同一 GBK
   重复记录按基因名折叠——blastn 的 `-culling_limit 1` 保留每个查询跨度的最佳
   subject，引擎按名称折叠出每基因一条 call。
 
+## 来自 mash 初筛的邻居（`neighbours`）
+
+排序抗原面板还可以读取筛表的 mash 邻居——带 sketch 库的筛表写下的 `mash__<label>` 行
+（见 [mash 初筛](./screen.zh.md#mash-prescreen)）——前提是面板文档声明了 `neighbours` 规则（随包的 `sen_sero`
+面板有；各条规则的取值和作用见[各菌种基因面板](./databases.zh.md)）。规则只在面板自己的答案之间做选择：
+
+- 先按原样评估面板，再裁剪到最近标签所属血清型的抗原（**候选**）评估一次；裁剪后的判定叫出了邻居提出的血清型、
+  或它的孪生，而完整面板没能定下名字时采用它——或者完整面板叫出的血清型与候选矛盾、而最近的候选在
+  `strong_distance` 以内时也采用它；
+- 抗原基因没读出的 O 群，由 `o_distance` 以内、O 群一致的候选补上，再查一次表——前提是读出了第 1 相。
+
+邻居改变了什么，`NOTES` 里都有（`named from the antigens of the serovars the nearest reference genomes put
+forward (Thompson, Singapore, Isangi); the whole panel gave an ambiguous call (…)`、
+`O: C1 inferred from the nearest reference genomes (Thompson 99.95%); the O-antigen genes were not read`）；
+邻居补全的判定绝不可能是 `high`，补上的基因不进 `GENES`，邻居本身作为证据随判定输出：JSON 文档里的
+`neighbours`（`["Thompson 99.95", "Singapore 99.11"]`，由近到远），以及 `NOTES` 里的 `nearest reference genomes: …`。
+没有规则、或表里没有这样的行时，什么都不变。
+
+```json
+{"phenotype": "Thompson", "antigenic_formula": "6,7,_14_:k:1,5", "score": 1.0,
+ "confidence": "medium", "components": [{"name": "antigen:h1_k__14", "score": 1.0}, …],
+ "neighbours": ["Thompson 99.95", "Singapore 99.11"],
+ "notes": ["formula 6,7,_14_:k:1,5", "H1: k via h1_k__14 (100.00% id, 100.00% cov)", …,
+           "O: C1 inferred from the nearest reference genomes (Thompson 99.95%); the O-antigen genes were not read", …]}
+```
+
 ## 等位基因探针技巧（及其后继）
 
 手册中的两个方案用存在/缺失原语判别**等位基因**而非基因：

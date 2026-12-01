@@ -438,6 +438,77 @@ the gene's main block look foreign.
 This is the evidence model tiered locus schemes need: pair `coverage: "union"` with the
 `best_hit` typing rule ([Typing schemes](./typing.md)) and a three-tier scheme set.
 
+## Mash prescreen (`--mash-library`) {#mash-prescreen}
+
+A database of antigen genes answers which factors a genome carries. A **sketch library**
+of labelled reference genomes answers which of them the genome is. Given one, `screen`
+runs `mash dist` of every genome against the library (a fraction of a second each, no
+alignment) and appends the nearest labels to the table; the typing step uses them when
+the panel declares `neighbours` rules — the bundled `sen_sero` panel does
+([Databases](./databases.md#gene-panels-by-organism)).
+
+```console
+$ gspec screen -d sen_sero *.fna        # a database directory that holds a mash.json does the prescreen by itself
+mash prescreen: sen_sero_candidates (3405 labelled sketches), up to 10 neighbour labels per genome
+$ gspec screen -d sen_sero -L /path/to/sketch_library *.fna     # another library
+$ gspec screen -d sen_sero -N *.fna                              # skip the prescreen
+$ gspec screen -d sen_sero -K 3 *.fna                            # three neighbour labels per genome
+```
+
+A sketch library is a directory holding a `mash.json` document (`gspec.sketchdb/1`), the
+mash sketch and the label table:
+
+```json
+{
+  "schema": "gspec.sketchdb/1",
+  "name": "sen_sero_candidates",
+  "sketches": "sen_sero_candidates.msh",
+  "labels": "labels.tsv",
+  "label_column": "serovar",
+  "k": 21,
+  "hashes": 1000,
+  "note": "…", "attribution": "…"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `sketches` | the sketch file (`mash sketch` output), relative to the document's directory or absolute |
+| `labels`, `label_column` | a tab-separated table with a `sketch` column and the column that names each sketch's label (a serovar, as the panel spells it) |
+| `k`, `hashes` | the sketch's k-mer size and hash count. `mash dist` inherits the k-mer size from the sketch it is given and sketches the query with the library's hash count, so a library sketched with other settings still compares correctly |
+| `note`, `license`, `attribution` | provenance, reported by `gspec db info` when the document sits beside the database |
+
+The library is looked up in this order: the option, then a `mash.json` beside the database
+(`<datadir>/<db>/mash.json`). The bundled `sen_sero` ships its library — 3,405 labelled
+reference genomes over 480 serovars, gzipped in the wheel (2.7 MiB; a 27 MiB sketch unpacked)
+and unpacked into `<datadir>/sen_sero/mash/` when the database first materializes, so a fresh
+install prescreens with no library of your own; `gspec db info -d sen_sero` names it. `-N`
+turns both off; the option and `-N` together are a usage error.
+
+**What the table gains.** One row per genome and neighbour label after the gene rows —
+the nearest representative of each label, at most ten a genome (`-K`, or the database's
+`screen.json` key `contigs.mash_neighbours`):
+
+```console
+#FILE   SEQUENCE  START  END  STRAND  GENE                COVERAGE      COVERAGE_MAP  GAPS  %COVERAGE  %IDENTITY  DATABASE  ACCESSION                              PRODUCT         RESISTANCE
+g.fna   *         1      1    +       mash__Typhimurium   1-990/1000    =             0/0   99.00      99.90      sen_sero  culture_GCA_007762235.2__SGSC_2187.fna  mash neighbour  mash
+g.fna   *         1      1    +       mash__Enteritidis   1-700/1000    =             0/0   70.00      96.90      sen_sero  GCF_016028495.1_ASM1602849v1_genomic.fna  mash neighbour  mash
+```
+
+The row is not a gene, like the subspecies hit beside it: `%IDENTITY` is mash's identity
+estimate `100 x (1 - distance)`, `COVERAGE` the shared hashes `1-<matching>/<total>`,
+`ACCESSION` the representative's sketch name, and the label rides in the gene id after
+`mash__` because the 15-column table has no other text the typing step reads. A genome
+that is itself a library representative sees its own sketch at distance 0, which is
+legitimate: it is its own nearest reference. `gspec typing` folds these rows into the
+call's evidence ([Typing schemes](./typing.md)); a table typed against a panel without
+`neighbours` rules ignores them.
+
+`mash` is a dependency of gspec (missing: exit 3, `MISSING_DEPENDENCY`). A `mash dist`
+that fails on a genome is `MASH_FAILED` (exit 5); a document or label table that does not
+read, or names a file that is not there, is `SKETCHLIB_MALFORMED` or `SKETCHLIB_NOT_FOUND`
+(exit 4).
+
 ## Composite databases (`gspec screen -d <composite>`)
 
 A **composite** is a database whose `composite.json` plans an analysis — several databases and methods

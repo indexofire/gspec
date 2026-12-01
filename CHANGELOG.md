@@ -33,6 +33,47 @@
 
 ### Added
 
+- **`sen_sero` gains a mash prescreen: the genome's nearest labelled reference genomes steer
+  the serotype call.** `gspec screen` with a **sketch library** — `--mash-library`/`-L`, or a
+  `mash.json` beside the installed database — runs `mash dist` of every genome against the
+  library (`gspec.sketchdb/1`: a sketch file, a label table, k and the hash count) and appends
+  one `mash__<label>` row per neighbour label to the 15-column table (`%IDENTITY` is mash's
+  identity estimate, `COVERAGE` the shared hashes, the label rides in the gene id); `-N`
+  skips it, `-K` caps the labels, a database may default the cap in `screen.json`
+  (`contigs.mash_neighbours`). The typing step uses the rows when the panel declares
+  `neighbours` rules — a new additive block of `gspec.serotype/2` (`candidates`,
+  `max_distance`, `strong_distance`, `o_distance`; `scripts/salmonella/neighbour_rules.json`,
+  `import_upstream.py --neighbour-rules`), and the bundled panel declares them. The rules only
+  choose between the panel's own answers: the five nearest labels within mash distance 0.05 are
+  the candidates, the panel is evaluated again cut down to the antigens their formulas name,
+  and that call is taken when it names a forwarded serovar (or its twin) and the whole panel
+  did not settle on a name — or named one the candidates contradict with the nearest candidate
+  within 0.002; an O group no antigen gene read is supplied from candidates within 0.005 that
+  all carry one group, the formula is looked up again, the call is capped at medium and says
+  so. A genome that reads no phase 1 is never named from the neighbours alone. `gspec
+  typing --format json` carries the neighbours on a serotype call (`neighbours`, additive;
+  `gspec.typing_result/1`), the TSV carries them and the decisions in `NOTES`. Measured on
+  12,530 RefSeq-labelled assemblies and the 4,169 fetched genomes whose label, SISTR and
+  SeqSero2 agree, with each genome's own assembly left out of its neighbours: 199 and 194 more
+  calls match the label (85.9 → 87.5 %, 88.2 → 92.9 %), no call that matched before fails to
+  now, the unresolved RefSeq calls fall from 326 to 72 (ambiguous 297 → 43); the screen costs
+  9 % more, the typing 11 %. `mash` (>=2.3,<3) is a new dependency (it was already the
+  sketching tool of the curated library). New error codes
+  `SKETCHLIB_MALFORMED`, `SKETCHLIB_NOT_FOUND` (exit 4), `MASH_MALFORMED`, `MASH_FAILED`
+  (exit 5).
+- **The `sen_sero` sketch library rides the wheel.** The bundle ships the 3,405-genome mash
+  library the prescreen takes its neighbours from, gzipped beside the panel: min-hash sketches
+  of near-identical genomes share their smallest hashes, so the 27 MiB sketch is 2.7 MiB
+  packed and the bundled root stays at 26.4 MiB of the 30 MiB budget. `bundled.json` declares
+  it (`sketch_library`), the library's own `mash.json` carries its provenance
+  (`license`, `note`, `attribution`: INSDC assemblies and the laboratory's own reference
+  cultures, hashes and no sequence), and `scripts/salmonella/sketch_library.py` packs it
+  reproducibly from the selection pipeline's output. A fresh install needs no library of its
+  own: materializing `sen_sero` (`db setup`, or the first `gspec screen -d sen_sero`) unpacks
+  the sketch and the label table into `<datadir>/sen_sero/mash/` and writes a `mash.json`
+  with paths relative to the database, so the datadir can be copied; `db build` (re-projection)
+  and `db rename` carry the library along with the document. A `mash.json` of your own beside
+  the database, or `--mash-library`, still replaces it.
 - **`sen_sero` keeps the formula rows it could not call, and gains 13 serovars of the
   White-Kauffmann-Le Minor scheme (9th edition, 2007).** Two changes to the bundled panel's
   formula table (2,541 → 2,781 rows). *Kept rows:* the conversion used to drop every row

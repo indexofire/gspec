@@ -56,7 +56,9 @@ legacy abricate compatibility.
 A gene database holds one FASTA record per known gene/marker. Contig screening uses
 `blastn` (or `blastx` for protein databases); reads screening uses `minimap2`. A gene
 database may carry an optional `typing.json` so `gspec typing` can designate phenotypes
-from a screen table.
+from a screen table, and a `mash.json` declaring a mash sketch library (`mash/` beside it,
+`gspec.sketchdb/1`) so `gspec screen` takes each genome's nearest labelled reference
+genomes from it — the bundled `sen_sero` is materialized with one.
 
 ### Cluster databases
 

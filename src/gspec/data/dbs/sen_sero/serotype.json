@@ -25752,5 +25752,11 @@
   ],
   "fallback": "Not Salmonella",
   "unresolved": "Salmonella subsp. enterica (no antigen set resolved)",
-  "partial": "Salmonella {formula} (serovar not in the formula table)"
+  "partial": "Salmonella {formula} (serovar not in the formula table)",
+  "neighbours": {
+    "candidates": 5,
+    "max_distance": 0.05,
+    "strong_distance": 0.002,
+    "o_distance": 0.005
+  }
 }

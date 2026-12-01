@@ -425,6 +425,42 @@ class NamingPriority(BaseModel, frozen=True):
         return self
 
 
+class NeighbourRules(BaseModel, frozen=True):
+    """How a genome's nearest reference genomes steer the call (``gspec.serotype/2``).
+
+    A screen run with a sketch library writes the genome's mash neighbours into
+    the table (``mash__<label>`` rows, :mod:`gspec.align.mash`). These rules say
+    what the designation does with them — never name a serovar on its own: the
+    antigens decide, the neighbours choose among what the antigens allow.
+    Distances are mash distances. Every value was measured before it was
+    chosen, on 12,530 RefSeq-labelled assemblies and the 4,169 fetched genomes
+    whose label, SISTR and SeqSero2 agree (scripts/salmonella/README.md).
+
+    Three uses, in the order they apply:
+
+    - **a cut the neighbours forward.** The serovars of the ``candidates``
+      nearest labels within ``max_distance`` name the antigens the panel is cut
+      down to; the cut's call is taken when it names one of them and the whole
+      panel did not settle on a name (unresolved, low, a bare formula), or when
+      the whole panel named a serovar the neighbours did not forward and the
+      nearest forwarded one is within ``strong_distance``. Measured: 43 calls
+      wrong to right, 3 right to wrong;
+    - **an O group the assembly lost.** When the O family read nothing, phase 1
+      was read, and the neighbours within ``o_distance`` all carry one O group,
+      that group is supplied and the formula looked up again; the call is
+      capped at ``medium`` and says so. Measured: 222 genomes named, 219 with
+      their label's O group; the three misses sat at distance 0.0065-0.0096;
+    - **a tie the margin kept open.** An ambiguous whole-panel call is
+      "unresolved" to the first rule, so the cut decides it when it names a
+      forwarded serovar.
+    """
+
+    candidates: int = Field(default=5, ge=1)
+    max_distance: float = Field(default=0.05, ge=0.0, le=1.0)
+    strong_distance: float = Field(default=0.002, ge=0.0, le=1.0)
+    o_distance: float = Field(default=0.005, ge=0.0, le=1.0)
+
+
 class SerotypeDocumentV2(BaseModel, frozen=True):
     """gspec.serotype/2 — ranked antigen families plus the formula table."""
 
@@ -486,6 +522,9 @@ class SerotypeDocumentV2(BaseModel, frozen=True):
     #: :class:`NamingPriority`). Consulted only when the lookup leaves more than
     #: one name; it never overrides a single name.
     naming_priority: tuple[NamingPriority, ...] = ()
+    #: How the mash neighbours a screen recorded steer the call (see
+    #: :class:`NeighbourRules`). None: neighbour rows in a table are ignored.
+    neighbours: NeighbourRules | None = None
     #: Subspecies -> serogroup letter -> numeric O antigen (for the
     #: non-enterica ``NUMERAL O:H1:H2`` rendering). A serogroup letter is not
     #: consistent across subspecies (enterica ``F`` is O:11, indica ``F`` is

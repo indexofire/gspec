@@ -11,7 +11,10 @@ standard build pipelines into the user's datadir — the gene path through
 from the committed locus FASTA + resolved feature table via
 :func:`gspec.cluster.build.build_cluster_database`) — deterministic, zero
 network, so a bundled database is ready at install time with no
-``db fetch``.
+``db fetch``. A gene bundle may also ship the mash sketch library its panel
+prescreens with (``sketch_library`` in ``bundled.json``: gzipped beside the
+library's ``mash.json``, unpacked into the database directory by
+:mod:`gspec.db.sketch_library` — a 27 MiB sketch is 2.7 MiB gzipped).
 
 Only gspec-curated content with clean provenance may live here (the wheel
 is MIT): our own panels and public-domain / permissive sources, never GPL,
@@ -39,9 +42,11 @@ from typing import Literal
 from pydantic import BaseModel
 
 from gspec import paths
+from gspec.align.mash import SKETCH_FILENAME
 from gspec.db.build_ops import perform_build
 from gspec.db.bundled_cluster import materialize_cluster_bundle
 from gspec.db.info_models import DbGuidance
+from gspec.db.sketch_library import materialize_library
 from gspec.errors import DatabaseError
 from gspec.fasta import iter_fasta
 from gspec.paths import BUNDLED_ROOT
@@ -74,6 +79,11 @@ class BundledMetadata(BaseModel, frozen=True):
     #: than gspec-curated content (AGENTS.md §6 gate 1): the upstream project,
     #: version, URL and conversion date, kept verbatim so `db info` shows it.
     attribution: str = ""
+    #: The mash sketch library the database prescreens with, when the bundle
+    #: ships one: the directory inside the bundle holding the library's
+    #: ``mash.json`` with the sketch and the label table beside it, gzipped
+    #: (``gspec.db.sketch_library``). Empty: the database declares none.
+    sketch_library: str = ""
     guidance: DbGuidance = DbGuidance()
 
 
@@ -152,13 +162,23 @@ class BundledDatabase(BaseModel, frozen=True):
         subspecies = self.path / "subspecies_kmers.json"
         return subspecies if subspecies.is_file() else None
 
+    @property
+    def sketch_library_path(self) -> Path | None:
+        """The bundled mash sketch library's ``mash.json``, when the bundle
+        ships one (``sketch_library`` in ``bundled.json``; checked at discovery)."""
+        if not self.metadata.sketch_library:
+            return None
+        return self.path / self.metadata.sketch_library / SKETCH_FILENAME
+
 
 def bundled_databases() -> list[BundledDatabase]:
     """Every bundled database, sorted by name. A directory qualifies when it
     carries both ``sequences`` and ``bundled.json`` — plus ``features.json``
     when the metadata declares ``kind: cluster`` (a cluster bundle without
     its feature table cannot materialize; typed error, no silent
-    degradation). Malformed metadata propagates, and a wheel without the
+    degradation), plus the library's ``mash.json`` when it declares a
+    ``sketch_library`` (the files it names are checked as the library is
+    unpacked). Malformed metadata propagates, and a wheel without the
     data dir lists nothing."""
     if not BUNDLED_ROOT.is_dir():
         return []
@@ -183,6 +203,16 @@ def bundled_databases() -> list[BundledDatabase]:
                 code="BUNDLED_MALFORMED",
                 context={"db": metadata.name},
             )
+        if (
+            metadata.sketch_library
+            and not (child / metadata.sketch_library / SKETCH_FILENAME).is_file()
+        ):
+            raise DatabaseError(
+                f"bundled database {metadata.name} declares sketch_library"
+                f" {metadata.sketch_library!r} but ships no {SKETCH_FILENAME} there",
+                code="BUNDLED_MALFORMED",
+                context={"db": metadata.name, "library": metadata.sketch_library},
+            )
         databases.append(BundledDatabase(metadata=metadata, path=child))
     return databases
 
@@ -201,8 +231,10 @@ def materialize_bundled(name: str, datadir: Path, *, quiet: bool = True) -> None
     """Build a bundled database into ``<datadir>/name`` via its kind's
     standard pipeline (records.jsonl/sequences for gene bundles, locus
     FASTA + features.json for cluster bundles; BLAST index, typing copy,
-    manifest stamped ``source: "bundled"`` — written last, as always).
-    Zero network: every input travels inside the wheel.
+    manifest stamped ``source: "bundled"`` — written last, as always). A
+    gene bundle that ships a sketch library unpacks it beside the panel
+    (``mash.json`` + ``mash/``). Zero network: every input travels inside
+    the wheel.
 
     An already-materialized database (manifest present) is left untouched —
     callers short-circuit on the manifest, and each path's
@@ -241,6 +273,10 @@ def materialize_bundled(name: str, datadir: Path, *, quiet: bool = True) -> None
         shutil.copyfile(bundled.serotype_path, datadir / name / "serotype.json")
     if bundled.subspecies_path is not None:
         shutil.copyfile(bundled.subspecies_path, datadir / name / "subspecies_kmers.json")
+    if bundled.sketch_library_path is not None:
+        # The library rides the bundle gzipped; it is unpacked into the database
+        # directory and declared by a relative mash.json, so the datadir moves.
+        materialize_library(bundled.sketch_library_path, datadir / name)
     if bundled.kmer_path is not None:
         # The substrate ships as data + a JSON document; the sets themselves are
         # computed here so the bundle does not carry the packed arrays.

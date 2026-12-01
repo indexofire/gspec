@@ -16,6 +16,14 @@ from typing import Literal
 import click
 
 from gspec.align.blast import ensure_blast, screen_file
+from gspec.align.mash import (
+    DEFAULT_NEIGHBOURS,
+    SKETCH_FILENAME,
+    SketchLibrary,
+    load_sketch_library,
+    neighbour_hits,
+    screen_neighbours,
+)
 from gspec.align.sketch import allele_sketches
 from gspec.composite.models import DOCUMENT_FILENAME
 from gspec.db import core as db
@@ -41,6 +49,7 @@ from gspec.screening.cluster import (
     resolve_cluster_params,
     run_cluster_screen,
 )
+from gspec.screening.defaults import screen_defaults
 from gspec.subspecies import (
     SUBSPECIES_FILENAME,
     classify_fasta,
@@ -101,6 +110,42 @@ def _annotate_subspecies(report: Report, database: db.Database) -> Report:
         aligned_len=1,
     )
     return report.model_copy(update={"hits": (*report.hits, hit)})
+
+
+def find_sketch_library(
+    database: db.Database, override: Path | None = None, *, enabled: bool = True
+) -> SketchLibrary | None:
+    """The sketch library a screen takes its neighbours from, or None.
+
+    ``--mash-library`` wins; otherwise a ``mash.json`` beside the database
+    declares one (a bundled database that ships a library — ``sen_sero`` —
+    is materialized with its ``mash.json`` already beside the panel).
+    ``--no-mash`` turns both off.
+    """
+    if not enabled:
+        return None
+    if override is not None:
+        return load_sketch_library(override)
+    declared = database.path / SKETCH_FILENAME
+    return load_sketch_library(declared) if declared.is_file() else None
+
+
+def _annotate_neighbours(
+    report: Report,
+    library: SketchLibrary,
+    database: db.Database,
+    *,
+    top: int = DEFAULT_NEIGHBOURS,
+    threads: int = 1,
+) -> Report:
+    """Append one synthetic ``mash__<label>`` hit per neighbour label (align/mash.py).
+
+    The hits are not genes: they carry the genome's nearest labelled reference
+    genomes into the screen table, where ``gspec typing`` reads them when the
+    panel declares ``neighbours`` rules.
+    """
+    near = screen_neighbours(library, Path(report.file), top=top, threads=threads)
+    return report.model_copy(update={"hits": (*report.hits, *neighbour_hits(near, database.name))})
 
 
 def _resolve_inputs(files: list[Path] | None, fofn: Path | None) -> list[Path]:
@@ -283,6 +328,9 @@ def run_screen(
     detail: bool = False,
     emit: Emit | None = None,
     stdout_emit: bool = False,
+    mash_library: Path | None = None,
+    no_mash: bool = False,
+    mash_neighbours: int | None = None,
 ) -> str:
     """Screen each input file in order and render; returns the full output
     for the caller to echo (MCP contract), and when ``emit`` is given also
@@ -385,6 +433,27 @@ def run_screen(
     dbtype = db.blast_db_info(database.sequences_path).dbtype
     _warm_caches(database, params)
     warn_oversubscription(jobs, threads, quiet=quiet)
+    library = find_sketch_library(database, mash_library, enabled=not no_mash)
+    top = DEFAULT_NEIGHBOURS
+    if mash_neighbours is not None:
+        top = mash_neighbours
+    else:
+        declared = screen_defaults(database)
+        if declared is not None and declared.contigs.mash_neighbours is not None:
+            top = declared.contigs.mash_neighbours
+    if library is not None and not quiet:
+        click.echo(
+            f"mash prescreen: {library.name} ({len(library.labels)} labelled sketches),"
+            f" up to {top} neighbour labels per genome",
+            err=True,
+        )
+
+    def annotate(report: Report) -> Report:
+        """The whole-genome evidence beside the gene hits: subspecies, neighbours."""
+        report = _annotate_subspecies(report, database)
+        if library is not None:
+            report = _annotate_neighbours(report, library, database, top=top, threads=threads)
+        return report
 
     def screen_one(path: Path) -> Report:
         if task_id is not None:
@@ -395,7 +464,7 @@ def run_screen(
         report = screen_file(
             path, database, params, dbtype=dbtype, debug=debug, merge_fragments=merge_fragments
         )
-        report = _annotate_subspecies(report, database)
+        report = annotate(report)
         if task_id is None and not quiet:
             click.echo(f"Found {len(report.hits)} genes in {path}", err=True)
         return report
@@ -420,7 +489,7 @@ def run_screen(
         if batch_reports is not None:
             for report in batch_reports:
                 bar.advance()
-                yield _annotate_subspecies(report, database)
+                yield annotate(report)
             return
         yield from map_inputs(inputs, screen_one, jobs=jobs, on_done=bar.advance)
 

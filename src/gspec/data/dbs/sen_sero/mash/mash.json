@@ -1,0 +1,12 @@
+{
+  "schema": "gspec.sketchdb/1",
+  "name": "sen_sero_candidates",
+  "sketches": "sen_sero_candidates.msh",
+  "labels": "labels.tsv",
+  "label_column": "serovar",
+  "k": 21,
+  "hashes": 1000,
+  "note": "Mash sketch (mash defaults: k = 21, 1000 hashes) of the 3,405 reference genomes chosen for the Salmonella serovar candidate library (2026-11-30): every serovar of the White-Kauffmann-Le Minor scheme, 9th edition (2007), that has a genome passing the label checks, represented per clonal lineage. A genome was admitted on a CheckM2 pass (95 / 5) and on SISTR and SeqSero2 agreeing with its label (a reference culture that passes CheckM2 is an anchor); lineages join genomes at 99.5 % ANI (skani) over at least 80 % of both, and each lineage gives 10 genomes chosen farthest-first from its anchors, more only while the lineage is still uncovered at 99.8 %, 100 per serovar at most. Rebuilt with scripts/salmonella/sketch_library.py; a refresh is a wheel release.",
+  "license": "Public domain (INSDC assemblies) and gspec-owned laboratory reference cultures; the sketch is a min-hash summary and carries no sequence.",
+  "attribution": "Genomes: INSDC assemblies (RefSeq, GenBank, PubMLST) and the laboratory's own reference cultures; sketch made with mash 2.3 (k = 21, 1000 hashes, mash defaults)."
+}

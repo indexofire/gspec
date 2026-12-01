@@ -295,6 +295,44 @@ consumes abricate-built datadirs.
 > gseek contracts to their own docs and schemas. abricate parity remains an
 > opt-in regression reference, not a design goal.
 
+## Phase 9 — Salmonella mash prescreen (`align/mash.py`, `typing/neighbours.py`) — ✅ DONE (2026-12-01)
+
+**Goal**: `sen_sero` names the genomes its antigen genes cannot — those whose assembly
+broke the O-antigen cluster — and stands up to cross-reactions between near-identical
+alleles, using a sketch library of labelled reference genomes (mash) as a third evidence
+layer beside megablast on the antigen genes and the subspecies k-mers.
+
+**Design** (agreed 2026-11-30; the rules were measured before they were chosen):
+
+- `gspec screen` with a sketch library (`--mash-library`, or a `mash.json` beside the
+  installed database) runs `mash dist` per genome and appends `mash__<label>` rows — one
+  per neighbour label, at most ten — to the 15-column table; `-N` skips it, `-K` caps it.
+  The screen stays complete: the rows are evidence, not a filter of the gene hits.
+- The panel declares `neighbours` rules (`NeighbourRules`, source
+  `scripts/salmonella/neighbour_rules.json`); `gspec typing` evaluates the panel as before,
+  then again cut down to the candidates' antigens, and supplies an unread O group from
+  close neighbours that agree. The neighbours never name a serovar on their own.
+- Output: `neighbours` (additive) on a serotype call in `gspec.typing_result/1`, the
+  decisions in `NOTES`; a completed call is capped at medium confidence.
+
+**Measured** (12,530 RefSeq-labelled assemblies; 4,169 fetched genomes with label, SISTR
+and SeqSero2 in agreement; own assembly left out of the neighbours): +199 / +194 calls
+matching the label (85.9 → 87.5 %, 88.2 → 92.9 %), none lost; unresolved RefSeq calls
+326 → 72; screen +9 % time, typing +11 %.
+
+**Not in this phase**: the 28 serovars that remain unreachable for want of any public
+reference sequence.
+
+**Follow-up (2026-12-01)**: the sketch library is also a composite stage (`kind: "mash"`,
+`composite/mash.py`) — one `mash dist` per genome, the nearest label within `max_distance`
+is the call (`high` within `strong_distance`), a tie within `margin` defers to the next
+stage, a distant or poorly shared neighbour is evidence only. `docs/composites.md`.
+The library rides the wheel after all: gzipped it is 2.7 MiB (min-hash sketches of
+near-identical genomes share their smallest hashes), so `sen_sero`'s bundle ships it
+(`sketch_library`, `db/sketch_library.py`, `scripts/salmonella/sketch_library.py pack`)
+and the bundled root stays at 26.4 MiB; a separate data wheel remains the growth tier
+for the next 3.6 MiB.
+
 ## Milestones
 
 | Milestone | Contents | Gate |

@@ -93,6 +93,10 @@ class ContigScreenDefaults(BaseModel, frozen=True):
     # that switches task must be calibrated on that task's output.
     blast_task: Literal["blastn", "megablast", "dc-megablast"] | None = None
     blast_word_size: int | None = Field(default=None, ge=4, le=30)
+    # Neighbour labels written per genome when a sketch library is in use
+    # (align/mash.py); the library itself is declared by ``mash.json`` beside
+    # the database or given with ``--mash-library``. None keeps the default.
+    mash_neighbours: int | None = Field(default=None, ge=1)
 
 
 class ScreenDefaults(BaseModel, frozen=True):

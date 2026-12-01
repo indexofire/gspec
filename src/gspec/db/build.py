@@ -20,6 +20,7 @@ from typing import Literal
 
 from gspec.cluster.kmerdb import KmerDbDocument, KmerSetSpec, materialize_kmer_sets
 from gspec.db.core import DbHeader, make_blast_db
+from gspec.db.sketch_library import carry_library
 from gspec.db.txn import staged_database
 from gspec.dbcodec import decode_seqid, encode_seqid
 from gspec.errors import DatabaseError, DependencyError
@@ -372,8 +373,11 @@ def rebuild_from_records(
     branch of ``db rename``: records are republished **as written** (no
     dedupe — ``records.jsonl`` is the truth, and the build-time duplicate
     dropper cleans provider input, not a curator's file), sidecars travel
-    verbatim, and the manifest provenance is preserved. ``name`` re-points every
-    record's ``db`` field (rename); None keeps them as written (rebuild).
+    verbatim (a declared sketch library with them), a k-mer substrate is
+    re-materialized against the new ``sequences`` (so a record the curation
+    added gets its full set), and the manifest provenance is preserved.
+    ``name`` re-points every record's ``db`` field (rename); None keeps them
+    as written (rebuild).
 
     Staged, so a malformed record or an unresolvable typing reference leaves the
     installed database untouched. Returns the rebuilt record count.
@@ -386,6 +390,8 @@ def rebuild_from_records(
         ]
         write_records(records, build_dir / "records.jsonl")
         copy_sidecars(source, build_dir)
+        # mash.json travels as a sidecar; the library files it names follow it
+        carry_library(source, build_dir)
         kmerdb = _kmerdb_for_reprojection(source, manifest, name=name)
         build_database(
             build_dir,

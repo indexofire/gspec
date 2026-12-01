@@ -390,6 +390,66 @@ Found 1 genes in tests/data/contigs/full.fa
 不带这个参数时整条路径都不会运行：默认输出与 abricate 逐字节一致（下文的注意事项
 仍然全部适用）。
 
+## mash 初筛（`--mash-library`） {#mash-prescreen}
+
+抗原基因库回答基因组携带哪些因子；带标签的参考基因组 **sketch 库**回答基因组像其中哪一个。给了库，`screen`
+就对每个基因组跑 `mash dist`（每个不到一秒，不做比对），把最近的标签追加进表；定型那一步在面板声明了 `neighbours`
+规则时使用它们——随包的 `sen_sero` 面板有（见[各菌种基因面板](./databases.zh.md)）。
+
+```console
+$ gspec screen -d sen_sero *.fna        # 数据库目录里有 mash.json 时自动做初筛
+mash prescreen: sen_sero_candidates (3405 labelled sketches), up to 10 neighbour labels per genome
+$ gspec screen -d sen_sero -L /path/to/sketch_library *.fna     # 指定另一个库
+$ gspec screen -d sen_sero -N *.fna                              # 跳过初筛
+$ gspec screen -d sen_sero -K 3 *.fna                            # 每个基因组记录 3 个邻居标签
+```
+
+sketch 库是一个目录，放一份 `mash.json` 文档（`gspec.sketchdb/1`）、mash sketch 文件和标签表：
+
+```json
+{
+  "schema": "gspec.sketchdb/1",
+  "name": "sen_sero_candidates",
+  "sketches": "sen_sero_candidates.msh",
+  "labels": "labels.tsv",
+  "label_column": "serovar",
+  "k": 21,
+  "hashes": 1000,
+  "note": "…", "attribution": "…"
+}
+```
+
+| 字段 | 含义 |
+|---|---|
+| `sketches` | sketch 文件（`mash sketch` 的输出），相对文档所在目录或绝对路径 |
+| `labels`、`label_column` | 制表符分隔的标签表：一列 `sketch`，另一列给出每个 sketch 的标签（血清型，按面板的写法） |
+| `k`、`hashes` | sketch 的 k-mer 长度和哈希数。`mash dist` 的 k-mer 长度继承自所给的 sketch，查询基因组按库的哈希数取 sketch，所以用别的参数做的库也能正确比较 |
+| `note`、`license`、`attribution` | 来源说明；文档放在数据库目录里时由 `gspec db info` 报告 |
+
+库的查找顺序：先是选项指定的，然后是数据库目录下的 `mash.json`（`<datadir>/<db>/mash.json`）。随包的 `sen_sero` 自带库——
+480 个血清型、3,405 个带标签的参考基因组，在 wheel 里以 gzip 压缩（2.7 MiB，解压后 27 MiB），数据库首次物化时解压到
+`<datadir>/sen_sero/mash/`，所以全新安装无需自备库就能做初筛；`gspec db info -d sen_sero` 会列出它。`-N` 把两者都关掉；
+选项和 `-N` 同时给是用法错误。
+
+**表里多了什么。** 每个基因组在基因行之后、每个邻居标签一行——每个标签取最近的那个代表，每个基因组最多 10 行
+（`-K`，或数据库 `screen.json` 的 `contigs.mash_neighbours`）：
+
+```console
+#FILE   SEQUENCE  START  END  STRAND  GENE                COVERAGE      COVERAGE_MAP  GAPS  %COVERAGE  %IDENTITY  DATABASE  ACCESSION                              PRODUCT         RESISTANCE
+g.fna   *         1      1    +       mash__Typhimurium   1-990/1000    =             0/0   99.00      99.90      sen_sero  culture_GCA_007762235.2__SGSC_2187.fna  mash neighbour  mash
+g.fna   *         1      1    +       mash__Enteritidis   1-700/1000    =             0/0   70.00      96.90      sen_sero  GCF_016028495.1_ASM1602849v1_genomic.fna  mash neighbour  mash
+```
+
+这一行不是基因，和旁边的亚种行一样：`%IDENTITY` 是 mash 的一致度估计 `100 x (1 - 距离)`，`COVERAGE` 是共享的哈希数
+`1-<matching>/<total>`，`ACCESSION` 是代表菌株的 sketch 名；标签写在基因名里 `mash__` 之后，因为 15 列的表里没有
+别的文字能被定型那一步读到。基因组本身就是库里的代表时，会在距离 0 处看到自己的 sketch，这是合理的：它就是自己
+最近的参考。`gspec typing` 把这些行折进判定的证据里（见[分型方案](./typing.zh.md)）；对面板没有 `neighbours` 规则
+的表定型时，这些行被忽略。
+
+`mash` 是 gspec 的依赖（缺失时退出码 3，`MISSING_DEPENDENCY`）。某个基因组上 `mash dist` 失败是 `MASH_FAILED`
+（退出码 5）；文档或标签表读不出来、或指向不存在的文件，是 `SKETCHLIB_MALFORMED` 或 `SKETCHLIB_NOT_FOUND`
+（退出码 4）。
+
 ## 基因簇数据库（`kind: cluster`） {#cluster-db}
 
 当 `--db` 指向一个基因簇数据库时（经 [`gspec db build`](./databases.md) 从 GBK/GFF

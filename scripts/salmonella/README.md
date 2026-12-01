@@ -1357,6 +1357,76 @@ rows fewer; 2,623 of the 2,781 rows are callable. `sequences` and `kmer.json` ar
 — no reference was added — and the four classes are in `cross_labels.json`, applied in place
 with `add_antigen_references.py --cross-labels`.
 
+## 2026-12-01: the mash prescreen — the genome's nearest reference genomes steer the call
+
+The antigen genes answer which O and H factors a genome carries; they cannot answer when the
+assembly broke the `rfb` cluster (no O group: `-:i:1,2`, an ambiguous call over every serogroup,
+2.6 % of the RefSeq corpus), and near-identical references cross-react. A sketch library of
+labelled reference genomes answers a different question — which of them the genome is — and
+the panel now uses it as a third evidence layer, beside megablast on the antigen genes and the
+subspecies k-mers. `mash` is a dependency (`>=2.3,<3`).
+
+**The sketch library** is curated outside the repo: every serovar of the White-Kauffmann-Le
+Minor scheme (9th edition) that has a genome passing the label checks, represented per clonal
+lineage (lineages at 99.5 % single linkage over ≥ 80 % alignment, k = 10 per lineage, capped at
+100, 99.8 % covered), admission = CheckM2 (95/5) and SISTR + SeqSero2 agreeing with the label;
+3,405 genomes over 480 serovars, `mash sketch` at the defaults (k = 21, 1,000 hashes). Built by
+`select_representatives.py library` under `o_antigen_analysis/mash_candidates` (working notes in
+that directory's `qc/README.md`); 345 serovars have no eligible genome and so no sketch. The
+library **rides the wheel** with the panel (2026-12-01): gzipped, the sketch is 2.7 MiB (27 MiB
+unpacked — min-hash sketches of near-identical genomes share their smallest hashes), so it fits
+the 30 MiB budget; `scripts/salmonella/sketch_library.py pack --library <library dir>` validates
+it against `mash info` and writes `src/gspec/data/dbs/sen_sero/mash/` (`sen_sero_candidates.msh.gz`,
+`labels.tsv.gz`, and the library's `mash.json` with `license`/`note`/`attribution`);
+`bundled.json` declares it as `sketch_library`. A fresh install unpacks it into
+`<datadir>/sen_sero/mash/` with a relative `mash.json`, and `db build`/`db rename` carry it along;
+203 of the genomes are the laboratory's own reference cultures, and the sketch carries hashes, not
+sequence. A user may still replace it: a `gspec.sketchdb/1` document (`mash.json`) beside the
+database pointing at another sketch and label table, or `--mash-library`.
+
+**What the screen records.** `mash dist` of each genome against the library; one `mash__<label>`
+row per neighbour label (the nearest representative of each), at most ten a genome, appended
+after the gene rows: `%IDENTITY` = `100 x (1 - distance)`, `COVERAGE` = `1-<matching>/<total>`,
+`ACCESSION` = the representative's sketch name. Measured on 60 genomes: the screen takes 9 %
+longer (0.11 s per genome), the table grows by 1.1 %. A genome that is itself a representative
+sees its own sketch at distance 0.
+
+**The rules** (`neighbour_rules.json`, the panel's `neighbours` block; `typing/neighbours.py`).
+The neighbours never name a serovar on their own — twins and O variants share a genome — the
+rules only choose between the panel's own answers:
+
+| Rule | Value | What it does |
+|---|---|---|
+| `candidates`, `max_distance` | 5, 0.05 | the nearest labels within the distance are the candidates; the panel is evaluated again cut down to the antigens their formulas name (with the similarity classes) |
+| `strong_distance` | 0.002 | the cut's call replaces a *named* whole-panel call only when that call names a serovar the candidates contradict and the nearest candidate is this close; an unsettled whole-panel call yields to any cut that names a forwarded serovar (or its twin) |
+| `o_distance` | 0.005 | when no O group was read and phase 1 was, the candidates within this distance that all carry one O group supply it and the formula is looked up again; the call is capped at medium, the supplied gene stays out of `GENES`, the note says so |
+
+**Measured** with the real engine on the whole corpus, each genome's own assembly left out of
+its neighbours (`mash_prescreen/verify_chunk.py`; neighbour distances from the real library):
+
+| | plain panel | with the prescreen | changes |
+|---|---|---|---|
+| RefSeq, 12,530 labelled | 10,759 = 85.9 %, unresolved 326 | 10,958 = 87.5 %, unresolved 72 (ambiguous 297 → 43) | +199 matching (196 unresolved → named, 3 wrong → right), 0 lost; 58 newly named calls do not match their label — 28 label `Typhimurium` for a monophasic variant, 18 `Rochdale` genomes whose antigens and neighbours are Minnesota, the Gallinarum/Enteritidis pair |
+| fetched, 4,169 with label = SISTR = SeqSero2 | 3,678 = 88.2 %, unresolved 134 | 3,872 = 92.9 %, unresolved 33 | +194 matching (101 unresolved → named, 93 wrong → right), 0 lost |
+
+The result does not depend on the candidate count (5 and 10 give the same calls). An offline
+simulation that assumed an unread O leaves a bare formula (as the panel printed before the
+ambiguous-candidate change) had understated the gain: the engine reports such genomes as
+ambiguous over every serogroup, which is exactly where the cut plus a supplied O group
+decides. The typing costs 11 % more.
+
+**How the thresholds were chosen.** An O group may be supplied only within 0.005: of 222
+RefSeq genomes whose label's O group was supplied, all three misses sat at 0.0065-0.0096, the
+nearest neighbours of the matches at ≤ 0.005. A settled call yields only to a neighbour within
+0.002: at k = 3 (a narrower cut) 16 correct calls were lost on RefSeq, at k = 5 and above none.
+Phase 1 must be read: without it the neighbours alone named Rochdale genomes Minnesota and
+monophasic Enteritidis Gallinarum.
+
+**What it does not do.** It does not speed the screen up (the cost is the mash sketch of each
+genome, 0.11 s); it does not close the 158 unreachable formula rows (no reference sequence
+exists for their antigens, previous section); it does not separate twins — a cut names a
+forwarded serovar or its twin, and the naming rules decide between them as before.
+
 ## Provenance
 
 Sequences are extracted from RefSeq/GenBank annotated CDS (`NC_003197.2`,

@@ -296,7 +296,7 @@ wheel 发布，因为它们的再分发条款和来源风险不应由 MIT 包承
 | `sau_ent` | 金黄色葡萄球菌肠毒素面板：SEA-SEE、SEG-SEY、SEl26-28、SEl30-33、SElV/X/Z、SE02、SEU、SEO、SElU2、TSST-1 + `nuc` 物种内参 + SEC/SEI/SEN/SEU/TSST-1 变异等位基因（41 条；`indexofire/enterotoxin` 的 MIT 转换 + 策展 INSDC 补充，含审计后的 sel26/27/28 与 SElU2/SElW 命名） | 2026-11-17 | -（仅筛查） |
 | `pau_sero` | 铜绿假单胞菌 OSA 血清群 O1-O17 + wzyB（14 位点，pasty；cluster 类） | 2026-11-06 | `gspec.typing/2`（`osa_serogroup`、`wzyb`） |
 | `sen_sero` | 肠道沙门氏菌肠道亚种 O/H 抗原面板（13 条精选 INSDC CDS 标记：`invA` 对照、O 群 rfb 标记、相位 1/相位 2 鞭毛蛋白等位基因） | 2026-11-09 | `gspec.serotype/1` |
-| `sen_sero` | 肠道沙门氏菌 SISTR O/H 抗原等位基因 + 抗原式表（1,456 条记录；2026-11-16 将 `g,m`/`g,q` 交叉标记并入相似群；抗原没有参考序列的行保留并标记 `unreachable`——四个 gspec 整理的扩展类又让 69 行变为可达，现为 158 行——并按 White-Kauffmann-Le Minor 方案第 9 版补入 13 行，2026-11-30） | 2026-11-30 | `gspec.serotype/2` |
+| `sen_sero` | 肠道沙门氏菌 SISTR O/H 抗原等位基因 + 抗原式表（1,456 条记录；2026-11-16 将 `g,m`/`g,q` 交叉标记并入相似群；抗原没有参考序列的行保留并标记 `unreachable`——四个 gspec 整理的扩展类又让 69 行变为可达，现为 158 行——并按 White-Kauffmann-Le Minor 方案第 9 版补入 13 行，2026-11-30；随包携带 3,405 个带标签参考基因组的 mash sketch 库，gzip 压缩，首次使用时解压——2026-12-01） | 2026-11-30 | `gspec.serotype/2` |
 | `vpa_vf` | 副溶血性弧菌溶血素标记：`tlh` 种内对照 + `tdh` + `trh` TRH1/TRH2 等位基因（4 条记录，INSDC） | 2026-11-13 | -（仅筛查） |
 
 **许可证来源声明。** `eco_dec` 的每条记录都取自公共领域的一级提交（NCBI
@@ -611,8 +611,29 @@ Claibornei、Detmold 和 Typhimurium 单相变异株的判定，所以面板不�
 - **血清型不是毒力等级**，而且存在抗原看不见的生物型：Gallinarum（连同它的生物型
   Pullorum）和 Berta 读作 Enteritidis（`9,12:g,m:-`）；`6,7:c:1,5` 报为
   `Paratyphi C or Choleraesuis or Typhisuis`。用 cgMLST 或生化试验区分。
-- 在 12,530 个带标签的 RefSeq 组装上，判定与 RefSeq 血清型标签的一致率为 85.9%（见下）；其余大部分是
-  命名约定（单相 Typhimurium、抗原孪生、`var.` 标签），抗原式确实判错的占 5.4%。
+- 在 12,530 个带标签的 RefSeq 组装上，判定与 RefSeq 血清型标签的一致率为 85.9%；加上 mash 初筛补上
+  抗原基因没读出的 O 群之后是 87.5%（见下）；其余大部分是命名约定（单相 Typhimurium、抗原孪生、
+  `var.` 标签），抗原式确实判错的占 5.4%。
+- **mash 初筛补上抗原基因做不出的判定。** O 抗原基因位于重复序列丰富的簇里，短读长组装一旦断在这里就读不出
+  O 群：`-:i:1,2`，对所有血清群二义——RefSeq 语料里初筛前占 2.6%，初筛后 0.6%。带标签的参考基因组 sketch 库回答的是
+  另一个问题——基因组像其中哪一个——面板只在抗原证据留有空缺时才用它（`neighbours` 规则，
+  `scripts/salmonella/neighbour_rules.json`；筛表怎样记录邻居见 [mash 初筛](./screen.zh.md#mash-prescreen)）：
+    - mash 距离 0.05 以内最近的 5 个标签是**候选**：把面板裁剪到它们抗原式所含的抗原再评估一次；裁剪后的判定叫出了
+      候选之一、而完整面板没能定下名字时采用它——或者完整面板叫出的血清型与候选矛盾、而最近的候选在 0.002
+      以内时也采用它；
+    - 没读出 O 群但读出了第 1 相时，距离 0.005 以内、O 群一致的候选补上 O 群，再查一次表；判定的置信度封顶为
+      medium，备注里写明（`O: C1 inferred from the nearest reference genomes (Thompson 99.95%); the O-antigen
+      genes were not read`）。没读出第 1 相的基因组绝不单凭邻居命名。
+
+  在 12,530 个带 RefSeq 标签的组装和 4,169 个“标签、SISTR、SeqSero2 三方一致”的下载基因组上实测，每个基因组自己
+  的组装不列入它的邻居：与标签一致的判定分别多 199 和 194 个（85.9 → 87.5%，88.2 → 92.9%），原本与标签一致的没有
+  一个变错，RefSeq 语料未解决的判定从 326 降到 72。结果对候选个数不敏感（5 个和 10 个给出相同的判定）。初筛让
+  筛表多花 9% 的时间（每个基因组 0.11 秒）、定型多花 11%；表里每个邻居标签多一行 `mash__<label>`，每个基因组最多
+  10 行。邻居从不单独命名血清型——孪生血清型和 O 变异型共享同一基因组——所以已定下的判定只有被很近的邻居否定时
+  才让步，裁剪后的判定只能叫出邻居提出的血清型（或它的孪生）。库随面板一起进 wheel：3,405 个 sketch（其中 203 个是
+  实验室自己的参考培养物，其余是 INSDC 组装）压缩为 2.7 MiB 放在面板旁边，首次使用时解压进已安装的数据库，所以初筛
+  无需自备库；已安装数据库目录下的 `mash.json` 或筛表的 `--mash-library` 选项仍可替换它，没有库时筛表就是原来的筛表。
+
 ### 志贺菌（*Shigella*）—— `shi_sero`
 
 志贺菌引起细菌性痢疾：感染剂量极低，经 M 细胞侵入结肠上皮，诱导巨噬细胞凋亡并引发强烈

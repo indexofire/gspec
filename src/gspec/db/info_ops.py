@@ -79,6 +79,12 @@ class DbInfoDocument(BaseModel, frozen=True):
     references: tuple[DbReference, ...] = ()
     caveats: tuple[str, ...] = ()
     usage: tuple[str, ...] = ()
+    #: The sketch library declared beside the installed database (``mash.json``,
+    #: ``gspec.sketchdb/1``) — the mash prescreen a ``gspec screen`` of this
+    #: database performs — as one line: its name, how many labelled sketches,
+    #: k and hash count. None when the database declares none; a declared
+    #: library that does not read is said so here rather than hidden.
+    sketch_library: str | None = None
 
 
 def _read_guidance(directory: Path) -> DbGuidance:
@@ -129,6 +135,29 @@ def _build_info(manifest: Manifest) -> DbBuildInfo:
         fetched_at=manifest.fetched_at,
         makeblastdb_version=manifest.makeblastdb_version,
         minimap2_version=manifest.minimap2_version,
+    )
+
+
+def _sketch_library(directory: Path) -> str | None:
+    """The sketch library declared in an installed database directory, or None.
+
+    A declared library that does not load is reported, not hidden: the screen
+    would fail on it with the same typed error, and ``db info`` is where a
+    user looks first.
+    """
+    from gspec.align.mash import SKETCH_FILENAME, load_sketch_library
+
+    document = directory / SKETCH_FILENAME
+    if not document.is_file():
+        return None
+    try:
+        library = load_sketch_library(document)
+    except DatabaseError as exc:
+        return f"declared in {SKETCH_FILENAME} but unusable: {exc.code} ({exc})"
+    return (
+        f"{library.name}: {len(library.labels)} labelled sketches"
+        f" (k={library.k}, {library.hashes} hashes); `gspec screen` takes each"
+        " genome's nearest labels from it"
     )
 
 
@@ -213,6 +242,7 @@ def collect_db_info(name: str, datadir: Path | None) -> DbInfoDocument:
             manifest.kind if manifest else entry.kind,
             entry.typing,
         ),
+        sketch_library=(_sketch_library(directory) if manifest is not None else None),
     )
 
 
@@ -237,6 +267,7 @@ def render_db_info(document: DbInfoDocument) -> str:
         ("LICENSE", document.license or ""),
         ("SNAPSHOT", document.snapshot or ""),
         ("TYPING_SCHEMA", document.typing_schema or ""),
+        ("SKETCH_LIBRARY", document.sketch_library or ""),
         ("NOTE", document.note or ""),
     ]
     if document.build is not None:

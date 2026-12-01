@@ -38,6 +38,7 @@ from gspec.db.build import (
     tool_version_line,
 )
 from gspec.db.core import make_blast_db, validate_database_name
+from gspec.db.sketch_library import carry_library
 from gspec.db.txn import staged_database
 from gspec.errors import DatabaseError
 from gspec.paths import MANIFEST_NAME, manifest_path
@@ -78,6 +79,7 @@ def _rename_cluster(source: Path, target: Path, manifest: Manifest, quiet: bool)
     with staged_database(target) as build_dir:
         shutil.copyfile(source / "sequences", build_dir / "sequences")
         copy_sidecars(source, build_dir, sidecars=CLUSTER_SIDECARS)
+        carry_library(source, build_dir)
         make_blast_db(build_dir / "sequences", manifest.name, dbtype=manifest.dbtype)
         note(quiet, f"BLAST index built ({manifest.dbtype})")
         write_manifest(

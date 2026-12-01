@@ -5,6 +5,7 @@
   "dbtype": "nucl",
   "kind": "gene",
   "snapshotted": "2026-11-19",
+  "sketch_library": "mash",
   "license": "Apache-2.0",
   "attribution": "SISTR (Salmonella In Silico Typing Resource), PHAC-NML (https://github.com/phac-nml/sistr_cmd), database SISTR_V_1.1.3_db (Zenodo record 15078586, Apache-2.0). Converted to gspec format.",
   "note": "Converted by gspec's scripts/salmonella/import_upstream.py from https://zenodo.org/records/15078586 (retrieved 2026-11-19). The antigen references and the O:H1:H2 formula table are the upstream project's data, converted to gspec/v1 records and gspec.serotype/2; gspec claims no authorship of the content and does not imply upstream endorsement of this conversion.",
@@ -21,6 +22,7 @@
       }
     ],
     "caveats": [
+      "Ships a mash sketch library beside the panel (`mash/`, gzipped in the wheel and unpacked on first use; 3,405 labelled reference genomes over 480 serovars, one per clonal lineage, provenance in `mash/mash.json`). `gspec screen -d sen_sero` takes every genome's nearest labels from it, and the panel's `neighbours` rules use them to complete a call the antigen genes leave open at medium confidence at most — the neighbours never name a serovar on their own; `-N` switches the prescreen off. A rebuild of the library must keep mash's defaults (k = 21, 1000 hashes), which the rules were measured with.",
       "Converted upstream data: see `attribution` for the upstream project, version and URL.",
       "Antigen determination is a ranking step: a margin below the measured gap between near-identical alleles is required, so re-calibrate after an upstream refresh.",
       "6 widening classes are gspec-curated, not upstream (an antigen reaches the rows of every name in its class when no row matches exactly); scripts/salmonella/cross_labels.json records the audited pairs and their evidence \u2014 h1: -/[f],g,[t]/[g],m,t/f,g/f,g,[s]/f,g,[t]/f,g,m,t/f,g,s/f,g,t/g,[m],[s],[t]/g,[m],[s],t/g,[m],t/g,m/g,m,[p],s/g,m,[s]/g,m,[s],[t]/g,m,[s],t/g,m,[t]/g,m,q/g,m,s/g,m,t/g,p/g,p,s/g,p,u/g,q/g,s,q/g,t/i/m,t; h2: z35/z52; h2: z6/z67; h2: 1,6/1,6,7/1,6,[7]; h2: 1,2/1,2,5/1,2,7/1,5/1,5,[7]/1,[2],5/1,[2],7/[1,2]/[1,5]; o: Y/Y1.",

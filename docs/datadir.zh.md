@@ -51,7 +51,9 @@ BLAST 索引（核酸 `.nin/.nsq/.nhr`，蛋白 `.pin/.psq/.phr`）是生成物�
 
 gene 数据库每个已知基因/标记一条 FASTA 记录。contig 筛查使用 `blastn`（蛋白库使用
 `blastx`）；reads 筛查使用 `minimap2`。gene 库可以携带可选 `typing.json`，让
-`gspec typing` 从筛查表判定表型。
+`gspec typing` 从筛查表判定表型；也可以携带声明 mash sketch 库的 `mash.json`（库文件在其旁的
+`mash/` 目录，`gspec.sketchdb/1`），让 `gspec screen` 从中取每个基因组最近的带标签参考基因组——随包的
+`sen_sero` 物化时就自带一个。
 
 ### Cluster 数据库
 

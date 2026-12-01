@@ -17,7 +17,7 @@ from click.testing import CliRunner
 from gspec.cli import app
 from gspec.db.bundled import materialize_bundled
 from gspec.db.info_manual import render_db_manual
-from gspec.db.info_ops import collect_db_info, render_db_info
+from gspec.db.info_ops import DbInfoDocument, collect_db_info, render_db_info
 
 FIXTURE_DB_DIR = Path(__file__).parent / "data" / "db"
 GENE_FASTA = ">labcur1 cur1\nATGGCTAGCTAGGCTAAGGCTTAGCGGATCCGATTACAGGCATCAGGGCTTAACC\n"
@@ -350,3 +350,47 @@ def test_bundled_cje_cps_usage_is_declared_not_synthesized(datadir: Path) -> Non
 
     assert any("--output cps.tsv" in step for step in document.usage)
     assert any(step.startswith("gspec typing") for step in document.usage)
+
+
+def test_info_reports_the_sketch_library_a_database_declares(datadir: Path) -> None:
+    """Given an installed database with a `mash.json` beside it, When `db info`
+    runs, Then the SKETCH_LIBRARY row names the library and its sketches — the
+    prescreen a screen of this database performs; a declared library that does
+    not read is reported as unusable, not hidden; without one there is no row."""
+    materialize_bundled("lmo_sero", datadir, quiet=True)
+    directory = datadir / "lmo_sero"
+
+    def document() -> DbInfoDocument:
+        return collect_db_info("lmo_sero", datadir)
+
+    assert document().sketch_library is None
+
+    (directory / "refs.msh").write_bytes(b"placeholder")
+    (directory / "labels.tsv").write_text("sketch\tlabel\nref1\tI\nref2\tII\n", encoding="utf-8")
+    declared = directory / "mash.json"
+    declared.write_text(
+        json.dumps(
+            {
+                "schema": "gspec.sketchdb/1",
+                "name": "tiny",
+                "sketches": "refs.msh",
+                "labels": "labels.tsv",
+                "k": 21,
+                "hashes": 1000,
+            }
+        ),
+        encoding="utf-8",
+    )
+    info = document()
+    assert info.sketch_library is not None
+    assert info.sketch_library.startswith("tiny: 2 labelled sketches (k=21, 1000 hashes)")
+    assert "SKETCH_LIBRARY\ttiny: 2 labelled sketches" in render_db_info(info)
+    json_info = runner.invoke(
+        app, ["db", "info", "-d", "lmo_sero", "--datadir", str(datadir), "--json"]
+    )
+    assert json_info.exit_code == 0, json_info.stderr
+    assert json.loads(json_info.stdout)["sketch_library"].startswith("tiny: 2")
+
+    declared.write_text(json.dumps({"schema": "gspec.other/1"}), encoding="utf-8")
+    assert document().sketch_library is not None
+    assert "unusable: SKETCHLIB_MALFORMED" in (document().sketch_library or "")

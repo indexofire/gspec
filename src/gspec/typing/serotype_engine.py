@@ -2316,8 +2316,19 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
 
 
 def evaluate_serotype(calls: Mapping[str, GeneCall], document: AnySerotypeDocument) -> SchemeCall:
-    """One serotype profile decision, for either document shape."""
+    """One serotype profile decision, for either document shape.
+
+    A ``gspec.serotype/2`` panel that declares ``neighbours`` rules is
+    evaluated through :mod:`gspec.typing.neighbours`: the mash neighbours a
+    screen recorded (``mash__<label>`` rows) may cut the antigen evidence and
+    supply an unread O group. Without the rules, or for a table without such
+    rows, the evaluation is the plain one.
+    """
     if isinstance(document, SerotypeDocumentV2):
+        if document.neighbours is not None:
+            from gspec.typing.neighbours import evaluate_with_neighbours
+
+            return evaluate_with_neighbours(calls, document, _evaluate_v2)
         return _evaluate_v2(calls, document)
     return _evaluate_v1(calls, document)
 

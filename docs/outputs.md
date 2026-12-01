@@ -287,13 +287,15 @@ row by `(%IDENTITY, %COVERAGE)`. Real document (trimmed):
 | `files` | array | One entry per FILE that has data rows, first-appearance order |
 | `files[].genes` | array | That FILE's present gene names, sorted — the hits behind the calls; on a ranked antigen panel (`gspec.serotype/2`) one representative winning allele per family |
 | `files[].phenotypes` | object | Scheme name → its call (the additive shape below) |
+| `files[].phenotypes.<scheme>.neighbours` | array of strings, optional | A serotype call's nearest labelled reference genomes from the screen's mash prescreen, nearest first (`Typhimurium 99.88`); only when the screen recorded any ([Mash prescreen](./screen.md#mash-prescreen)) |
 | `files[].phenotypes.<scheme>.antigenic_formula` | string, optional | A serotype call's observed `O:H1:H2` (e.g. `9,12:l,v:1,7`), numeric O where the WHO table pins one, `-` for an unresolved/absent phase; absent on every other scheme |
 
 Each call carries `phenotype` (null on an ambiguous call), `score`, `confidence`
 (`high`/`medium`/`low`/`ambiguous`), `components[{name, score}]`, the optional
 `antigenic_formula` (a serotype call's observed `O:H1:H2`, numeric O where the WHO table
-pins one, `-` for an unresolved/absent phase), and the optional `runner_up`,
-`ambiguous[]` (the tied pair), and `notes[]` — the same bodies the evaluator produces on
+pins one, `-` for an unresolved/absent phase), the optional `runner_up`,
+`ambiguous[]` (the tied pair), `neighbours[]` (the mash prescreen's nearest labels, when
+the screen recorded any), and `notes[]` — the same bodies the evaluator produces on
 the cluster path. The TSV/Markdown projection flattens each call to the nine `FILE`,
 `SCHEME`, `PHENOTYPE`, `FORMULA`, `GENES`, `CONFIDENCE`, `SCORE`, `RUNNER_UP`, `NOTES`
 columns: `SCHEME` is the scheme declared by the typing document (one row per

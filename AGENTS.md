@@ -25,8 +25,10 @@ are we?** A modern, typed, testable Python tool that:
   for PyPI).
 - **Python**: 3.12 in the pixi dev env; the package declares
   `requires-python = ">=3.12,<3.13"` and CI tests Python 3.12.
-- **External binaries**: BLAST+ (`blastn`, `blastx`, `makeblastdb`, `blastdbcmd`) and `minimap2`,
-  all from conda-forge/bioconda. Invoked only via `subprocess` with an argument list — never
+- **External binaries**: BLAST+ (`blastn`, `blastx`, `makeblastdb`, `blastdbcmd`), `minimap2` and
+  `mash` (the sketch-library prescreen, `align/mash.py`: a panel that declares `neighbours`
+  rules reads the genome's nearest labelled reference genomes beside its antigen genes), all
+  from conda-forge/bioconda. Invoked only via `subprocess` with an argument list — never
   `shell=True`. Input normalization (fa/fq/gbk/embl, gz/bz2) is native (`seqconvert.py`);
   abricate's own `any2fasta` exists only inside the opt-in `parity` env, for the oracle.
 - **Core libraries**: `click` (CLI), `pydantic` v2 (data models / JSON schema), `rich` (terminal
@@ -70,19 +72,21 @@ gspec/
 │   ├── jsonio.py, tables.py   # shared sidecar I/O and abricate-table plumbing
 │   ├── fasta.py, records.py, dbcodec.py, seqconvert.py
 │   ├── report.py, summary.py   # hit/report model, summary matrix
-│   ├── align/                 # aligner invocation + row parsing: blast, minimap2_run, gseek;
-│   │                          # fragments, paf  (COVERAGE_MAP arithmetic lives in report.py)
+│   ├── align/                 # aligner invocation + row parsing: blast, minimap2_run, gseek,
+│   │                          # mash (sketch libraries → neighbour rows); fragments, paf
+│   │                          # (COVERAGE_MAP arithmetic lives in report.py)
 │   ├── screening/             # use-cases: contigs (gene path+dispatcher), batch, cluster, kmer,
 │   │                          # reads (engine), reads_run, reads_glob, readpairs;
 │   │                          # defaults, floors; cmd, cmd_positionals, cmd_reads_args
 │   ├── cluster/               # core (models), alignment, math, profile, build, locus_map,
 │   │                          # locus_map_models, kmerdb, gbfeatures, gffparse, gene_families
 │   ├── typing/                # engine, gene, decide, models, rules, results, table, ops, input,
-│   │                          # cluster2, cluster_input; serotype_engine, serotype_models
+│   │                          # cluster2, cluster_input; serotype_engine, serotype_models,
+│   │                          # neighbours (how the mash prescreen steers a serotype call)
 │   ├── db/                    # core (Database model), ops, build, build_ops, build_meta, txn,
 │   │                          # info_ops/info_models/info_manual, query_ops, rename_ops,
-│   │                          # setup_ops, bundled, bundled_cluster, cmd_* (the `db` group)
-│   ├── composite/             # models, calls, stages, pcr, gene, cluster, kmer, run, render
+│   │                          # setup_ops, bundled, bundled_cluster, sketch_library, cmd_* (the `db` group)
+│   ├── composite/             # models, calls, stages, pcr, gene, cluster, kmer, mash, run, render
 │   ├── mcp/                   # server (stdio JSON-RPC), tools, schemas
 │   ├── formats/               # tsv/csv/json/md/summary/cluster/typing_result/schemas/locus_map
 │   ├── providers/             # fetch-time upstream adapters (+ their data/assets)
@@ -167,7 +171,15 @@ wheel: a directory qualifies by carrying `sequences` + `bundled.json` (auto-disc
 Materialization is kind-aware: gene bundles replay the gene-build pipeline, cluster
 bundles the cluster-build pipeline (`bundled_cluster.py` rebuilds from the committed
 locus FASTA + resolved feature table — gene ids stay snapshot-resolved, the typing spec
-re-validates against them).
+re-validates against them). A gene bundle may also ship the mash sketch library its panel
+prescreens with: `sketch_library` in `bundled.json` names the directory holding the
+library's `mash.json`, with the sketch and the label table beside it **gzipped**
+(`<name>.gz` — min-hash sketches of near-identical genomes share their smallest hashes,
+so `sen_sero`'s 27 MiB library is 2.7 MiB packed); `materialize_bundled` unpacks it into
+`<db>/mash/` and writes a relative `mash.json` (`db/sketch_library.py`; `db build`/`db
+rename` carry it along). The library is content like any other and passes the same gates:
+its `mash.json` carries `license`, `note`, `attribution` (`scripts/salmonella/sketch_library.py`
+packs it reproducibly).
 Bundling stays the exception, not the pattern: every provider fetches from upstream at
 `db fetch` time. A bundle is either gspec-curated or a **permissively licensed upstream
 dataset** (see the attribution rule below) — never a copyleft or non-commercial one.

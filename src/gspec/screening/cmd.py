@@ -228,6 +228,31 @@ def _reject_reads_only_flags(
     required=True,
     help="Database to screen against (required, no default).",
 )
+@click.option(
+    "--mash-library",
+    "-L",
+    "mash_library",
+    type=click.Path(path_type=Path, exists=True),
+    help=(
+        "Contig dbs: a sketch library (its mash.json, or the directory holding"
+        " it) of labelled reference genomes; the screen adds the genome's nearest"
+        " labels to the table as mash__<label> rows for the typing step. A database"
+        " directory with its own mash.json is used when this is not given."
+    ),
+)
+@click.option(
+    "--no-mash",
+    "-N",
+    is_flag=True,
+    help="Contig dbs: skip the mash prescreen, even when the database declares a library.",
+)
+@click.option(
+    "--mash-neighbours",
+    "-K",
+    type=int,
+    default=None,
+    help="Contig dbs: neighbour labels to record per genome (default: the database's, else 10).",
+)
 def screen_command(
     files: tuple[Path, ...],
     r1: str | None,
@@ -260,6 +285,9 @@ def screen_command(
     output: Path | None,
     *,
     db: str,
+    mash_library: Path | None,
+    no_mash: bool,
+    mash_neighbours: int | None,
 ) -> None:
     """Screen contig files or FASTQ reads (R1 and R2 comma-lists, one lane
     each, or an all-FASTQ positional wildcard auto-paired into samples) for
@@ -330,6 +358,10 @@ def screen_command(
             and not all_reads
         ):
             usage_fail("--min-identity/--min-mapq are reads-mode only (minimap2 engine)")
+        if no_mash and mash_library is not None:
+            usage_fail("--no-mash and --mash-library contradict each other")
+        if mash_neighbours is not None and mash_neighbours < 1:
+            usage_fail(f"--mash-neighbours must be >= 1: got {mash_neighbours}")
         reject_db_name_positionals(file_args, datadir)
         with output_target(output) as deliver:
             if r1 is not None or r2 is not None:
@@ -465,6 +497,9 @@ def screen_command(
                     detail=detail,
                     emit=deliver,
                     stdout_emit=output is None,
+                    mash_library=mash_library,
+                    no_mash=no_mash,
+                    mash_neighbours=mash_neighbours,
                 )
 
     dispatch(run)

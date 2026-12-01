@@ -1,0 +1,7 @@
+{
+  "note": "How the mash neighbours a screen records (align/mash.py: mash__<label> rows from a sketch library) steer a serotype call. The antigens decide; the neighbours cut the antigen evidence down to the serovars they forward and supply an O group the antigen genes did not read. Every value was measured on 12,530 RefSeq-labelled assemblies and the 4,169 fetched genomes whose label, SISTR and SeqSero2 agree, with each genome's own assembly left out of its neighbours (scripts/salmonella/README.md, 2026-12). `note` is documentation: it is dropped when the rules are read.",
+  "candidates": 5,
+  "max_distance": 0.05,
+  "strong_distance": 0.002,
+  "o_distance": 0.005
+}

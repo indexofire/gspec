@@ -317,7 +317,7 @@ Nothing to download, nothing to accept: a bundled database works out of the box.
 | `sau_ent` | S. aureus enterotoxin panel: SEA-SEE, SEG-SEY, SEl26-28, SEl30-33, SElV/X/Z, SE02, SEU, SEO, SElU2, TSST-1 + `nuc` species control + SEC/SEI/SEN/SEU/TSST-1 variant alleles (41 records; MIT conversion of `indexofire/enterotoxin` + curated INSDC additions incl. the audited sel26/27/28 and SElU2/SElW nomenclature) | 2026-11-17 | - (screen-only) |
 | `pau_sero` | P. aeruginosa OSA serogroups O1-O17 + wzyB (14 loci, pasty; cluster kind) | 2026-11-06 | `gspec.typing/2` (schemes `osa_serogroup`, `wzyb`) |
 | `sen_sero` | S. enterica subsp. enterica O/H antigen panel (13 curated INSDC CDS markers: `invA` control, O-group rfb markers, phase-1/phase-2 flagellin alleles) | 2026-11-09 | `gspec.serotype/1` |
-| `sen_sero` | S. enterica SISTR O/H antigen alleles + formula table (1,456 records; `g,m`/`g,q` cross-label folded into the similarity groups 2026-11-16; rows whose antigen no reference resolves kept and marked `unreachable` — 158, after four curated widening classes reached 69 more — and 13 rows added from the White-Kauffmann-Le Minor scheme, 9th edition — 2026-11-30) | 2026-11-30 | `gspec.serotype/2` |
+| `sen_sero` | S. enterica SISTR O/H antigen alleles + formula table (1,456 records; `g,m`/`g,q` cross-label folded into the similarity groups 2026-11-16; rows whose antigen no reference resolves kept and marked `unreachable` — 158, after four curated widening classes reached 69 more — and 13 rows added from the White-Kauffmann-Le Minor scheme, 9th edition — 2026-11-30; ships the mash sketch library of 3,405 labelled reference genomes, gzipped, unpacked on first use — 2026-12-01) | 2026-11-30 | `gspec.serotype/2` |
 | `vpa_vf` | V. parahaemolyticus haemolysin markers: `tlh` species control + `tdh` + `trh` TRH1/TRH2 alleles (4 records, INSDC) | 2026-11-13 | - (screen-only) |
 
 **License provenance.** Every `eco_dec` record was re-sourced from primary
@@ -700,9 +700,44 @@ Reading a call:
   `6,7:c:1,5` is
   reported as `Paratyphi C or Choleraesuis or Typhisuis`. Separate them by cgMLST or
   biochemical tests.
-- On 12,530 labelled RefSeq assemblies the calls matched the RefSeq serovar on 85.9 %
+- On 12,530 labelled RefSeq assemblies the calls matched the RefSeq serovar on 85.9 %, and
+  on 87.5 % once the mash prescreen supplies the O groups the antigen genes did not read
   (below); most of the remainder are naming conventions (monophasic Typhimurium, antigenic
   twins, `var.` labels) rather than wrong formulas (5.4 %).
+- **The mash prescreen completes calls the antigen genes cannot make.** The O-antigen genes
+  sit in a repeat-rich cluster, and a short-read assembly that breaks it reads no O group:
+  `-:i:1,2`, an ambiguous call over every serogroup — 2.6 % of the RefSeq corpus before
+  the prescreen, 0.6 % after. A sketch library of labelled reference genomes answers a
+  different question, which of them the genome is, and the panel uses it only where the
+  antigens left a gap (the `neighbours` rules, `scripts/salmonella/neighbour_rules.json`;
+  how a screen records the neighbours: [Mash prescreen](./screen.md#mash-prescreen)):
+    - the five nearest labels within mash distance 0.05 are the **candidates**: the panel
+      is evaluated again, cut down to the antigens their formulas name, and that call is
+      taken when it names one of them and the whole panel did not settle on a name — or
+      named a serovar the candidates contradict while the nearest candidate is within
+      0.002;
+    - when no O group was read and phase 1 was, the candidates within distance 0.005 that
+      all carry one O group supply it and the formula is looked up again; the call is
+      capped at medium confidence and its note says so (`O: C1 inferred from the nearest
+      reference genomes (Thompson 99.95%); the O-antigen genes were not read`). A genome
+      that reads no phase 1 is never named from the neighbours alone.
+
+  Measured on the 12,530 RefSeq-labelled assemblies and the 4,169 fetched genomes whose
+  label, SISTR and SeqSero2 agree, with each genome's own assembly left out of its
+  neighbours: 199 and 194 more calls match the label (85.9 → 87.5 % and 88.2 → 92.9 %), no
+  call that matched before fails to now, and the unresolved RefSeq calls fall from 326 to
+  72. The result is not sensitive to the candidate count (5 and 10 give the same calls).
+  The prescreen costs the screen 9 % more time (0.11 s per genome) and the typing 11 %;
+  the table gains one `mash__<label>` row per neighbour label, at most ten a genome. The
+  neighbours never name a serovar on their own — twins and O variants share a genome — so
+  a settled call stands unless a very close neighbour contradicts it, and a cut may only
+  name a serovar the neighbours forwarded (or its twin). The library rides the wheel
+  with the panel: 3,405 sketches (203 of them the laboratory's own reference cultures,
+  the rest INSDC assemblies) are gzipped to 2.7 MiB beside the panel and unpacked into
+  the installed database on first use, so the prescreen needs no library of your own;
+  a `mash.json` beside the installed database or the screen's `--mash-library` option
+  still replace it, and without any the screen is the plain one.
+
 ### *Shigella* — `shi_sero`
 
 *Shigella* causes bacillary dysentery: a very low infectious dose, invasion of the colonic

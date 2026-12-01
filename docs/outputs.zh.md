@@ -274,13 +274,15 @@ non-DEC。零命中文件不产生筛查行，因此不会出现在判定输出�
 | `files` | array | 每个有数据行的 FILE 一项，按首次出现顺序 |
 | `files[].genes` | array | 该 FILE 的 present 基因名，已排序 —— 驱动判定的命中；排序抗原面板（`gspec.serotype/2`）为每个抗原家族一个代表性胜出等位基因 |
 | `files[].phenotypes` | object | scheme 名 → 其判定（下述累加结构） |
+| `files[].phenotypes.<scheme>.neighbours` | 字符串数组，可选 | 血清型判定的最近带标签参考基因组，来自筛表的 mash 初筛，由近到远（如 `Typhimurium 99.88`）；仅当筛表记录了邻居时出现（见 [mash 初筛](./screen.zh.md#mash-prescreen)） |
 | `files[].phenotypes.<scheme>.antigenic_formula` | string，可选 | 血清型判定观测到的 `O:H1:H2`（如 `9,12:l,v:1,7`），WHO 表能唯一确定时写数字 O，未定/缺失相写 `-`；其他 scheme 不出现 |
 
 每条判定携带 `phenotype`（歧义为 null）、`score`、`confidence`
 （`high`/`medium`/`low`/`ambiguous`）、`components[{name, score}]`、可选的
 `antigenic_formula`（血清型判定观测到的 `O:H1:H2`，WHO 表能唯一确定时写数字 O，
 未定/缺失相写 `-`），以及可选的 `runner_up`、
-`ambiguous[]`（并列的一对）与 `notes[]` —— 与评估器在基因簇路径上产出的结构相同。
+`ambiguous[]`（并列的一对）、`neighbours[]`（mash 初筛的最近标签，筛表记录了邻居时才有）与 `notes[]`
+—— 与评估器在基因簇路径上产出的结构相同。
 TSV/Markdown 投影把每条判定压平为 `FILE`、`SCHEME`、`PHENOTYPE`、`FORMULA`、`GENES`、
 `CONFIDENCE`、`SCORE`、`RUNNER_UP`、`NOTES` 九列：`SCHEME` 是 typing 文档声明的
 scheme 名（每个 `(FILE, scheme)` 一行；数据库本身是根部的 `db` 字段与筛查表的

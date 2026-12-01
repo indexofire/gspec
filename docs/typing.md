@@ -517,6 +517,39 @@ declaration order):
   `-culling_limit 1` keeps the best subject per query span and the engine folds one gene
   call per name.
 
+## Neighbours from the mash prescreen (`neighbours`)
+
+A ranked antigen panel may also read the screen's mash neighbours — the `mash__<label>`
+rows a screen with a sketch library writes
+([Mash prescreen](./screen.md#mash-prescreen)) — when its document declares
+`neighbours` rules (the bundled `sen_sero` panel does; the rule values and what each
+does are in [Databases](./databases.md#gene-panels-by-organism)). The rules only choose
+between the panel's own answers:
+
+- the panel is evaluated as before, then again cut down to the antigens of the nearest
+  labels' serovars (the **candidates**); the cut's call is taken when it names a forwarded
+  serovar, or its twin, and the whole panel did not settle on a name — or named a serovar
+  the candidates contradict while the nearest candidate is within `strong_distance`;
+- an O group no antigen gene read is supplied from candidates within `o_distance` that
+  all carry one group, and the formula is looked up again — only when phase 1 was read.
+
+Whatever the neighbours changed is in `NOTES` (`named from the antigens of the serovars
+the nearest reference genomes put forward (Thompson, Singapore, Isangi); the whole panel
+gave an ambiguous call (…)`, `O: C1 inferred from the nearest reference genomes (Thompson
+99.95%); the O-antigen genes were not read`), a call the neighbours completed is never
+`high`, the supplied gene stays out of `GENES`, and the call carries the neighbours as
+evidence: `neighbours` in the JSON document (`["Thompson 99.95", "Singapore 99.11"]`,
+nearest first) and `nearest reference genomes: …` in `NOTES`. Without rules, or for a
+table without such rows, nothing changes.
+
+```json
+{"phenotype": "Thompson", "antigenic_formula": "6,7,_14_:k:1,5", "score": 1.0,
+ "confidence": "medium", "components": [{"name": "antigen:h1_k__14", "score": 1.0}, …],
+ "neighbours": ["Thompson 99.95", "Singapore 99.11"],
+ "notes": ["formula 6,7,_14_:k:1,5", "H1: k via h1_k__14 (100.00% id, 100.00% cov)", …,
+           "O: C1 inferred from the nearest reference genomes (Thompson 99.95%); the O-antigen genes were not read", …]}
+```
+
 ## The allele probe trick (and its successor)
 
 Two cookbook schemes discriminate alleles — not genes — using presence/absence primitives:
