@@ -40,6 +40,8 @@ without them the rows are ignored.
 from __future__ import annotations
 
 import csv
+import os
+import shutil
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Literal, NamedTuple
@@ -302,9 +304,12 @@ def mash_dist(library: SketchLibrary, genome: Path, *, threads: int = 1) -> str:
     compares correctly, with the query sketched at that k).
     """
     ensure_input_file(genome)
+    if shutil.which("mash") is None:
+        raise _without_mash(library)
     try:
         result = run_tool(
             [
+                *pinned_argv_prefix(),
                 "mash",
                 "dist",
                 "-p",
@@ -316,16 +321,7 @@ def mash_dist(library: SketchLibrary, genome: Path, *, threads: int = 1) -> str:
             ]
         )
     except DependencyError as exc:
-        # A bundled library turns the prescreen on by itself, so a machine that
-        # upgrades gspec meets this before it has installed mash: say which
-        # library asked, where mash comes from, and how to screen without it.
-        raise DependencyError(
-            f"mash is not on PATH, and the sketch library {library.name!r} needs it for the"
-            " prescreen: install mash (>=2.3; conda-forge/bioconda), or screen without the"
-            " prescreen (-N / --no-mash)",
-            code="MISSING_DEPENDENCY",
-            context={"binary": "mash", "library": library.name},
-        ) from exc
+        raise _without_mash(library) from exc
     if result.returncode != 0:
         raise InputError(
             "mash dist failed",
@@ -337,6 +333,40 @@ def mash_dist(library: SketchLibrary, genome: Path, *, threads: int = 1) -> str:
             },
         )
     return result.stdout
+
+
+def _without_mash(library: SketchLibrary) -> DependencyError:
+    """A bundled library turns the prescreen on by itself, so a machine that
+    upgrades gspec meets this before it has installed mash: say which library
+    asked, where mash comes from, and how to screen without it."""
+    return DependencyError(
+        f"mash is not on PATH, and the sketch library {library.name!r} needs it for the"
+        " prescreen: install mash (>=2.3; conda-forge/bioconda), or screen without the"
+        " prescreen (-N / --no-mash)",
+        code="MISSING_DEPENDENCY",
+        context={"binary": "mash", "library": library.name},
+    )
+
+
+def pinned_argv_prefix() -> list[str]:
+    """A ``taskset -c <cpu>`` prefix for mash, when that is possible.
+
+    mash's own thread pool busy-waits while it loads the library: on a 16-core
+    machine one `mash dist` burned 1.1 s of CPU for 0.09 s of work against the
+    3,405-sketch `sen_sero` library, and `-p 1` does not limit it. Pinned to
+    one core the same call costs 0.09 s of CPU in the same wall time (measured;
+    a batch screen's CPU time fell by half). The core is one the process may
+    run on; without taskset (macOS) or a CPU affinity (not Linux) mash runs
+    unpinned.
+    """
+    if shutil.which("taskset") is None or not hasattr(os, "sched_getaffinity"):
+        return []
+    allowed = sorted(os.sched_getaffinity(0))
+    if not allowed:
+        return []
+    # one core per process, chosen by pid: the workers of a --jobs screen land
+    # on different cores, and one worker keeps its core for all its genomes
+    return ["taskset", "-c", str(allowed[os.getpid() % len(allowed)])]
 
 
 def screen_neighbours(

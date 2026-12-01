@@ -4,6 +4,18 @@
 
 ### Changed
 
+- **The screen costs less: `mash` pinned to one core, the subspecies scan stops once one
+  subspecies leads.** mash's own thread pool busy-waits while it loads the library — one
+  `mash dist` burned 1.1 s of CPU for 0.09 s of work on a 16-core machine, and `-p 1` did
+  not limit it — so the call is now prefixed with `taskset -c` and a core the process may
+  run on (0.09 s of CPU, the same wall time; unpinned where `taskset` is absent). The
+  subspecies scan kept scanning until 1,500 signature k-mers had matched although a genome
+  of the subspecies hits its own set alone: it stops once 200 have matched and one
+  subspecies holds 90 % of them, and runs to 1,500 only on a genome of mixed signal.
+  Measured on the 472-genome Newport set with `-j 3`: wall 266 → 206 s, CPU 969 → 433 s
+  (the prescreen now costs no CPU to speak of). Calls unchanged on every genome: typing
+  identical on the 472, the subspecies call identical on the 93 non-enterica and 60
+  enterica labelled RefSeq genomes.
 - **`Pullorum` is reported as `Gallinarum`.** The White-Kauffmann-Le Minor scheme
   lists Pullorum as a biovar of Gallinarum, not as a serovar of its own; the two
   rows of the WHO table are one antigenic formula (`D1:-:-`). A `naming_priority`

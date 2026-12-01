@@ -244,3 +244,35 @@ def test_without_mash_on_path_the_screen_names_the_missing_binary(
     assert "sketch library 'tiny'" in str(missing.value)
     assert "-N / --no-mash" in str(missing.value)
     assert missing.value.context == {"binary": "mash", "library": "tiny"}
+
+
+def test_mash_runs_pinned_to_one_core_where_taskset_exists(monkeypatch: pytest.MonkeyPatch) -> None:
+    """mash's thread pool busy-waits while it loads the library (1.1 s of CPU
+    for 0.09 s of work on 16 cores; `-p 1` does not limit it), so the call is
+    prefixed with `taskset -c` a core the process may run on — chosen by pid,
+    so the workers of a --jobs screen spread out. Without taskset (macOS) or
+    an affinity (not Linux) mash runs unpinned."""
+    import gspec.align.mash as module
+
+    taskset: str | None = "/usr/bin/taskset"
+
+    def which(name: str) -> str | None:
+        return taskset if name == "taskset" else "/usr/bin/mash"
+
+    def affinity(_pid: int) -> set[int]:
+        return {2, 5, 9}
+
+    def no_affinity(_pid: int) -> set[int]:
+        return set()
+
+    monkeypatch.setattr(module.shutil, "which", which)
+    monkeypatch.setattr(module.os, "sched_getaffinity", affinity, raising=False)
+    prefix = module.pinned_argv_prefix()
+    assert prefix[:2] == ["taskset", "-c"] and int(prefix[2]) in {2, 5, 9}
+    assert module.pinned_argv_prefix() == prefix  # one process, one core
+
+    taskset = None
+    assert module.pinned_argv_prefix() == []
+    taskset = "/usr/bin/taskset"
+    monkeypatch.setattr(module.os, "sched_getaffinity", no_affinity, raising=False)
+    assert module.pinned_argv_prefix() == []

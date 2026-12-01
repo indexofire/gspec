@@ -11,6 +11,7 @@ differential k-mers it carries.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -110,10 +111,29 @@ def classify_kmers(query: set[int], signatures: dict[str, frozenset[int]]) -> li
 #: a clear leader settles any realistic call). Recovery stays a lower bound;
 #: the reported match share is stable under this stop.
 SUBSPECIES_EARLY_STOP = 1500
+#: ... and earlier once this many have matched and one subspecies holds at
+#: least ``SUBSPECIES_EARLY_SHARE`` of them: a genome of the subspecies the
+#: signatures were cut for (an `enterica` genome, nearly every genome there is)
+#: hits its own set alone, so the leader is settled from the first matches and
+#: the scan stops after ~200 (~100 kb); a genome with mixed signal — the
+#: non-enterica subspecieses cross-react a little — keeps scanning to the stop
+#: above. Measured on the 93 non-enterica and 60 enterica labelled RefSeq
+#: genomes: the call is the 1,500-stop call on every one of them.
+SUBSPECIES_EARLY_MIN = 200
+SUBSPECIES_EARLY_SHARE = 0.90
 
 #: Skip contigs shorter than this — they carry at most a handful of the
 #: 31-mer signatures but cost the same per-character scan.
 SUBSPECIES_MIN_CONTIG = 5000
+
+
+def _settled(counts: Mapping[str, int]) -> bool:
+    """Has the scan seen enough to stop: the hard stop reached, or the earlier
+    stop — enough matches with one subspecies clearly in the lead."""
+    total = sum(counts.values())
+    if total >= SUBSPECIES_EARLY_STOP:
+        return True
+    return total >= SUBSPECIES_EARLY_MIN and max(counts.values()) >= SUBSPECIES_EARLY_SHARE * total
 
 
 def classify_fasta(
@@ -121,12 +141,13 @@ def classify_fasta(
 ) -> list[SubspeciesScore]:
     """Classify one assembly FASTA against the signature sets.
 
-    Two optimizations keep this fast (measured 6.5 s → < 1 s on a 4.8 Mb
-    assembly): the union of all signature k-mers (~60 K entries) serves as
-    a membership filter during an inlined rolling hash, and the scan stops
-    early once enough matches accumulate for a confident call. Contigs
-    shorter than ``SUBSPECIES_MIN_CONTIG`` are skipped — they carry at
-    most a few 31-mer signatures but cost the same character-level pass.
+    Three optimizations keep this fast (measured 6.5 s → < 1 s → ~10 ms for
+    an `enterica` genome on a 4.8 Mb assembly): the union of all signature
+    k-mers (~60 K entries) serves as a membership filter during an inlined
+    rolling hash, the scan stops early once enough matches accumulate for a
+    confident call (:func:`_settled`), and contigs shorter than
+    ``SUBSPECIES_MIN_CONTIG`` are skipped — they carry at most a few 31-mer
+    signatures but cost the same character-level pass.
     """
     from gspec.cluster.kmerdb import BASE_INDEX
     from gspec.fasta import open_text
@@ -157,6 +178,10 @@ def classify_fasta(
                 contigs.append(seq)
     contigs.sort(key=len, reverse=True)
 
+    # matched k-mers per subspecies, kept as the scan goes so the stop rule can
+    # see the leader's share (the sets are disjoint: one owner per k-mer)
+    counts: dict[str, int] = dict.fromkeys(signatures, 0)
+    settled = False
     base_index = BASE_INDEX
     for seq in contigs:
         fwd = rev = seen = 0
@@ -170,15 +195,20 @@ def classify_fasta(
             seen += 1
             if seen >= k:
                 canonical = fwd if fwd <= rev else rev
-                if canonical in union:
+                # a k-mer seen twice (a repeat) counts once, as the set did
+                if canonical in union and canonical not in matched:
                     matched.add(canonical)
-                    if len(matched) >= SUBSPECIES_EARLY_STOP:
+                    for name, codes in signatures.items():
+                        if canonical in codes:
+                            counts[name] += 1
+                            break
+                    if _settled(counts):
+                        settled = True
                         break
-        if len(matched) >= SUBSPECIES_EARLY_STOP:
+        if settled:
             break
 
     numeral = dict(SUBSPECIES)
-    counts = {name: len(matched & codes) for name, codes in signatures.items()}
     total = sum(counts.values())
     scored = [
         SubspeciesScore(

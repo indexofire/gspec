@@ -120,3 +120,69 @@ def test_subspecies_smoke(tmp_path: Path) -> None:
     scored = classify_kmers(count_fasta_kmers(query, cast(int, document["k"])), signatures)
     assert len(scored) == 6
     assert all(0.0 <= item.recovery <= 1.0 for item in scored)
+
+
+def _kmer_of(code: int, k: int) -> str:
+    """The k-mer a canonical two-bit code spells (one orientation of it)."""
+    return "".join("ACGT"[(code >> (2 * (k - 1 - i))) & 3] for i in range(k))
+
+
+def _genome_of(kmers: list[str], k: int) -> str:
+    """The k-mers one after another, each in a window of its own."""
+    gap = "ACGTTGCACCA" * 4
+    return gap + gap.join(kmers) + gap
+
+
+def test_the_scan_stops_once_one_subspecies_leads(tmp_path: Path) -> None:
+    """A genome of the subspecies the signatures were cut for hits that set
+    alone: the leader is settled from the first matches, so the scan stops at
+    ``SUBSPECIES_EARLY_MIN`` instead of 1,500. A genome with mixed signal but a
+    clear leader (about 19 : 1) stops there too; a weak leader (about 3 : 2)
+    never settles and the scan runs to the hard stop. The call is the same in
+    every case. (The signature sets hold overlapping k-mers of their reference
+    genomes, so a junction of the synthetic genome can add a match or two:
+    the totals are exact — every window yields at most one — the shares are
+    not.)"""
+    from gspec.subspecies import (
+        SUBSPECIES_EARLY_MIN,
+        SUBSPECIES_EARLY_STOP,
+        SubspeciesScore,
+        classify_fasta,
+    )
+
+    document = _load()
+    signatures = _signatures(document)
+    k = document["k"]
+    assert isinstance(k, int)
+    enterica = [_kmer_of(code, k) for code in sorted(signatures["enterica"])]
+    salamae = [_kmer_of(code, k) for code in sorted(signatures["salamae"])]
+
+    def classify(sequence: str) -> list[SubspeciesScore]:
+        genome = tmp_path / "g.fna"
+        genome.write_text(">ctg1\n" + sequence + "\n", encoding="utf-8")
+        return classify_fasta(genome, signatures, k)
+
+    clean = classify(_genome_of(enterica[:3000], k))
+    assert [(item.name, item.matched) for item in clean[:2]] == [
+        ("enterica", SUBSPECIES_EARLY_MIN),
+        ("salamae", 0),
+    ]
+    assert clean[0].share == 1.0
+
+    clear_leader = [
+        kmer for i in range(10) for kmer in [*enterica[i * 19 : (i + 1) * 19], salamae[i]]
+    ]
+    led = classify(_genome_of(clear_leader, k))
+    assert sum(item.matched for item in led) == SUBSPECIES_EARLY_MIN
+    assert led[0].name == "enterica" and led[0].share >= 0.9
+    assert led[1].name == "salamae" and 0 < led[1].share <= 0.1
+
+    weak_leader = [
+        kmer
+        for i in range(300)
+        for kmer in enterica[i * 3 : (i + 1) * 3] + salamae[500 + i * 2 : 502 + i * 2]
+    ]
+    contested = classify(_genome_of(weak_leader, k))
+    assert sum(item.matched for item in contested) == SUBSPECIES_EARLY_STOP
+    assert contested[0].name == "enterica" and 0.5 <= contested[0].share < 0.9
+    assert contested[1].name == "salamae"
