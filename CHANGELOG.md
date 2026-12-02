@@ -2,8 +2,41 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`1,4,[5],12:b:-` is named from its d-tartrate allele, and the allele is one base.**
+  The WHO table gives that formula no serovar name (the H2 phase is absent in both
+  organisms it describes); the `gntR`/STM3356 SNP splits it into *Paratyphi B* var.
+  *Java* (`dt+`) and the classical typhoidal *Paratyphi B* (`dt-`). A new
+  `variant_checks` block in `gspec.serotype/2` lets a biotype marker name a formula
+  the table does not carry, consulted before the lookup; the `sen_sero` placeholder
+  row and the undecidable `Schleissheim` twin (`4,12,27:b:-`) are gone, and the
+  neighbour policy recognises a formula label (`I 1,4,[5],12:b:-`) as a candidate
+  so an unread O group is still supplied.
+- **`snp.json`: per-marker base calls.** A gene bundle may ship a sidecar naming, per
+  marker, the 1-based position on its reference and the allele it stands for. The
+  contig screen reads the genome base aligned at that column and rewrites the hit
+  (match 100/100, mismatch 0/100, gapped or uncovered 0/0), so a biotype decided by
+  one nucleotide is never diluted by identity over the rest of the probe.
+
+### Fixed
+
+- **The `sen_sero` `gntR` `dt-` probe was the `dt+` allele.** `GNT_R_DT_SNP` was
+  one base off (`251` for `252`), and the alternate-base logic assumed G/A while the
+  probe carries T at that position, so the "dt-" probe kept the `dt+` base and every
+  strain read `dt+` (measured on a `dt-` RefSeq genome: `dt+` 100/100, `dt-` 0/100
+  after the fix). The builder now refuses to emit a probe pair whose base is not
+  the documented SNP.
+
 ### Changed
 
+- **`9,12:l,v:1,5` is reported as Panama, not "Panama or Houston".** The two names
+  share the formula and differ only by the lysogenic O:1 factor; local isolates were
+  serologically confirmed as Panama, SeqSero2 renames Houston to Panama, and MLST
+  (ST 48 in 110/117 RefSeq Panama and the single Houston genome), cgMLST and mash
+  place the Houston genome inside the Panama clade. The `naming_priority` rule now
+  reports Panama with Houston in `RUNNER_UP` and a note recommending O:1
+  agglutination when the distinction matters. `6,7:c:1,5` keeps `report: all`.
 - **`--jobs` screens in worker processes, and the two engines are equally fast.** The work
   is no longer subprocess-bound — about 60 % of a genome's screen is pure Python (the union
   fold, the locus assignment, the allele-sketch annotation, the subspecies scan) — so the

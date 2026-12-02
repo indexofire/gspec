@@ -90,8 +90,13 @@ LT2_OAF_A = "NP_461175.1"
 #: The 291 bp d-tartrate SNP probe region on LT2 (1-based, forward strand);
 #: SeqSero2's dt+ probe is the reverse complement of this window.
 LT2_GNT_R_DT_REGION = (3525030, 3525320)
-#: The single dt+ -> dt- SNP: probe position 251, G -> A.
-GNT_R_DT_SNP = (251, "G", "A")
+#: The single dt+ -> dt- SNP, 1-based on the probe as stored: position 252,
+#: G (dt+) -> A (dt-). Verified against SeqSero2 1.3.2's own 291 bp allele
+#: pair (``gntR-family-regulatory-protein_dt-positive__291`` /
+#: ``..._dt-negative__291``): the two differ at this one base, and the earlier
+#: ``(251, "G", "A")`` was off by one, so the "dt-" probe kept the dt+ base and
+#: every strain read dt+.
+GNT_R_DT_SNP = (252, "G", "A")
 
 #: The enterica O:22/O:23 serovar pairs (a WHO-2007 fact), in (O:22, O:23) order.
 ENTERICA_PAIRS = [
@@ -216,12 +221,21 @@ def _lt2_gnt_r_dt_probes() -> tuple[dict[str, str], dict[str, str]]:
     start, end = LT2_GNT_R_DT_REGION
     region = genome[start - 1 : end]
     plus = _reverse_complement(region)
-    pos, _, _ = GNT_R_DT_SNP
-    # The dt+ and dt- alleles differ by one SNP at ``pos``; flip the LT2 base
-    # to the other allele for the dt- probe (auto-detecting the base keeps this
-    # correct even if LT2 carries either allele at the site).
+    pos, expected, alternate = GNT_R_DT_SNP
+    # The dt+ and dt- alleles differ by this one SNP. LT2 may carry either
+    # allele, so accept either and write the other one; anything else means the
+    # coordinate or the fetched region is wrong and must not be shipped.
     base = plus[pos - 1]
-    other = "A" if base == "G" else "G"
+    if base == expected:
+        other = alternate
+    elif base == alternate:
+        other = expected
+    else:
+        raise SystemExit(
+            f"gntR dt SNP at {LT2_ACCESSION}:{LT2_GNT_R_DT_REGION[0]}+{pos - 1}"
+            f" is {base!r}, expected {expected!r} or {alternate!r}; refusing to build"
+            " a probe pair whose alleles are not the documented SNP"
+        )
     minus = plus[: pos - 1] + other + plus[pos:]
     return (
         {
@@ -335,24 +349,59 @@ def build(out: Path) -> None:
                 "note": "oafA absent/truncated: monophasic Typhimurium O5- variant",
             },
             {
-                "serovar": "Paratyphi B",
-                "markers": ["special_gntR_dtminus"],
-                "versus": ["special_gntR_dtplus"],
+                # Panama and Houston share 9,12:l,v:1,5 and differ only by the
+                # lysogenic O:1 factor. Local isolates were serologically
+                # confirmed as Panama and SeqSero2 renames Houston to Panama, so
+                # the naming rule reports Panama; this note says what the reader
+                # would need to tell them apart.
+                "serovar": "Panama",
+                "markers": [],
+                "versus": [],
                 "note": (
-                    "STM3356 (gntR) d-tartrate non-fermenting allele (dt-):"
-                    " Paratyphi B var. Java / typhoidal pathotype"
-                ),
-            },
-            {
-                "serovar": "Paratyphi B",
-                "markers": ["special_gntR_dtplus"],
-                "versus": ["special_gntR_dtminus"],
-                "note": (
-                    "STM3356 (gntR) d-tartrate fermenting allele (dt+):"
-                    " Paratyphi B var. L(+) tartrate+"
+                    "the two names differ only by the lysogenic O:1 factor, so"
+                    " Houston is not reported separately — confirm with O:1"
+                    " agglutination when the distinction matters."
                 ),
             },
         ],
+        # B:b:- has no Kauffmann-White name. The gntR/STM3356 d-tartrate allele
+        # decides it (dt+ = Paratyphi B var. Java, dt- = classical/typhoidal
+        # Paratyphi B), and the table carries no row for the formula: the rule
+        # owns the key so no placeholder name can win by declaration order.
+        "variant_checks": [
+            {
+                "o": "B",
+                "h1": "b",
+                "h2": h2,
+                "positive": "Paratyphi B var. Java",
+                "negative": "Paratyphi B",
+                "markers": ["special_gntR_dtplus"],
+                "versus": ["special_gntR_dtminus"],
+                "note_positive": (
+                    "gntR dt+ (L(+)-tartrate fermenting): Paratyphi B var. Java"
+                    + ("; H2 absent" if h2 == "-" else "")
+                ),
+                "note_negative": (
+                    "gntR dt- (d-tartrate non-fermenting): classical Paratyphi B"
+                    " (typhoidal pathotype)" + ("; H2 absent" if h2 == "-" else "")
+                ),
+                "note_undetermined": (
+                    f"gntR dt allele not determined: 1,4,[5],12:b:{h2} has no decided biotype"
+                ),
+            }
+            for h2 in ("-", "1,2")
+        ],
+        # The per-marker base call: both probes stay the 291 bp allele region
+        # (sensitivity), but the screen reads the ONE base at position 252 and
+        # rewrites the hit, so a divergent stretch elsewhere in the probe can
+        # never outvote the SNP.
+        "snp": {
+            "schema": "gspec.snp/1",
+            "genes": {
+                "special_gntR_dtplus": {"position": GNT_R_DT_SNP[0], "allele": "G"},
+                "special_gntR_dtminus": {"position": GNT_R_DT_SNP[0], "allele": "A"},
+            },
+        },
     }
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")

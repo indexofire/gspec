@@ -153,8 +153,8 @@
       "gene_name": "gntR",
       "genome": "NC_003197.2",
       "length": "291",
-      "sha256_16": "cad9164b3b8360fc",
-      "sequence": "AATATGCTGACCCGCTATGTTGGTGACCCTTCTGCCTGATCTTTTCGCCTGCGTGAGCATCGCAGGCGCTTCAACCAATTCTTCAATTCTATTAATCACGTCCAGTAACGATCTAACCACGATCTTGATGTAGATCCCACTCCTGCATCTTTCCTGAGAAACGATTTGACTTAGTTTTTGTATGGGAATAATTTCTCCCTGCCAACATTGGATACAATATCATATATCATTGATTGGATAATTATAAATAGGGAACCCATTACCCTTACCTTATGTTTATTGGTGTTCGCT"
+      "sha256_16": "91e0c27f2fcd7921",
+      "sequence": "AATATGCTGACCCGCTATGTTGGTGACCCTTCTGCCTGATCTTTTCGCCTGCGTGAGCATCGCAGGCGCTTCAACCAATTCTTCAATTCTATTAATCACGTCCAGTAACGATCTAACCACGATCTTGATGTAGATCCCACTCCTGCATCTTTCCTGAGAAACGATTTGACTTAGTTTTTGTATGGGAATAATTTCTCCCTGCCAACATTGGATACAATATCATATATCATTGATTGGATAATTATAAATATAGAACCCATTACCCTTACCTTATGTTTATTGGTGTTCGCT"
     }
   ],
   "special_checks": [
@@ -185,30 +185,63 @@
       "note": "oafA absent/truncated: monophasic Typhimurium O5- variant"
     },
     {
-      "serovar": "Paratyphi B",
-      "markers": [
-        "special_gntR_dtminus"
-      ],
-      "versus": [
-        "special_gntR_dtplus"
-      ],
-      "note": "STM3356 (gntR) d-tartrate non-fermenting allele (dt-): Paratyphi B var. Java / typhoidal pathotype"
-    },
-    {
-      "serovar": "Paratyphi B",
-      "markers": [
-        "special_gntR_dtplus"
-      ],
-      "versus": [
-        "special_gntR_dtminus"
-      ],
-      "note": "STM3356 (gntR) d-tartrate fermenting allele (dt+): Paratyphi B var. L(+) tartrate+"
-    },
-    {
       "serovar": "I 1,4,[5],12:r:-",
       "markers": [],
       "versus": [],
       "note": "unnamed antigenic formula: strains of this formula are described in the literature as the monophasic variant of Heidelberg (4,[5],12:r:1,2), their fljB-fljA region replaced by plasmid DNA (Li et al. 2021, Front Microbiol 12:777817)"
+    },
+    {
+      "serovar": "Panama",
+      "markers": [],
+      "versus": [],
+      "note": "the two names differ only by the lysogenic O:1 factor, so Houston is not reported separately \u2014 confirm with O:1 agglutination when the distinction matters."
     }
-  ]
+  ],
+  "variant_checks": [
+    {
+      "o": "B",
+      "h1": "b",
+      "h2": "-",
+      "positive": "Paratyphi B var. Java",
+      "negative": "Paratyphi B",
+      "markers": [
+        "special_gntR_dtplus"
+      ],
+      "versus": [
+        "special_gntR_dtminus"
+      ],
+      "note_positive": "gntR dt+ (L(+)-tartrate fermenting): Paratyphi B var. Java; H2 absent",
+      "note_negative": "gntR dt- (d-tartrate non-fermenting): classical Paratyphi B (typhoidal pathotype); H2 absent",
+      "note_undetermined": "gntR dt allele not determined: 1,4,[5],12:b:- has no decided biotype"
+    },
+    {
+      "o": "B",
+      "h1": "b",
+      "h2": "1,2",
+      "positive": "Paratyphi B var. Java",
+      "negative": "Paratyphi B",
+      "markers": [
+        "special_gntR_dtplus"
+      ],
+      "versus": [
+        "special_gntR_dtminus"
+      ],
+      "note_positive": "gntR dt+ (L(+)-tartrate fermenting): Paratyphi B var. Java",
+      "note_negative": "gntR dt- (d-tartrate non-fermenting): classical Paratyphi B (typhoidal pathotype)",
+      "note_undetermined": "gntR dt allele not determined: 1,4,[5],12:b:1,2 has no decided biotype"
+    }
+  ],
+  "snp": {
+    "schema": "gspec.snp/1",
+    "genes": {
+      "special_gntR_dtplus": {
+        "position": 252,
+        "allele": "G"
+      },
+      "special_gntR_dtminus": {
+        "position": 252,
+        "allele": "A"
+      }
+    }
+  }
 }

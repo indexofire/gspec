@@ -378,6 +378,46 @@ class SpecialCheck(BaseModel, frozen=True):
         return self
 
 
+class VariantCheck(BaseModel, frozen=True):
+    """A formula whose serovar is decided by a non-antigenic biotype marker.
+
+    An antigenic formula is a chemical description, not always a name: the
+    WHO table gives ``1,4,[5],12:b:-`` to two organisms that differ only in a
+    biochemical reaction. The literature splits it on the ``gntR``/STM3356
+    d-tartrate SNP: the dt+ allele is *Paratyphi B var. Java* (the
+    L(+)-tartrate-fermenting variant), the dt- allele is the classical
+    (typhoidal) *Paratyphi B*. No antigen test separates them — the H2 phase
+    is simply absent in both — so a panel that answers from antigens alone
+    can only report the formula.
+
+    This block lets the engine name the call from the markers. It is applied
+    BEFORE the formula lookup (the formula is the rule's key, not a row), so
+    a panel can drop the unnamed placeholder row that would otherwise win by
+    declaration order. ``versus`` holds the competing allele; the same
+    "strictly higher" rule as :class:`SpecialCheck` applies, so equal or
+    absent evidence leaves the call to the table (the formula string) rather
+    than guessing.
+    """
+
+    #: The observed antigenic formula, keyed the way the panel spells it: a
+    #: serogroup letter, the H1 antigen and the H2 antigen (``"-"`` for a
+    #: phase the formula does not carry).
+    o: str
+    h1: str
+    h2: str
+    #: Serovar named when the ``markers`` allele wins, and when ``versus`` does.
+    positive: str
+    negative: str
+    #: The allele markers (a per-allele probe or a SNP record), and the
+    #: competing allele's markers.
+    markers: tuple[str, ...] = Field(min_length=1)
+    versus: tuple[str, ...] = Field(min_length=1)
+    #: Notes appended when each side decides, and when neither does.
+    note_positive: str = Field(min_length=1)
+    note_negative: str = Field(min_length=1)
+    note_undetermined: str = Field(min_length=1)
+
+
 class NamingPriority(BaseModel, frozen=True):
     """Which of several serovars a one-to-many formula should report.
 
@@ -518,6 +558,9 @@ class SerotypeDocumentV2(BaseModel, frozen=True):
     o_subfactor: OSubfactor | None = None
     #: Post-decision serovar refinements (see :class:`SpecialCheck`).
     special_checks: tuple[SpecialCheck, ...] = ()
+    #: Formulas whose serovar is decided by a biotype marker (see
+    #: :class:`VariantCheck`), consulted before the formula-table lookup.
+    variant_checks: tuple[VariantCheck, ...] = ()
     #: Nomenclature preferences for formulas that name several serovars (see
     #: :class:`NamingPriority`). Consulted only when the lookup leaves more than
     #: one name; it never overrides a single name.
@@ -675,6 +718,22 @@ def validate_serotype_references(document: AnySerotypeDocument, gene_ids: frozen
                         code="SEROTYPE_UNKNOWN_GENE",
                         context={"serovar": check.serovar, "gene": gene},
                     )
+        for variant in document.variant_checks:
+            for name in (variant.positive, variant.negative):
+                if name not in serovar_names:
+                    raise DatabaseError(
+                        f"variant check names unknown serovar {name!r}",
+                        code="SEROTYPE_UNKNOWN_SEROVAR",
+                        context={"serovar": name},
+                    )
+            for gene in (*variant.markers, *variant.versus):
+                if gene not in gene_ids:
+                    raise DatabaseError(
+                        f"variant check {variant.positive!r}/{variant.negative!r}"
+                        f" references unknown marker {gene!r}",
+                        code="SEROTYPE_UNKNOWN_GENE",
+                        context={"serovar": variant.positive, "gene": gene},
+                    )
         return
     for rule in document.rules:
         for gene in (
@@ -702,6 +761,7 @@ __all__ = [
     "SerotypeDocument",
     "SerotypeRule",
     "SpecialCheck",
+    "VariantCheck",
     "load_serotype",
     "o_discriminator_specs",
     "read_serotype_document",

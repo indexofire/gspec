@@ -17,6 +17,7 @@ from gspec.align.sketch import (
     end_kmers,
     window_kmers,
 )
+from gspec.align.snp import annotate_snp
 from gspec.db.core import Database
 from gspec.errors import DependencyError, GspecError, InputError
 from gspec.fasta import iter_fasta
@@ -553,6 +554,7 @@ def report_from_rows(
             hits = apply_hit_floors(hits, floors)
     if params.allele_sketch:
         hits = _annotate_sketch(hits, query, database)
+    hits = annotate_snp(hits, query, database.path)
     ordered = sorted(hits, key=lambda hit: (hit.sequence, hit.start))
     return Report(file=str(query), hits=tuple(ordered))
 

@@ -33,6 +33,7 @@ from gspec.typing.serotype_models import (
     FamilyKey,
     NeighbourRules,
     SerotypeDocumentV2,
+    VariantCheck,
 )
 
 #: The panel evaluation these rules wrap: one genome's calls and the document in,
@@ -66,6 +67,26 @@ def _distance(identity_pct: float) -> float:
     return 1.0 - identity_pct / 100.0
 
 
+def _variant_formula_labels(document: SerotypeDocumentV2) -> dict[str, VariantCheck]:
+    """Library labels that name a formula a variant rule owns.
+
+    A sketch library labels its references with the serovar when the table has
+    one and with the antigenic formula otherwise (``I 1,4,[5],12:b:-``). A
+    formula the panel no longer carries as a row — because a biotype marker,
+    not an antigen row, decides its name — must still steer the neighbour
+    policy: its label is a candidate for the O-group supply and for the
+    candidate-antigen cut, exactly like a serovar label.
+    """
+    numeric = document.o_numeric.get("enterica", {})
+    labels: dict[str, VariantCheck] = {}
+    for rule in document.variant_checks:
+        o = numeric.get(rule.o)
+        if o:
+            labels[f"I {o}:{rule.h1}:{rule.h2}"] = rule
+            labels[f"{o}:{rule.h1}:{rule.h2}"] = rule
+    return labels
+
+
 def _forward(
     near: list[tuple[str, float]], rules: NeighbourRules, document: SerotypeDocumentV2
 ) -> list[str]:
@@ -76,11 +97,12 @@ def _forward(
     ``max_distance`` is a candidate however highly it ranks.
     """
     known = {row.serovar for row in document.formulas}
+    variant = _variant_formula_labels(document)
     forward: list[str] = []
     for rank, (label, identity) in enumerate(near, 1):
         if rank > rules.candidates or _distance(identity) > rules.max_distance:
             break
-        if label in known:
+        if label in known or label in variant:
             forward.append(label)
     return forward
 
@@ -100,19 +122,28 @@ def _candidate_antigens(
     """The antigens the candidates' formulas name, each with its similarity class
     (the lookup widens a token to its class, so the cut must keep the class)."""
     wanted = set(forward)
+    variant = _variant_formula_labels(document)
     antigens: set[tuple[FamilyKey, str]] = set()
-    phases: tuple[tuple[FamilyKey, str], ...]
+
+    def add(family: FamilyKey, token: str) -> None:
+        if token == FALLBACK_PHASE:
+            return
+        antigens.add((family, token))
+        for group in document.similarity_groups.get(family, ()):
+            if token in group:
+                antigens.update((family, member) for member in group)
+
     for row in document.formulas:
         if row.serovar not in wanted:
             continue
-        phases = (("o", row.o), ("h1", row.h1), ("h2", row.h2))
-        for family, token in phases:
-            if token == FALLBACK_PHASE:
-                continue
-            antigens.add((family, token))
-            for group in document.similarity_groups.get(family, ()):
-                if token in group:
-                    antigens.update((family, member) for member in group)
+        add("o", row.o)
+        add("h1", row.h1)
+        add("h2", row.h2)
+    for label in wanted & set(variant):
+        rule = variant[label]
+        add("o", rule.o)
+        add("h1", rule.h1)
+        add("h2", rule.h2)
     return frozenset(antigens)
 
 
@@ -160,7 +191,15 @@ def _cut_decides(
     if not _names(cut):
         return False
     named = cut.phenotype or ""
-    if not any(named == label or _shares_a_formula(document, named, label) for label in forward):
+    variant = _variant_formula_labels(document)
+
+    def forwarded(label: str) -> bool:
+        if named == label or _shares_a_formula(document, named, label):
+            return True
+        rule = variant.get(label)
+        return rule is not None and named in (rule.positive, rule.negative)
+
+    if not any(forwarded(label) for label in forward):
         return False
     if not _settled(full):
         return True
@@ -202,7 +241,9 @@ def _agreed_group(
     if not close:
         return None
     labels = {label for label, _ in close}
+    variant = _variant_formula_labels(document)
     groups = {row.o for row in document.formulas if row.serovar in labels}
+    groups.update(variant[label].o for label in labels & set(variant))
     if len(groups) != 1:
         return None
     group = next(iter(groups))

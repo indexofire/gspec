@@ -163,6 +163,12 @@ class BundledDatabase(BaseModel, frozen=True):
         return subspecies if subspecies.is_file() else None
 
     @property
+    def snp_path(self) -> Path | None:
+        """The optional ``snp.json`` sidecar: per-marker base calls."""
+        snp = self.path / "snp.json"
+        return snp if snp.is_file() else None
+
+    @property
     def sketch_library_path(self) -> Path | None:
         """The bundled mash sketch library's ``mash.json``, when the bundle
         ships one (``sketch_library`` in ``bundled.json``; checked at discovery)."""
@@ -269,6 +275,8 @@ def materialize_bundled(name: str, datadir: Path, *, quiet: bool = True) -> None
     )
     if bundled.markers_path is not None:
         shutil.copyfile(bundled.markers_path, datadir / name / "markers.json")
+    if bundled.snp_path is not None:
+        shutil.copyfile(bundled.snp_path, datadir / name / "snp.json")
     if bundled.serotype_path is not None:
         shutil.copyfile(bundled.serotype_path, datadir / name / "serotype.json")
     if bundled.subspecies_path is not None:

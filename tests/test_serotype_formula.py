@@ -591,6 +591,94 @@ def test_special_check_versus_compares_two_alleles() -> None:
     assert not any("dt- allele" in n for n in call2.notes)
 
 
+def test_variant_check_names_the_formula_by_its_allele() -> None:
+    """``1,4,[5],12:b:-`` has no Kauffmann-White name: the gntR d-tartrate
+    allele decides between Paratyphi B var. Java (dt+) and the classical
+    Paratyphi B (dt-). With no allele read the call stays the formula and says
+    why, rather than picking a name by declaration order."""
+    document = _document(
+        antigens=[
+            {"key": "o", "entries": [{"name": "B", "genes": ["o_B"]}]},
+            {"key": "h1", "entries": [{"name": "b", "genes": ["h1_b"]}]},
+            {"key": "h2", "entries": [{"name": "1,2", "genes": ["h2_12"]}]},
+        ],
+        formulas=[
+            {"o": "B", "h1": "b", "h2": "1,2", "serovar": "Paratyphi B"},
+            {"o": "B", "h1": "b", "h2": "1,2", "serovar": "Paratyphi B var. Java"},
+        ],
+        variant_checks=[
+            {
+                "o": "B",
+                "h1": "b",
+                "h2": "-",
+                "positive": "Paratyphi B var. Java",
+                "negative": "Paratyphi B",
+                "markers": ["gntR_dtplus"],
+                "versus": ["gntR_dtminus"],
+                "note_positive": "dt+ allele",
+                "note_negative": "dt- allele",
+                "note_undetermined": "dt allele undetermined",
+            }
+        ],
+    )
+    base = {"invA": _call("invA"), "o_B": _call("o_B"), "h1_b": _call("h1_b")}
+
+    dt_plus = evaluate_serotype({**base, "gntR_dtplus": _call("gntR_dtplus")}, document)
+    assert dt_plus.phenotype == "Paratyphi B var. Java"
+    assert dt_plus.confidence == "medium"
+    assert "dt+ allele" in dt_plus.notes
+    assert dt_plus.runner_up is not None
+    assert dt_plus.runner_up.phenotype == "Paratyphi B"
+
+    dt_minus = evaluate_serotype({**base, "gntR_dtminus": _call("gntR_dtminus")}, document)
+    assert dt_minus.phenotype == "Paratyphi B"
+    assert "dt- allele" in dt_minus.notes
+
+    undetermined = evaluate_serotype(base, document)
+    assert undetermined.phenotype is not None
+    assert "not in the formula table" in undetermined.phenotype
+    assert "dt allele undetermined" in undetermined.notes
+
+
+def test_variant_check_reads_the_h2_present_formula_too() -> None:
+    """The H2 phase may be read (b:1,2) and the biotype still decides: the
+    table carries both names for that formula, so the allele, not row order,
+    must choose."""
+    document = _document(
+        antigens=[
+            {"key": "o", "entries": [{"name": "B", "genes": ["o_B"]}]},
+            {"key": "h1", "entries": [{"name": "b", "genes": ["h1_b"]}]},
+            {"key": "h2", "entries": [{"name": "1,2", "genes": ["h2_12"]}]},
+        ],
+        formulas=[
+            {"o": "B", "h1": "b", "h2": "1,2", "serovar": "Paratyphi B"},
+            {"o": "B", "h1": "b", "h2": "1,2", "serovar": "Paratyphi B var. Java"},
+        ],
+        variant_checks=[
+            {
+                "o": "B",
+                "h1": "b",
+                "h2": "1,2",
+                "positive": "Paratyphi B var. Java",
+                "negative": "Paratyphi B",
+                "markers": ["gntR_dtplus"],
+                "versus": ["gntR_dtminus"],
+                "note_positive": "dt+ allele",
+                "note_negative": "dt- allele",
+                "note_undetermined": "dt allele undetermined",
+            }
+        ],
+    )
+    calls = {
+        "invA": _call("invA"),
+        "o_B": _call("o_B"),
+        "h1_b": _call("h1_b"),
+        "h2_12": _call("h2_12"),
+        "gntR_dtplus": _call("gntR_dtplus"),
+    }
+    assert evaluate_serotype(calls, document).phenotype == "Paratyphi B var. Java"
+
+
 def test_a_near_tie_still_names_the_formula_with_a_visible_margin_note() -> None:
     """The margin keeps a sibling antigen alive (`g,m` at 0.9993 against `g,q`
     at 0.9987 — one SNP of difference on a real Enteritidis genome): the exact
@@ -2752,7 +2840,6 @@ def test_importer_carries_a_naming_rule_report_field() -> None:
     rules = module._read_naming_priority(scripts / "naming_priority.json")
     joint = [rule for rule in rules if rule.get("report") == "all"]
     assert [(rule["primary"], rule["others"]) for rule in joint] == [
-        ("Panama", ["Houston"]),
         ("Paratyphi C", ["Choleraesuis", "Typhisuis"]),
     ]
     assert all(rule.get("report") == "primary" for rule in rules if rule not in joint)
@@ -2767,7 +2854,6 @@ def test_importer_carries_a_naming_rule_report_field() -> None:
         for rule in panel["naming_priority"]
         if rule.get("report") == "all"
     ] == [
-        ("Panama", ["Houston"]),
         ("Paratyphi C", ["Choleraesuis", "Typhisuis"]),
     ]
 

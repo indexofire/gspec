@@ -2531,13 +2531,6 @@
       "o": "B",
       "h1": "b",
       "h2": "-",
-      "serovar": "I 1,4,[5],12:b:-",
-      "subspecies": "enterica"
-    },
-    {
-      "o": "B",
-      "h1": "b",
-      "h2": "-",
       "serovar": "II 1,4,12,[27]:b:[e,n,x]",
       "subspecies": "salamae"
     },
@@ -22355,13 +22348,6 @@
       "subspecies": "enterica"
     },
     {
-      "o": "B",
-      "h1": "b",
-      "h2": "-",
-      "serovar": "Schleissheim",
-      "subspecies": "enterica"
-    },
-    {
       "o": "H",
       "h1": "z",
       "h2": "e,n,x",
@@ -22695,30 +22681,16 @@
       "note": "oafA absent/truncated: monophasic Typhimurium O5- variant"
     },
     {
-      "serovar": "Paratyphi B",
-      "markers": [
-        "special_gntR_dtminus"
-      ],
-      "versus": [
-        "special_gntR_dtplus"
-      ],
-      "note": "STM3356 (gntR) d-tartrate non-fermenting allele (dt-): Paratyphi B var. Java / typhoidal pathotype"
-    },
-    {
-      "serovar": "Paratyphi B",
-      "markers": [
-        "special_gntR_dtplus"
-      ],
-      "versus": [
-        "special_gntR_dtminus"
-      ],
-      "note": "STM3356 (gntR) d-tartrate fermenting allele (dt+): Paratyphi B var. L(+) tartrate+"
-    },
-    {
       "serovar": "I 1,4,[5],12:r:-",
       "markers": [],
       "versus": [],
       "note": "unnamed antigenic formula: strains of this formula are described in the literature as the monophasic variant of Heidelberg (4,[5],12:r:1,2), their fljB-fljA region replaced by plasmid DNA (Li et al. 2021, Front Microbiol 12:777817)"
+    },
+    {
+      "serovar": "Panama",
+      "markers": [],
+      "versus": [],
+      "note": "the two names differ only by the lysogenic O:1 factor, so Houston is not reported separately \u2014 confirm with O:1 agglutination when the distinction matters."
     }
   ],
   "o_numeric": {
@@ -23002,7 +22974,6 @@
     "Huettwilen": "_1_,4,12",
     "II 1,4,12,[27]:a:z39": "_1_,4,12,[27]",
     "Nakuru": "_1_,4,12,27",
-    "I 1,4,[5],12:b:-": "_1_,4,[5],12",
     "II 1,4,12,[27]:b:[e,n,x]": "_1_,4,12,[27]",
     "Paratyphi B": "_1_,4,[5],12",
     "Paratyphi B var. Java": "_1_,4,[5],12",
@@ -25657,7 +25628,6 @@
     "Midway": "6,_14_,24",
     "Moussoro": "_1_,6,_14_,25",
     "Oxford": "3,{10}{_15_}{_15_,_34_}",
-    "Schleissheim": "4,12,27",
     "Soahanina": "6,_14_,24"
   },
   "naming_priority": [
@@ -25702,12 +25672,13 @@
       "others": [
         "Houston"
       ],
-      "report": "all",
+      "report": "primary",
       "formula": "9,12:l,v:1,5",
-      "note": "9,12:l,v:1,5 \u2014 Panama and Houston are one formula. SISTR names Panama by cgMLST and SeqSero2 by a curated rename (Houston \u2192 Panama in Initial_Conditions.rename_dict); neither is antigen evidence, so both names are reported.",
+      "note": "9,12:l,v:1,5 \u2014 Panama and Houston are one formula. They are not separated by antigens (the only scheme difference is the lysogenic O:1 factor), and local isolates serologically confirmed as Panama plus SeqSero2's Houston -> Panama rename leave Panama the name to report. Houston is not reported separately; confirm with O:1 agglutination when the distinction matters.",
       "evidence": [
-        "SeqSero2 Initial_Conditions.rename_dict",
-        "WHO 2007 antigenic formulae table"
+        "SeqSero2 Initial_Conditions.rename_dict (Houston -> Panama)",
+        "WHO 2007 antigenic formulae table (Houston 9,12 vs Panama 1,9,12, O:1 lysogenic)",
+        "gspec-curated: local isolates serologically confirmed as Panama"
       ]
     },
     {
@@ -25758,5 +25729,39 @@
     "max_distance": 0.05,
     "strong_distance": 0.002,
     "o_distance": 0.005
-  }
+  },
+  "variant_checks": [
+    {
+      "o": "B",
+      "h1": "b",
+      "h2": "-",
+      "positive": "Paratyphi B var. Java",
+      "negative": "Paratyphi B",
+      "markers": [
+        "special_gntR_dtplus"
+      ],
+      "versus": [
+        "special_gntR_dtminus"
+      ],
+      "note_positive": "gntR dt+ (L(+)-tartrate fermenting) with H2 absent: Paratyphi B var. Java",
+      "note_negative": "gntR dt- (d-tartrate non-fermenting) with H2 absent: classical Paratyphi B (typhoidal pathotype)",
+      "note_undetermined": "gntR dt allele not determined: 1,4,[5],12:b:- has no Kauffmann-White name"
+    },
+    {
+      "o": "B",
+      "h1": "b",
+      "h2": "1,2",
+      "positive": "Paratyphi B var. Java",
+      "negative": "Paratyphi B",
+      "markers": [
+        "special_gntR_dtplus"
+      ],
+      "versus": [
+        "special_gntR_dtminus"
+      ],
+      "note_positive": "gntR dt+ (L(+)-tartrate fermenting): Paratyphi B var. Java (dt decides, not the H2 phase)",
+      "note_negative": "gntR dt- (d-tartrate non-fermenting): classical Paratyphi B (typhoidal pathotype)",
+      "note_undetermined": "gntR dt allele not determined: 1,4,[5],12:b:1,2 left on its table rows"
+    }
+  ]
 }

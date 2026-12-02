@@ -378,8 +378,8 @@ e.g. `sen_sero`) designates in a fixed order: the observed
 the call, and the serovar's first-declared name is the phenotype when several
 names share the formula (the WHO table lists the common serovar first:
 `C2-C3:d:1,2` is Muenchen, then Virginia as RUNNER_UP) — or, under a
-`naming_priority` rule with `report: all`, every one of them (`Panama or
-Houston`). A spelling the table does not carry is then read **by its factors**:
+`naming_priority` rule with `report: all`, every one of them (`Paratyphi C or
+Choleraesuis or Typhisuis`). A spelling the table does not carry is then read **by its factors**:
 a row whose phases differ from the detected ones by nothing but bracketed
 (optional) factors is the same antigen, so `6,7:g,m,s:-` is Montevideo's
 `g,m,[p],s`, while Rissen (`f,g`) and Oranienburg (`m,t`) are not candidates.
@@ -663,13 +663,13 @@ panel carries those enzymes as tie-breakers:
 | `o_disc_wbaP_E1__1` / `o_disc_wbaP_E4__1` | WbaP, the O-antigen initiating transferase | E1 (O:3,10) from E4 (O:1,3,19) |
 | `o_disc_O22_*`, `o_disc_O23_*` | The O:22- and O:23-specific `galE` + glycosyltransferase blocks installed by lysogenic conversion | Serovar pairs that differ only in O:22/O:23 (Ibadan/Mississippi, Friedenau/Wichita, …) |
 
-Four markers — and one formula row — annotate a call without changing it:
+Four markers annotate a call without changing it; the `gntR` allele pair is the exception and names `1,4,[5],12:b:-` through variant_checks:
 
 | Marker | What it is | Note it adds |
 |---|---|---|
 | `special_sdf` | The Sdf I marker sequence of Enteritidis-specific PCR | `Sdf I detected: characteristic of commonly circulating Enteritidis` |
 | `special_oafA` | OafA, the O-acetyltransferase that creates the O:5 factor on the O-repeat | Present: `O:5 may be positive`. Absent or truncated on a Typhimurium call: the **O5-negative variant** (O:5 is not made, as in Copenhagen). Presence is only a note because gene presence does not prove the epitope is expressed. |
-| `special_gntR_dtplus` / `special_gntR_dtminus` | The two alleles of STM3356 (`gntR`), one SNP apart, that decide D-tartrate fermentation | `dt+` is the common biotype, *Paratyphi B* var. *Java* (SeqSero2 prints it `var. L(+) tartrate+`); `dt-` is the classical typhoidal *Paratyphi B*. **The same antigenic formula**, different clinical behaviour. |
+| `special_gntR_dtplus` / `special_gntR_dtminus` | The two alleles of STM3356 (`gntR`), one SNP apart, that decide D-tartrate fermentation | **This one names the call.** `1,4,[5],12:b:-` has no WHO serovar name; a variant_checks rule reads the allele and reports *Paratyphi B* var. *Java* (`dt+`, SeqSero2's `var. L(+) tartrate+`) or the classical typhoidal *Paratyphi B* (`dt-`). The base is read at the single SNP (`snp.json`, position 252), so mutations elsewhere in the 291 bp probe cannot change the allele. |
 | — (`I 1,4,[5],12:r:-`, no marker) | The formula row itself: the WHO table lists it without a serovar name | The call stays the formula, and the note says that strains of this formula are described in the literature as the **monophasic variant of Heidelberg** (`4,[5],12:r:1,2`; their `fljB`–`fljA` region is replaced by plasmid DNA — Li et al. 2021, *Front. Microbiol.* 12:777817). |
 
 Reading a call:
@@ -682,12 +682,13 @@ Reading a call:
   formula the panel reports the common one and lists the twin as `RUNNER_UP`
   (`naming_priority`: Goldcoast over Brikama, Bovismorbificans over Hindmarsh, Newport
   over Bardo, Gallinarum over Pullorum — the White-Kauffmann-Le Minor scheme lists Pullorum
-  as a biovar of Gallinarum, not as a serovar of its own). Two formulas have no convention
-  that should prefer a name, and a rule with `report: all` names every one of them:
-  `9,12:l,v:1,5` is **`Panama or Houston`** (SISTR picks Panama by cgMLST and SeqSero2 by
-  a curated rename — neither is antigen evidence) and `6,7:c:1,5` is
-  **`Paratyphi C or Choleraesuis or Typhisuis`** (which one an isolate is takes a
-  biochemical test). One rule is scoped to the read without a phase 2 (`scope: h2_absent`):
+  as a biovar of Gallinarum, not as a serovar of its own). One formula has no convention
+  that should prefer a name, and its rule with `report: all` names every one of them:
+  `6,7:c:1,5` is **`Paratyphi C or Choleraesuis or Typhisuis`** (which one an isolate is
+  takes a biochemical test). `9,12:l,v:1,5` is **Panama**: Houston shares the formula and
+  differs only by the lysogenic O:1 factor, so Houston rides in `RUNNER_UP` and the note
+  recommends O:1 agglutination when the distinction matters (local isolates were
+  serologically confirmed as Panama; SeqSero2 renames Houston to Panama). One rule is scoped to the read without a phase 2 (`scope: h2_absent`):
   `C2-C3:z4,z23:-` is reached through the H2-may-be-missing rows of Corvallis
   (`8,20:z4,z23:z6`) and of Chailey (`6,8:z4,z23:e,n,z15`) alike, and the O call stops at
   the group, so the panel reports **Corvallis** with the formula `8,[20]:z4,z23:-` and

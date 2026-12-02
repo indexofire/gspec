@@ -578,6 +578,14 @@ SEROVAR_RENAMES: dict[str, tuple[str, str]] = {
     "I 1,4,[5],12:i:-": ("Typhimurium monophasic variant", "_1_,4,[5],12"),
 }
 
+#: Serovar labels the panel drops instead of renaming. ``1,4,[5],12:b:-`` has no
+#: Kauffmann-White name: the gntR/STM3356 d-tartrate allele decides between
+#: *Paratyphi B var. Java* (dt+) and the classical *Paratyphi B* (dt-), and the
+#: ``variant_checks`` block names the call before the table is read. Keeping the
+#: placeholder row let it win by declaration order and tie with Schleissheim
+#: (4,12,27:b:-), whose O:27 factor this panel's serogroup key cannot see.
+SEROVAR_DROPS: frozenset[str] = frozenset({"I 1,4,[5],12:b:-", "Schleissheim"})
+
 
 def _apply_serovar_renames(document: dict[str, object]) -> int:
     """Rename the curated serovar labels everywhere the document keys on them.
@@ -700,7 +708,12 @@ def _add_o_discriminators(
 def _add_o_subfactor(
     document: Path,
     pairs: list[tuple[str, str, str]],
-) -> tuple[dict[str, object], list[dict[str, object]]]:
+) -> tuple[
+    dict[str, object],
+    list[dict[str, object]],
+    list[dict[str, object]],
+    dict[str, object] | None,
+]:
     """Add the O:22/O:23 sub-factor and special-gene markers to ``pairs``.
 
     Like the O9/O2 discriminator, these are standalone records, never antigen
@@ -726,7 +739,9 @@ def _add_o_subfactor(
         "note": spec["description"],
     }
     special_checks = spec["special_checks"]
-    return subfactor, special_checks
+    variant_checks = spec.get("variant_checks", [])
+    snp = spec.get("snp")
+    return subfactor, special_checks, variant_checks, snp
 
 
 def _read_naming_priority(path: Path) -> list[dict[str, object]]:
@@ -765,6 +780,8 @@ def _write_database(
     o_discriminators: list[dict[str, object]] | None = None,
     o_subfactor: dict[str, object] | None = None,
     special_checks: list[dict[str, object]] | None = None,
+    variant_checks: list[dict[str, object]] | None = None,
+    snp: dict[str, object] | None = None,
     o_numeric: dict[str, str] | None = None,
     serovar_o: dict[str, str] | None = None,
     gene_locus: dict[str, str] | None = None,
@@ -795,6 +812,7 @@ def _write_database(
         **({"o_discriminators": o_discriminators} if o_discriminators else {}),
         **({"o_subfactor": o_subfactor} if o_subfactor else {}),
         **({"special_checks": special_checks} if special_checks else {}),
+        **({"variant_checks": variant_checks} if variant_checks else {}),
         **({"o_numeric": o_numeric} if o_numeric else {}),
         **({"serovar_o": serovar_o} if serovar_o else {}),
         **({"naming_priority": naming_priority} if naming_priority else {}),
@@ -807,6 +825,8 @@ def _write_database(
         labels = ", ".join(f"{old!r} -> {name!r}" for old, (name, _o) in SEROVAR_RENAMES.items())
         print(f"  renamed {renamed} curated serovar label(s): {labels}")
     (dest / "serotype.json").write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+    if snp is not None:
+        (dest / "snp.json").write_text(json.dumps(snp, indent=2) + "\n", encoding="utf-8")
     (dest / "info.json").write_text(
         json.dumps(
             {
@@ -1332,13 +1352,16 @@ def import_sistr(
         )
     subfactor = None
     special_checks: list[dict[str, object]] = []
+    variant_checks: list[dict[str, object]] = []
+    snp: dict[str, object] | None = None
     if o_subfactor is not None:
-        subfactor, special_checks = _add_o_subfactor(o_subfactor, pairs)
+        subfactor, special_checks, variant_checks, snp = _add_o_subfactor(o_subfactor, pairs)
         print(
             f"  O subfactor: {len(subfactor['o22_genes'])} O:22 genes,"
             f" {len(subfactor['o23_genes'])} O:23 genes,"
             f" {len(subfactor['pairs'])} pairs,"
-            f" {len(special_checks)} special check(s)"
+            f" {len(special_checks)} special check(s),"
+            f" {len(variant_checks)} variant check(s)"
         )
     rows: Sequence[Mapping[str, object]] = _sistr_formulas(table, subspecies=subspecies)
     if subfactor is not None:
@@ -1385,6 +1408,17 @@ def import_sistr(
             f"{len(supplement_added)} formula row(s) were added by gspec curation, not"
             f" converted: {source_line} ({names})."
         )
+    dropped = [row for row in rows if row["serovar"] in SEROVAR_DROPS]
+    if dropped:
+        # A formula the WHO table carries without a serovar name is not a row:
+        # the variant rule (gntR dt+/-) owns the key, and the placeholder won by
+        # declaration order (and tied with Schleissheim, whose O:27 this panel
+        # cannot read).
+        rows = [row for row in rows if row["serovar"] not in SEROVAR_DROPS]
+        print(
+            f"  dropped {len(dropped)} formula row(s) decided by a variant rule,"
+            f" not by the table: {', '.join(str(row['serovar']) for row in dropped)}"
+        )
     rows, unreachable_serovars = _mark_unreachable(markers, rows, groups=groups)
     _report_reachability(markers, rows, groups=groups)
     if unreachable_serovars:
@@ -1407,8 +1441,14 @@ def import_sistr(
         o_discriminators=discriminators,
         o_subfactor=subfactor,
         special_checks=special_checks,
+        variant_checks=variant_checks,
+        snp=snp,
         o_numeric=_serogroup_numeric_o(table),
-        serovar_o={**_serovar_o(table), **extra_o},
+        serovar_o={
+            key: value
+            for key, value in {**_serovar_o(table), **extra_o}.items()
+            if key not in SEROVAR_DROPS
+        },
         gene_locus=gene_locus,
         neighbours=_neighbour_rules(neighbour_rules) if neighbour_rules is not None else None,
         curated_note=(

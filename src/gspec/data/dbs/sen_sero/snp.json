@@ -1,0 +1,14 @@
+{
+  "schema": "gspec.snp/1",
+  "note": "Per-marker base calls: the gntR/STM3356 d-tartrate SNP decides Paratyphi B (dt-, classical/typhoidal) from its L(+)-tartrate variant (dt+, var. Java). position is 1-based on the reference record; the genome base aligned there is compared, so mutations elsewhere in the 291 bp probe cannot flip the call.",
+  "genes": {
+    "special_gntR_dtplus": {
+      "position": 252,
+      "allele": "G"
+    },
+    "special_gntR_dtminus": {
+      "position": 252,
+      "allele": "A"
+    }
+  }
+}

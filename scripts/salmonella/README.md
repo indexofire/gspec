@@ -294,13 +294,34 @@ falls back to the formula: `C1:e,h:-` -> Braenderup and `F:f,g:-` -> Rissen. Bot
 look like SISTR failing to name (Rissen *is* `6,7:f,g:-`); they are recorded here
 rather than counted as wins.
 
+## Formula decided by a biotype marker: `1,4,[5],12:b:-`
+
+The WHO table gives `1,4,[5],12:b:-` no serovar name, and the H2 phase is
+absent in both organisms it describes. The literature splits it on the `gntR`
+(STM3356) d-tartrate SNP: the dt+ allele is *Paratyphi B* var. *Java* (the
+L(+)-tartrate variant), the dt- allele is the classical (typhoidal)
+*Paratyphi B*. The panel therefore does not carry the unnamed placeholder row
+nor the `Schleissheim` twin (`4,12,27:b:-`, whose O:27 factor the serogroup key
+cannot read): a `variant_checks` block owns the key and names it from the
+alleles.
+
+The two 291 bp probes stay for sensitivity, but the decision is made on **one
+base**. `snp.json` gives each probe its 1-based SNP position (252) and allele
+(dt+ `G`, dt- `A`); `gspec screen` reads the genome base aligned at that column
+and rewrites the hit (match 100/100, mismatch 0/100, gapped or uncovered 0/0).
+A divergent stretch elsewhere in the probe can therefore never outvote the SNP,
+which is what the old whole-probe identity comparison could do — and did: the
+SNP constant was one base off (`251` for `252`), so the "dt-" probe kept the
+dt+ base and every strain read dt+. Verified against SeqSero2 1.3.2's own
+291 bp allele pair, which differs at exactly that base.
+
 ## Scripts
 
 | script | what it does |
 | --- | --- |
 | `import_upstream.py` | build a panel from SISTR/SeqSero2 (`--bundle`, `--kmerdb`, `--o-discriminators`, `--o-subfactor`, `--naming-priority`, `--cross-labels`, `--extra-refs`) |
 | `build_o_discriminators.py` | extract the SNP-level O discriminators from RefSeq annotations: A/D1 `rfbS`, D1/D2 `wbaV`, E1/E4 `wbaP` |
-| `build_o_subfactor.py` | extract the O:22/O:23 sub-factor genes (Poona O:22, Cubana O:23) and the Sdf I region |
+| `build_o_subfactor.py` | extract the O:22/O:23 sub-factor genes (Poona O:22, Cubana O:23), the Sdf I region, and the two `gntR`/STM3356 d-tartrate alleles (291 bp; the allele call is the single SNP at position 252, shipped as `snp.json`) |
 | `build_subspecies_kmers.py` | differential k-mer signatures for the six subspecies (one NCBI reference each) |
 | `audit_cross_labels.py` | find references whose k-mer sets overlap across antigen labels |
 | `build_h_diversity.py` | extract novel H alleles from local assemblies |
@@ -1052,11 +1073,13 @@ cluster (see the comparative-genomics result above).
 1. Report **both names** for a one-to-many formula, and declare which one is the
    primary so the behaviour does not depend on row order. Shipped as
    `scripts/salmonella/naming_priority.json` (three rules, each with the papers
-   that justify it, plus two added on 2026-11-27 with `report: all` that name
-   every serovar of the formula — `Panama or Houston`, `Paratyphi C or
-   Choleraesuis or Typhisuis`, plus two added on 2026-11-29 — `Gallinarum over
-   Pullorum`, the scheme listing Pullorum as a biovar of Gallinarum, and
-   `Corvallis over Chailey` for the read `C2-C3:z4,z23:-`); the engine renames a
+   that justify it, plus two added on 2026-11-27, one of them with `report: all`
+   that names every serovar of the formula — `Paratyphi C or Choleraesuis or
+   Typhisuis` — and `Panama over Houston`, whose note recommends the O:1
+   agglutination test (local isolates were serologically confirmed as Panama and
+   SeqSero2 renames Houston to Panama; 2026-12-03), plus two added on 2026-11-29
+   — `Gallinarum over Pullorum`, the scheme listing Pullorum as a biovar of
+   Gallinarum, and `Corvallis over Chailey` for the read `C2-C3:z4,z23:-`); the engine renames a
    twin (`Hindmarsh → Bovismorbificans`, `Bardo → Newport`) and prefers the primary
    when one row carries both names, capping the call at `medium` because a renamed
    twin is a resolved ambiguity. The Corvallis rule is the first with a scope

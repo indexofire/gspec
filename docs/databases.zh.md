@@ -343,7 +343,7 @@ cje 血清分型面板。
 顺序判定：先**逐字**查观测到的 `O:H1:H2` 抗原式——表里有的行就是判定；多个血清型
 共享同一抗原式时，取先声明的名字为表型（WHO 表把常见血清型排在前面：`C2-C3:d:1,2`
 是 Muenchen，Virginia 进入 RUNNER_UP），带 `report: all` 的 `naming_priority` 规则
-则把名字全部报出（`Panama or Houston`）。表里没有这种写法时，接着**按因子**匹配：
+则把名字全部报出（`Paratyphi C or Choleraesuis or Typhisuis`）。表里没有这种写法时，接着**按因子**匹配：
 某一行的相与检出的相只差方括号里的可选因子，就是同一个抗原——`6,7:g,m,s:-` 即
 Montevideo 的 `g,m,[p],s`，而 Rissen（`f,g`）、Oranienburg（`m,t`）不是候选。
 某家族前两名抗原**证据完全相同**时，其全部
@@ -598,10 +598,11 @@ Claibornei、Detmold 和 Typhimurium 单相变异株的判定，所以面板不�
   报告常见的那个，另一个列在 `RUNNER_UP`（`naming_priority`：Goldcoast 优先于 Brikama，
   Bovismorbificans 优先于 Hindmarsh，Newport 优先于 Bardo，Gallinarum 优先于 Pullorum——
   White-Kauffmann-Le Minor 方案把 Pullorum 列为 Gallinarum 的一个生物型，不再是独立的
-  血清型）。有两个抗原式不该由约定偏向任何一个名字，带 `report: all` 的规则把它们全部
-  报出：`9,12:l,v:1,5` 报 **`Panama or Houston`**（SISTR 靠 cgMLST 选 Panama，SeqSero2 靠
-  一张人工维护的改名表——都不是抗原证据）；`6,7:c:1,5` 报
-  **`Paratyphi C or Choleraesuis or Typhisuis`**（是哪一个要靠生化试验）。有一条规则
+  血清型）。有一个抗原式不该由约定偏向任何一个名字，带 `report: all` 的规则把它全部
+  报出：`6,7:c:1,5` 报 **`Paratyphi C or Choleraesuis or Typhisuis`**（是哪一个要靠
+  生化试验）。`9,12:l,v:1,5` 报 **Panama**：Houston 共享同一抗原式，只差溶原性的 O:1
+  因子，因此 Houston 进入 `RUNNER_UP`，备注建议在需要区分时做 O:1 凝集试验（本地分离株
+  血清学均为 Panama；SeqSero2 也把 Houston 改名为 Panama）。有一条规则
   只对“没有第二相”的读法生效（`scope: h2_absent`）：`C2-C3:z4,z23:-` 既可以由 Corvallis
   （`8,20:z4,z23:z6`）的“第二相可缺失”行到达，也可以由 Chailey（`6,8:z4,z23:e,n,z15`）的
   同类行到达，而 O 抗原只读到群，所以面板报 **Corvallis**，抗原式为 `8,[20]:z4,z23:-`，

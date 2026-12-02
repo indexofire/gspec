@@ -1630,6 +1630,36 @@ def _break_o_subfactor(
     )
 
 
+def _variant_call(
+    observed: tuple[str | None, str | None, str | None],
+    calls: Mapping[str, GeneCall],
+    document: SerotypeDocumentV2,
+) -> tuple[str | None, str, float, tuple[str, float] | None] | None:
+    """Name a formula whose serovar is decided by a biotype marker.
+
+    ``1,4,[5],12:b:-`` has no Kauffmann-White name: the WHO table gives the
+    same formula to Paratyphi B (classical, dt-) and its L(+)-tartrate
+    variant (dt+), and the H2 phase is absent in both. The engine therefore
+    consults the ``variant_checks`` block with the same allele scoring as
+    :class:`SpecialCheck` (strictly higher, on markers that clear the
+    floors). Returns None when no rule keys on the observed formula; a rule
+    that matched but has no allele evidence returns ``(None, note, 0.0,
+    None)`` so the caller can keep the honest formula and say why.
+    """
+    o, h1, h2 = observed
+    for rule in document.variant_checks:
+        if (rule.o, rule.h1, rule.h2) != (o, h1, h2):
+            continue
+        mine = _best_gene_evidence(rule.markers, calls, document)
+        theirs = _best_gene_evidence(rule.versus, calls, document)
+        if mine > 0.0 and mine > theirs:
+            return rule.positive, rule.note_positive, mine, (rule.negative, theirs)
+        if theirs > 0.0 and theirs > mine:
+            return rule.negative, rule.note_negative, theirs, (rule.positive, mine)
+        return None, rule.note_undetermined, 0.0, None
+    return None
+
+
 def _special_notes(
     phenotype: str, calls: Mapping[str, GeneCall], document: SerotypeDocumentV2
 ) -> tuple[str, ...]:
@@ -1990,6 +2020,28 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
         return result
 
     observed = (o.name, h1.name or FALLBACK_PHASE, h2.name or FALLBACK_PHASE)
+    if subspecies in (None, "enterica"):
+        variant = _variant_call(observed, calls, document)
+        if variant is not None:
+            variant_name, variant_note, variant_score, variant_other = variant
+            notes.append(variant_note)
+            if variant_name is not None:
+                final = final_formula(variant_name, confirmed=False)
+                return SchemeCall(
+                    phenotype=variant_name,
+                    antigenic_formula=final,
+                    score=round(variant_score, 4),
+                    # A name resolved by a biotype marker, not read off the
+                    # table: real evidence, resolved ambiguity (never "high").
+                    confidence="medium",
+                    components=components,
+                    runner_up=(
+                        PhenotypeScore(phenotype=variant_other[0], score=round(variant_other[1], 4))
+                        if variant_other is not None
+                        else None
+                    ),
+                    notes=tuple(notes),
+                )
     score = max(o.score, h1.score, h2.score)
     if subspecies is not None and subspecies != "enterica":
         # Non-enterica subspecies are reported by their own formula rows (the

@@ -105,7 +105,7 @@ def test_document_declares_the_expected_families() -> None:
     o = next(family for family in document.antigens if family.key == "o")
     assert len({entry.name for entry in o.entries}) == 46
     assert {entry.locus for entry in o.entries} == {"wzx", "wzy"}
-    assert len(document.formulas) == 2781
+    assert len(document.formulas) == 2779
 
 
 def test_every_formula_row_is_callable_or_marked_unreachable() -> None:
@@ -236,7 +236,7 @@ def test_the_wkl_supplement_follows_the_upstream_rows() -> None:
     with SUPPLEMENT.open(encoding="utf-8", newline="") as handle:
         lines = [line for line in handle if not line.startswith("#")]
     added = [row["serovar"] for row in csv.DictReader(lines, delimiter="\t")]
-    assert len(added) == 13
+    assert len(added) == 12
     document = _document()
     names = [row.serovar for row in document.formulas]
     assert set(names[-len(added) :]) == set(added)
@@ -473,6 +473,23 @@ def test_identical_phase_without_a_runner_up_stays_absent() -> None:
     call = evaluate_serotype(calls, document)
     assert any("H2 'l,v' repeats H1" in note for note in call.notes)
     assert not any("re-called" in note for note in call.notes)
+
+
+def test_panama_is_reported_alone_with_the_o1_recommendation() -> None:
+    """9,12:l,v:1,5 is Panama and Houston. The panel reports Panama alone (local
+    isolates were serologically confirmed as Panama and SeqSero2 renames Houston
+    to Panama) and says in the notes that only the lysogenic O:1 factor differs,
+    recommending the agglutination test rather than naming both."""
+    document = _document()
+    o = _gene("o", "D1")
+    h1 = _gene("h1", "l,v")
+    h2 = _gene("h2", "1,5")
+    calls = {o: _call(o, 99.92), h1: _call(h1, 100.0), h2: _call(h2, 100.0)}
+    call = evaluate_serotype(calls, document)
+    assert call.phenotype == "Panama"
+    assert call.runner_up is not None and call.runner_up.phenotype == "Houston"
+    assert any("O:1" in note and "agglutination" in note for note in call.notes)
+    assert not any("Panama or Houston" in note for note in call.notes)
 
 
 def test_sketch_tie_break_still_lets_the_snp_discriminator_decide_o() -> None:
