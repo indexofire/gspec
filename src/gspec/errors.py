@@ -68,6 +68,7 @@ ERROR_CODES: frozenset[str] = frozenset(
         "INVALID_GENBANK",
         "INVALID_GFF",
         "INVALID_INPUT",
+        "INVALID_READS_ALIGNER",
         "INVALID_READS_FORMAT",
         "LOCUS_WITHOUT_GENES",
         "MAKEBLASTDB_FAILED",

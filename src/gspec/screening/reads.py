@@ -8,6 +8,7 @@ from typing import Protocol
 
 from pydantic import BaseModel, Field
 
+from gspec.align.gseek import iter_short_reads, reads_aligner
 from gspec.align.minimap2_run import iter_minimap2
 from gspec.align.paf import (
     PafRecord,
@@ -249,16 +250,25 @@ def screen_reads(
     A database carrying a gspec.floors/1 sidecar additionally drops
     sub-floor alignments per gene BEFORE aggregation
     (:func:`gspec.screening.floors.apply_gene_floors`) — db-driven opt-in; a
-    floorless database is byte-identical to the pre-floors behavior."""
+    floorless database is byte-identical to the pre-floors behavior.
+
+    ``GSPEC_READS_ALIGNER`` selects the aligner: minimap2 (default, through
+    ``GSPEC_ENGINE``) or a gseek-only short-read backend (bwa-mem2,
+    bowtie2), which needs ``GSPEC_ENGINE=gseek`` and ignores ``read_type``."""
     reads2 = min_identity > 0.0 or min_mapq > 0
-    rows: Iterable[PafRecord] = iter_minimap2(
-        lanes,
-        database,
-        read_type=read_type,
-        threads=threads,
-        debug=debug,
-        nm_tags=True,
-    )
+    aligner = reads_aligner()
+    rows: Iterable[PafRecord]
+    if aligner == "minimap2":
+        rows = iter_minimap2(
+            lanes,
+            database,
+            read_type=read_type,
+            threads=threads,
+            debug=debug,
+            nm_tags=True,
+        )
+    else:
+        rows = iter_short_reads(lanes, database, backend=aligner, threads=threads, debug=debug)
     if reads2:
         rows = iter_filter_alignments(rows, min_identity=min_identity, min_mapq=min_mapq)
     floors = gene_floors(database)

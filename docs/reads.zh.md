@@ -159,6 +159,12 @@ assembly FASTA 用 `map-ont`，并在 stderr 用一行提示宣布
 assembly FASTA 要求 `map-ont`（退出码 2）。FASTQ 接受任何显式预设；测长 reads 时请
 设置它，否则比对质量会受损。
 
+## 比对器
+
+reads 默认用 minimap2 比对。`GSPEC_READS_ALIGNER=bwa-mem2` 或 `bowtie2` 可改选短读段
+比对器；两者都经可选的 gseek 引擎（`GSPEC_ENGINE=gseek`）运行，并忽略 `--read-type`。
+基因判定、指标与输出不变；见 [gseek 引擎](./gseek-engine.zh.md#short-read-aligners)。
+
 ## 指标
 
 对每个基因（数据库序列，长度 `tlen`），统计其上 mapped reads 的主比对：

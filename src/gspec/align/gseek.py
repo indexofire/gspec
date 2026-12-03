@@ -1,4 +1,4 @@
-"""Optional gseek bridge for BLAST and minimap2 execution.
+"""Optional gseek bridge for BLAST, minimap2 and short-read aligner execution.
 
 ``GSPEC_ENGINE`` selects the implementation:
 
@@ -19,10 +19,10 @@ import os
 import sys
 import tempfile
 import threading
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, Final, Literal, Protocol, TypeVar, cast
 
 from gspec.db.core import Database
 from gspec.errors import DependencyError, GspecError
@@ -222,6 +222,7 @@ class _GseekRecord(Protocol):
     mapq: int | None
     target_description: str | None
     is_primary: bool
+    is_supplementary: bool
     tags: Mapping[str, str]
 
     @property
@@ -684,11 +685,164 @@ def iter_paf_gseek(
             ) from exc
 
 
+# ---------------------------------------------------------------------------
+# Short-read aligners (bwa-mem2, bowtie2): gseek-only backends for reads mode
+# ---------------------------------------------------------------------------
+
+MINIMAP2: Final = "minimap2"
+READS_ALIGNER_ENV: Final = "GSPEC_READS_ALIGNER"
+SHORT_READ_ALIGNERS: Final[tuple[str, ...]] = ("bwa-mem2", "bowtie2")
+"""Reads aligners without a gspec legacy recipe; selected on top of GSPEC_ENGINE=gseek."""
+
+READS_ALIGNERS: Final[tuple[str, ...]] = ("minimap2", *SHORT_READ_ALIGNERS)
+
+
+def reads_aligner() -> str:
+    """The configured reads aligner: ``GSPEC_READS_ALIGNER``, minimap2 by default."""
+    raw = os.environ.get(READS_ALIGNER_ENV, MINIMAP2).strip().lower() or MINIMAP2
+    if raw not in READS_ALIGNERS:
+        raise GspecError(
+            f"unknown reads aligner {raw!r}; expected one of {list(READS_ALIGNERS)}",
+            code="INVALID_READS_ALIGNER",
+            context={READS_ALIGNER_ENV: raw},
+        )
+    return raw
+
+
+def paf_from_sam(record: _GseekRecord) -> PafRecord:
+    from gspec.align.paf import PafRecord
+
+    """Map one gseek SAM record (bwa-mem2 / bowtie2) to gspec's PAF boundary model.
+
+    SAM has no ``nmatch`` column: matching columns are ``alen - NM``. A
+    supplementary alignment is flagged 0x800 in SAM and ``tp:A:S`` in PAF, so
+    it is reported as non-primary like any PAF supplementary row.
+    """
+    tags = record.tags
+    alen = _record_int(record.aligned_length, "aligned_length")
+    nm_raw = tags.get("NM")
+    try:
+        nm = int(nm_raw) if nm_raw is not None else None
+    except ValueError as exc:
+        raise GspecError(
+            f"gseek SAM NM tag is not an integer: {nm_raw!r}",
+            code="GSEEK_RECORD_INVALID",
+            context={"tag": "NM"},
+        ) from exc
+    if nm is None:
+        raise GspecError(
+            "gseek SAM record has no NM tag; identity needs the edit count",
+            code="GSEEK_RECORD_INVALID",
+            context={"tag": "NM", "query": record.query_id, "target": record.target_id},
+        )
+    return PafRecord(
+        qname=record.query_id,
+        qlen=_record_int(record.query_length, "query_length"),
+        qstart=_record_int(record.query_start, "query_start"),
+        qend=_record_int(record.query_end, "query_end"),
+        strand="-" if record.is_reverse else "+",
+        tname=record.target_id,
+        tlen=_record_int(record.target_length, "target_length"),
+        tstart=_record_int(record.target_start, "target_start"),
+        tend=_record_int(record.target_end, "target_end"),
+        nmatch=max(0, alen - nm),
+        alen=alen,
+        mapq=_record_int(record.mapq, "mapq"),
+        is_primary=record.is_primary and not record.is_supplementary,
+        nm=nm,
+        cs=None,
+    )
+
+
+def iter_short_reads(
+    lanes: Sequence[tuple[Path, Path | None]],
+    database: Database,
+    *,
+    backend: str,
+    threads: int,
+    debug: bool = False,
+) -> Iterator[PafRecord]:
+    """Yield gspec PAF records from gseek's ``backend`` for every lane.
+
+    No preset is passed: ``-x`` presets are a minimap2 concept and both
+    planners run their own defaults. No align-only parameters either, so the
+    same mapping plans the index (built once per database by gseek's
+    content-addressed cache) and the alignment. Paired lanes run as one
+    paired invocation. The result is materialized per lane by gseek's API.
+    """
+    if backend not in SHORT_READ_ALIGNERS:
+        raise GspecError(
+            f"unknown short-read aligner {backend!r}; expected one of {list(SHORT_READ_ALIGNERS)}",
+            code="INVALID_READS_ALIGNER",
+            context={READS_ALIGNER_ENV: backend},
+        )
+    if engine().mode.value == "legacy":
+        raise DependencyError(
+            f"{READS_ALIGNER_ENV}={backend} requires GSPEC_ENGINE=gseek: gspec has no legacy "
+            "recipe for that aligner (minimap2 is the legacy one)",
+            code="MISSING_DEPENDENCY",
+            context={"aligner": backend, "engine": "gseek"},
+        )
+    gseek = _gseek()
+    from gseek.errors import ToolNotFoundError
+
+    ref_kwargs: dict[str, object] = {}
+    target_refs: tuple[InputRef, ...] | None = (
+        cached_target_refs(database) if supports_api_refs(gseek) else None
+    )
+    if target_refs is not None:
+        ref_kwargs["target_refs"] = target_refs
+    session = _session()
+    session_kwargs: dict[str, object] = {}
+    if session is not None:
+        session_kwargs = {
+            "resolver": session.resolver,
+            "executor": session.executor,
+            "store": session.store,
+        }
+    for r1, r2 in lanes:
+        query: tuple[Path, ...] = (r1,) if r2 is None else (r1, r2)
+        if debug:
+            print(f"gspec: gseek {backend}: reads={r1}", file=sys.stderr)
+        try:
+            result = gseek.align(
+                backend=backend,
+                query=query,
+                target=database.sequences_path,
+                paired=r2 is not None,
+                threads=threads,
+                index="auto",
+                record_manifest=False,
+                **session_kwargs,
+                **ref_kwargs,
+            )
+        except ToolNotFoundError as exc:
+            raise DependencyError(
+                f"required binary not found on PATH: {backend}",
+                code="MISSING_DEPENDENCY",
+                context={"binary": backend, "backend": backend},
+            ) from exc
+        except Exception as exc:
+            raise GspecError(
+                f"gseek {backend} failed: {exc}",
+                code="GSEEK_FAILED",
+                context={"backend": backend},
+            ) from exc
+        for record in result.records:
+            yield paf_from_sam(record)
+
+
 __all__ = [
+    "READS_ALIGNERS",
+    "READS_ALIGNER_ENV",
+    "SHORT_READ_ALIGNERS",
     "batch_supported",
     "engine",
     "engine_mode",
     "iter_paf_gseek",
+    "iter_short_reads",
+    "paf_from_sam",
+    "reads_aligner",
     "run_blast_gseek",
     "run_blast_many_gseek",
 ]

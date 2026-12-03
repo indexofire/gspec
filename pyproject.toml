@@ -41,9 +41,11 @@ gspec = "gspec.cli:app"
 gspec-mcp = "gspec.mcp.server:main"
 
 [project.optional-dependencies]
-# Floor for the alignment engine (`GSPEC_ENGINE=gseek`) and for in-silico PCR
-# (composite `pcr` stages, which need `gseek.read_primers` — 0.10.5).
-gseek = ["gseek>=0.10.5"]
+# Floor for the alignment engine (`GSPEC_ENGINE=gseek`), for in-silico PCR
+# (composite `pcr` stages, which need `gseek.read_primers` — 0.10.5) and for
+# the short-read aligners of reads mode (`GSPEC_READS_ALIGNER=bwa-mem2` /
+# `bowtie2`, first shipped in 0.10.6).
+gseek = ["gseek>=0.10.6"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/gspec"]

@@ -4,6 +4,15 @@
 
 ### Added
 
+- **Short-read aligners for reads mode.** `GSPEC_READS_ALIGNER=bwa-mem2` | `bowtie2`
+  screens reads with gseek's short-read backends instead of minimap2 (the default). Both
+  are gseek-only — there is no legacy recipe — so they need `GSPEC_ENGINE=gseek`;
+  `legacy` raises a typed `MISSING_DEPENDENCY` and an unknown value the new
+  `INVALID_READS_ALIGNER`. SAM rows map onto the PAF boundary model (`nmatch = alen -
+  NM`), so aggregation, the gspec.reads/2 filter and the output contract are unchanged;
+  the cluster engine keeps minimap2 (it consumes `cs`). The gseek floor moves to
+  `>=0.10.6`, the first release with these backends.
+
 - **`1,4,[5],12:b:-` is named from its d-tartrate allele, and the allele is one base.**
   The WHO table gives that formula no serovar name (the H2 phase is absent in both
   organisms it describes); the `gntR`/STM3356 SNP splits it into *Paratyphi B* var.

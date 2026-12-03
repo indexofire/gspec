@@ -23,6 +23,7 @@ returns the legacy result.
 | Contig screening BLAST | `blastn`/`blastx` + tabular parser | `gseek.align(backend="blast")` |
 | Protein screening | `blastx -task blastx-fast` | `gseek.align(backend="blast", task="blastx-fast")` |
 | Reads screening | streaming `minimap2` PAF | `gseek.align(backend="minimap2")` |
+| Reads screening, short-read aligner (`GSPEC_READS_ALIGNER`) | — (no legacy recipe) | `gseek.align(backend="bwa-mem2")` / `"bowtie2"` |
 | Cluster screening | `minimap2 -x asm20 --cs` | `gseek.align(backend="minimap2", preset="asm20", cs=True)` |
 
 For gene BLAST the bridge hands gseek the search the panel asked for: `blast_task`
@@ -45,6 +46,31 @@ subject IDs are kept by gseek, and CARD's >255-character target names use a
 direct FASTA target (`index="none"`) because minimap2's `.mmi` index replaces
 such names with numeric sequence indices.
 
+## Short-read aligners for reads mode
+
+Reads mode normally aligns with minimap2. `GSPEC_READS_ALIGNER` selects a short-read
+aligner instead:
+
+```bash
+GSPEC_READS_ALIGNER=minimap2   # default: follows GSPEC_ENGINE like every other path
+GSPEC_READS_ALIGNER=bwa-mem2   # gseek backend only
+GSPEC_READS_ALIGNER=bowtie2    # gseek backend only
+```
+
+`bwa-mem2` and `bowtie2` exist in gspec only as gseek backends: there is no legacy
+subprocess recipe to switch to, so they require `GSPEC_ENGINE=gseek` (the default
+`legacy` raises a typed `MISSING_DEPENDENCY` that says so) and an unknown value raises
+`INVALID_READS_ALIGNER`. gseek builds the database's index once and reuses it from its
+content-addressed cache; the aligners run their own defaults (`--read-type` is a minimap2
+preset and is ignored), and only primary alignments are produced.
+
+Their SAM rows are mapped onto gspec's PAF boundary model (`nmatch = alen - NM`), so
+aggregation, the gspec.reads/2 identity filter and the output contract are the same
+code as for minimap2. One reporting difference: SAM aligners drop the `/1` `/2` mate
+suffix, so `reads_mapped` counts read *names* — pairs, for paired input — exactly as
+minimap2 already does on Illumina 1.8 headers. The cluster engine consumes minimap2's
+`cs` walk and always uses minimap2.
+
 ## Install
 
 gspec requires Python >= 3.12, and every supported environment includes
@@ -54,7 +80,7 @@ gseek:
 pip install "gspec[gseek]"
 ```
 
-The pixi `default` environment (with the `py312` feature) uses Python 3.12 and includes `gseek>=0.10.5`. Without gseek, `GSPEC_ENGINE=gseek` raises a
+The pixi `default` environment (with the `py312` feature) uses Python 3.12 and includes `gseek>=0.10.6`. Without gseek, `GSPEC_ENGINE=gseek` raises a
 typed `MISSING_DEPENDENCY` error; `legacy` and all existing commands are
 unaffected.
 
@@ -125,4 +151,5 @@ The bridge has unit coverage for `GSPEC_ENGINE`, coordinate/strand mapping,
 protein task selection, PAF/NM/cs tags, dispatch, and shadow fallback. Real
 parity tests build tiny nucleotide/protein BLAST databases and a minimap2
 target, then compare legacy and gseek rows exactly; they skip when gseek or the
-external binaries are missing.
+external binaries are missing. The short-read aligners are checked the same way
+against minimap2 on the tiled `tetx` reads (`tests/test_short_reads_integration.py`).

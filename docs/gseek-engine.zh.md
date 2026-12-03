@@ -21,6 +21,7 @@ GSPEC_ENGINE=shadow   # 两套都跑，记录粗粒度差异，返回 legacy
 | contig 筛查 BLAST | `blastn`/`blastx` + 表格解析 | `gseek.align(backend="blast")` |
 | 蛋白筛查 | `blastx -task blastx-fast` | `gseek.align(backend="blast", task="blastx-fast")` |
 | reads 筛查 | 流式 `minimap2` PAF | `gseek.align(backend="minimap2")` |
+| reads 筛查，短读段比对器（`GSPEC_READS_ALIGNER`） | —（没有 legacy 配方） | `gseek.align(backend="bwa-mem2")` / `"bowtie2"` |
 | cluster 筛查 | `minimap2 -x asm20 --cs` | `gseek.align(backend="minimap2", preset="asm20", cs=True)` |
 
 基因 BLAST 方面，桥接层把面板要求的搜索原样交给 gseek：`screen.json` 里的 `blast_task` 与
@@ -38,6 +39,28 @@ reads/cluster 消费者会聚合/排序，最终报告不变。bridge 还保留�
 名改用直接 FASTA target（`index="none"`），因为 minimap2 的 `.mmi` 索引会把
 这类名称替换成数字序号。
 
+## reads 模式的短读段比对器 {#short-read-aligners}
+
+reads 模式默认用 minimap2 比对。`GSPEC_READS_ALIGNER` 可以改选短读段比对器：
+
+```bash
+GSPEC_READS_ALIGNER=minimap2   # 默认：与其他路径一样遵循 GSPEC_ENGINE
+GSPEC_READS_ALIGNER=bwa-mem2   # 仅 gseek 后端
+GSPEC_READS_ALIGNER=bowtie2    # 仅 gseek 后端
+```
+
+`bwa-mem2` 与 `bowtie2` 在 gspec 中只作为 gseek 后端存在：没有可切换的 legacy 子进程
+配方，因此要求 `GSPEC_ENGINE=gseek`（在默认的 `legacy` 下抛出说明原因的类型化
+`MISSING_DEPENDENCY`），非法值抛出 `INVALID_READS_ALIGNER`。gseek 只为数据库构建一次
+索引，并从内容寻址缓存复用；两个比对器使用各自的默认参数（`--read-type` 是 minimap2
+的预设，会被忽略），且只产生 primary 比对。
+
+它们的 SAM 行被映射到 gspec 的 PAF 边界模型（`nmatch = alen - NM`），因此聚合、
+gspec.reads/2 的 identity 过滤与输出契约都和 minimap2 走同一套代码。有一处报告上的
+差异：SAM 比对器会去掉 mate 的 `/1`、`/2` 后缀，所以 `reads_mapped` 统计的是读段
+*名字*——双端输入即配对数——这与 minimap2 在 Illumina 1.8 表头上的行为一致。cluster
+引擎消费 minimap2 的 `cs` 走查，始终使用 minimap2。
+
 ## 安装
 
 gspec 要求 Python >= 3.12，所有支持的环境都包含 gseek：
@@ -46,7 +69,7 @@ gspec 要求 Python >= 3.12，所有支持的环境都包含 gseek：
 pip install "gspec[gseek]"
 ```
 
-pixi 的 `default` 环境（启用 `py312` feature）使用 Python 3.12，并包含 `gseek>=0.10.5`。
+pixi 的 `default` 环境（启用 `py312` feature）使用 Python 3.12，并包含 `gseek>=0.10.6`。
 没有 gseek 时，`GSPEC_ENGINE=gseek` 会抛类型化的 `MISSING_DEPENDENCY` 错误；
 `legacy` 和所有现有命令不受影响。
 
@@ -102,3 +125,5 @@ pixi 的 `default` 环境（启用 `py312` feature）使用 Python 3.12，并包
 bridge 单测覆盖 `GSPEC_ENGINE`、坐标/链方向映射、蛋白任务选择、PAF/NM/cs
 标签、分派和 shadow 回退。真实 parity 测试会构建小型核酸/蛋白 BLAST 数据库
 和 minimap2 target，逐行比较 legacy 与 gseek；缺少 gseek 或外部二进制时 skip。
+短读段比对器用平铺的 `tetx` 读段与 minimap2 做同样的对照
+（`tests/test_short_reads_integration.py`）。

@@ -167,6 +167,13 @@ When `--read-type` is omitted, the preset is resolved from the detected input: `
 usage error: assembly FASTA requires `map-ont` (exit 2). Any explicit preset is accepted for
 FASTQ; set it for long reads or mapping quality suffers.
 
+## Aligner
+
+Reads are aligned with minimap2. `GSPEC_READS_ALIGNER=bwa-mem2` or `bowtie2` selects a
+short-read aligner instead; both run through the optional gseek engine
+(`GSPEC_ENGINE=gseek`) and ignore `--read-type`. Gene calls, metrics and output are the
+same; see [gseek engine](./gseek-engine.md#short-read-aligners-for-reads-mode).
+
 ## Metrics
 
 For each gene (the db sequence, length `tlen`), over the primary alignments of mapped reads:
