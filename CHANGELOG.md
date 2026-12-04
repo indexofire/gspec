@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-04
+
 ### Added
 
 - **`gspec db setup --force/-F` re-materializes installed bundled databases from the
