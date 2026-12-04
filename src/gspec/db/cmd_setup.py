@@ -4,8 +4,11 @@ With no selection, creates a missing datadir, materializes bundled databases
 that are not installed, then rebuilds the BLAST index for every database under
 the datadir. ``--db/-d NAME`` restricts the work to named databases (a missing
 provider is fetched, a missing bundle materialized); ``--all/-a`` explicitly
-selects every installed/bundled database. ``--json`` emits the
-``gspec.dbsetup/1`` receipt; ``--no-bundles`` skips bundle materialization.
+selects every installed/bundled database. ``--force/-F`` re-materializes
+installed bundled databases from the wheel — the way to pick up a new panel a
+gspec release ships under the same name, which a plain setup deliberately does
+not do. ``--json`` emits the ``gspec.dbsetup/1`` receipt; ``--no-bundles``
+skips bundle materialization.
 """
 
 from pathlib import Path
@@ -40,6 +43,16 @@ from gspec.errors import usage_fail
 @quiet_option()
 @click.option("--debug", "-v", is_flag=True, help="Echo external command lines to stderr.")
 @click.option(
+    "--force",
+    "-F",
+    "force",
+    is_flag=True,
+    help=(
+        "Re-materialize installed bundled databases from the wheel (pick up a"
+        " new bundle snapshot a gspec release ships under the same name)."
+    ),
+)
+@click.option(
     "--no-bundles",
     "-B",
     is_flag=True,
@@ -59,6 +72,7 @@ def db_setup_command(
     quiet: bool,
     debug: bool,
     no_bundles: bool,
+    force: bool,
     as_json: bool,
 ) -> None:
     """Set up all databases, or only the selected --db NAME(s), under the datadir.
@@ -79,6 +93,7 @@ def db_setup_command(
             debug=debug,
             quiet=quiet or as_json,
             bundles=not no_bundles,
+            refresh=force,
             names=None if selected_all else names,
         )
         if as_json:

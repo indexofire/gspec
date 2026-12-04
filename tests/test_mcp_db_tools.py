@@ -10,6 +10,7 @@ tmp_path datadirs only.
 
 import json
 import random
+import shutil
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from io import StringIO
@@ -502,3 +503,26 @@ def test_db_build_forwards_typing_and_floors(tmp_path: Path) -> None:
     assert manifest.typing_schema == "gspec.typing/2"
     assert (datadir / "typed" / "typing.json").is_file()
     assert (datadir / "typed" / "floors.json").is_file()
+
+
+def test_db_setup_tool_takes_force_and_refuses_a_non_bundled_name(
+    tmp_path: Path,
+) -> None:
+    """The MCP setup tool exposes --force: it refreshes bundled databases from
+    the wheel and refuses a database installed from elsewhere with the same
+    USAGE_ERROR envelope the CLI carries."""
+    from gspec.mcp.schemas import TOOLS
+
+    (setup,) = [json.loads(json.dumps(tool)) for tool in TOOLS if tool["name"] == "db_setup"]
+    assert setup["inputSchema"]["properties"]["force"] == {"type": "boolean", "default": False}
+    datadir = tmp_path / "fixture"
+    shutil.copytree(Path(__file__).parent / "data" / "db", datadir)
+    is_error, text = call_tool(
+        "db_setup", {"force": True, "names": ["tinyamr"], "datadir": str(datadir)}
+    )
+    assert is_error
+    envelope = json.loads(text)
+    assert (
+        envelope["code"] == "USAGE_ERROR"
+        and "refreshes bundled databases only" in envelope["message"]
+    )

@@ -123,8 +123,10 @@ TOOLS: list[dict[str, object]] = [
         "Bootstrap the datadir, materialize bundled databases, and rebuild BLAST"
         " indices (gspec.dbsetup/1). names selects databases (missing providers are"
         " fetched, missing bundles materialized); no_bundles skips bundled"
-        " materialization and indexes only what is already installed.",
-        dict(datadir=_STR, no_bundles=_FLAG, names=_FILES),
+        " materialization and indexes only what is already installed; force"
+        " re-materializes installed bundled databases from the wheel (a new"
+        " bundle snapshot under the same name).",
+        dict(datadir=_STR, no_bundles=_FLAG, force=_FLAG, names=_FILES),
     ),
     _tool_entry(
         "db_fetch",

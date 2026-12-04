@@ -376,3 +376,80 @@ def test_setup_named_provider_fetches_then_indexes(
     assert document["fetched"] == [name]
     assert [entry["db"] for entry in document["databases"]] == [name]
     assert (datadir / name / "sequences").is_file()
+
+
+def test_force_refreshes_an_installed_bundle_from_the_wheel(tmp_path: Path) -> None:
+    """Given an installed bundled database whose sidecar was edited and whose
+    floors deleted, When `db setup -d NAME --force` runs, Then it is rebuilt
+    from the wheel's own copy — the sidecar restored, the deleted file back —
+    and the receipt names it in `refreshed`, not `materialized`."""
+    from gspec.db.bundled import find_bundled
+
+    datadir = tmp_path / "dd"
+    built = runner.invoke(
+        app, ["db", "setup", "-d", "lmo_sero", "--quiet", "--datadir", str(datadir)]
+    )
+    assert built.exit_code == 0, built.stderr
+    bundled = find_bundled("lmo_sero")
+    assert bundled is not None and bundled.typing_path is not None
+    typing = datadir / "lmo_sero" / "typing.json"
+    typing.write_text('{"schema": "tampered"}', encoding="utf-8")
+    floors = bundled.floors_path
+    installed_floors = datadir / "lmo_sero" / "floors.json"
+    if floors is not None and installed_floors.is_file():
+        installed_floors.unlink()
+
+    out = runner.invoke(
+        app, ["db", "setup", "-d", "lmo_sero", "--force", "--json", "--datadir", str(datadir)]
+    )
+    assert out.exit_code == 0, out.stderr
+    document = json.loads(out.stdout)
+    assert document["refreshed"] == ["lmo_sero"] and document["materialized"] == []
+    assert typing.read_bytes() == bundled.typing_path.read_bytes()
+    assert installed_floors.is_file() == (floors is not None)
+    # nothing is left behind by the staged swap (the per-database lock file is
+    # persistent by design; the refresh/backup directories are not)
+    assert not [
+        p
+        for p in datadir.iterdir()
+        if p.name.startswith((".gspec-txn.refresh.", ".gspec-txn.backup."))
+    ]
+
+
+def test_force_on_a_non_bundled_database_is_a_usage_error(tmp_path: Path) -> None:
+    """--force has no wheel source for a database installed from elsewhere:
+    the named provider/local database is refused with the documented code."""
+    datadir = make_datadir(tmp_path)
+    result = runner.invoke(
+        app, ["db", "setup", "-d", "tinyamr", "--force", "--datadir", str(datadir)]
+    )
+    assert result.exit_code == 2
+    assert json.loads(result.stderr.splitlines()[-1])["code"] == "USAGE_ERROR"
+    assert "refreshes bundled databases only" in result.stderr
+
+
+def test_force_with_no_selection_refreshes_installed_bundles_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A bare `db setup --force` refreshes the installed bundled databases and
+    leaves a local one alone (the wheel's roster is narrowed here so the test
+    does not materialize every bundle)."""
+    datadir = make_datadir(tmp_path)
+    built = runner.invoke(
+        app, ["db", "setup", "-d", "lmo_sero", "--quiet", "--datadir", str(datadir)]
+    )
+    assert built.exit_code == 0, built.stderr
+    monkeypatch.setattr("gspec.db.setup_ops.bundled_names", lambda: ["lmo_sero"])
+    local = datadir / "tinyamr"
+    marker = local / "keep-me.txt"
+    marker.write_text("local", encoding="utf-8")
+    sequences_before = (local / "sequences").read_bytes()
+
+    out = runner.invoke(app, ["db", "setup", "--force", "--json", "--datadir", str(datadir)])
+    assert out.exit_code == 0, out.stderr
+    document = json.loads(out.stdout)
+    assert document["refreshed"] == ["lmo_sero"]
+    assert {entry["db"] for entry in document["databases"]} == {"lmo_sero", "tinyamr"}
+    # the local database was reindexed in place, not rebuilt from the wheel
+    assert marker.read_text(encoding="utf-8") == "local"
+    assert (local / "sequences").read_bytes() == sequences_before

@@ -106,6 +106,14 @@ entrypoint 和 agent 工作流。
 数据库重建 BLAST 索引。已经安装的内置库（有 manifest）不会被重复物化；所有发现的
 数据库都会就地重建索引，因此它既是首次引导命令，也是修复命令。
 
+**更新代码不会改动数据目录。** 已安装的内置库会保留它物化时的那份面板——几个月前装的
+`sen_sero` 会一直是那时的抗原式表、那时的 sidecar，也没有 sketch 库，无论代码多新。
+`gspec db info -d NAME` 同时显示两个日期（`SNAPSHOT` 来自 wheel，`FETCHED_AT` 来自
+已安装的 manifest）；wheel 已经更新时，用 `gspec db setup -d NAME --force` 从 wheel 自带
+的副本重新物化（先在同级暂存再换入；就地改过的 sidecar 会被替换；自己的 sketch 库应放在
+数据目录之外，用 `--mash-library` 指定）。不带选择的 `db setup --force` 刷新所有已安装的
+内置库；provider 数据库仍用 `db fetch -d NAME --force` 刷新。
+
 显式选择数据库：
 
 ```bash
@@ -124,6 +132,7 @@ provider 先走正常 `db fetch` 流程下载，再建索引。既未安装也�
 |---|---|
 | `--all`、`-a` | 设置全部已安装/内置数据库（不下载 provider） |
 | `--db`、`-d NAME` | 设置 NAME（可重复）；缺失 provider 会下载，缺失内置库会物化 |
+| `--force`、`-F` | 从 wheel 重新物化已安装的内置库（取得新的 bundle 快照）；非内置库名会报用法错误 |
 | `--datadir`、`-D PATH` | 使用指定数据目录，而不是解析出的默认目录 |
 | `--no-bundles`、`-B` | 跳过内置库物化（显式指定的 provider 仍可下载） |
 | `--json`、`-J` | 在 stdout 输出一份 `gspec.dbsetup/1` 回执，并抑制进度信息 |

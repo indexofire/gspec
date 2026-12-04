@@ -8,6 +8,9 @@ then rebuild the index for every discovered database. The returned
 emitted by ``db setup --json``.
 """
 
+import os
+import shutil
+import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Literal
@@ -18,7 +21,8 @@ from gspec import paths
 from gspec.db import core as db
 from gspec.db.bundled import bundled_names, materialize_bundled
 from gspec.db.core import validate_database_name
-from gspec.errors import DatabaseError
+from gspec.db.txn import TXN_PREFIX
+from gspec.errors import DatabaseError, UsageError
 from gspec.paths import manifest_path
 from gspec.proctools import note
 
@@ -41,6 +45,41 @@ class DbSetupDocument(BaseModel, frozen=True):
     materialized: tuple[str, ...]
     fetched: tuple[str, ...]
     databases: tuple[DbSetupEntry, ...]
+    #: Installed bundled databases re-materialized from the wheel (``--force``).
+    refreshed: tuple[str, ...] = ()
+
+
+def refresh_bundled(name: str, root: Path, *, quiet: bool = False) -> None:
+    """Re-materialize an installed bundled database from the wheel.
+
+    A code update never touches the datadir, so an installed bundle keeps the
+    panel it was materialized from: a ``sen_sero`` installed from an older
+    wheel keeps that formula table and those sidecars, however new the code
+    is. This rebuilds the directory from the wheel's own copy — staged beside
+    it and swapped in, the installed directory kept aside until the new one is
+    published — and so is the way to pick up a new bundle snapshot under the
+    same name. Sidecars edited in place are replaced with the wheel's; a
+    sketch library of your own belongs outside the datadir and is named with
+    ``--mash-library``.
+    """
+    root = root.resolve()
+    target = root / name
+    staging = Path(tempfile.mkdtemp(prefix=f"{TXN_PREFIX}refresh.{name}.", dir=root))
+    backup = root / f"{TXN_PREFIX}backup.{name}.{os.getpid()}"
+    note(quiet, f"refreshing bundled database {name} from the wheel")
+    try:
+        materialize_bundled(name, staging, quiet=quiet)
+        if target.exists():
+            os.replace(target, backup)
+        os.replace(staging / name, target)
+    except BaseException:
+        if backup.exists() and not target.exists():
+            os.replace(backup, target)
+        raise
+    else:
+        shutil.rmtree(backup, ignore_errors=True)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
 
 
 def perform_setup(
@@ -50,6 +89,7 @@ def perform_setup(
     quiet: bool = False,
     bundles: bool = True,
     fetch: bool = True,
+    refresh: bool = False,
     names: Sequence[str] | None = None,
 ) -> DbSetupDocument:
     """Bootstrap and index the datadir, returning the setup receipt.
@@ -63,11 +103,18 @@ def perform_setup(
     ``fetch`` is true. A name that is none of those is a
     ``DATABASE_NOT_FOUND``. Progress goes to stderr through
     :func:`gspec.proctools.note` and is silenced by ``quiet``.
+
+    ``refresh`` re-materializes installed bundled databases from the wheel
+    (:func:`refresh_bundled`) instead of leaving them untouched — the way to
+    pick up the panel a new gspec release ships under the same name. It applies
+    to bundled databases only: naming an installed provider with it is a usage
+    error (``db fetch -d NAME --force`` refreshes a provider).
     """
     root = paths.ensure_datadir(datadir)
     selected = list(names) if names else None
     materialized: list[str] = []
     fetched: list[str] = []
+    refreshed: list[str] = []
 
     if selected is None:
         if bundles:
@@ -75,6 +122,9 @@ def perform_setup(
                 if not manifest_path(root / bundled_name).is_file():
                     materialize_bundled(bundled_name, root, quiet=quiet)
                     materialized.append(bundled_name)
+                elif refresh:
+                    refresh_bundled(bundled_name, root, quiet=quiet)
+                    refreshed.append(bundled_name)
         infos = db.list_databases(root, reindex=True, debug=debug)
     else:
         # Deduplicate while preserving the caller's order; validate every
@@ -102,6 +152,16 @@ def perform_setup(
             )
         for name in selected:
             if name in installed:
+                if refresh and name not in bundled:
+                    raise UsageError(
+                        f"--force refreshes bundled databases only: {name!r} is installed"
+                        " from elsewhere (`db fetch -d NAME --force` refreshes a provider)",
+                        code="USAGE_ERROR",
+                        context={"db": name},
+                    )
+                if refresh and name in bundled:
+                    refresh_bundled(name, root, quiet=quiet)
+                    refreshed.append(name)
                 continue
             if name in bundled and bundles:
                 materialize_bundled(name, root, quiet=quiet)
@@ -139,6 +199,7 @@ def perform_setup(
         datadir=str(root),
         materialized=tuple(materialized),
         fetched=tuple(fetched),
+        refreshed=tuple(refreshed),
         databases=tuple(
             DbSetupEntry(db=info.name, records=info.n_sequences, dbtype=info.dbtype)
             for info in infos

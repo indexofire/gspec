@@ -323,6 +323,7 @@ def _tool_db_setup(arguments: dict[str, Any]) -> str:
         _optional_path(arguments, "datadir"),
         quiet=True,
         bundles=not _flag(arguments, "no_bundles"),
+        refresh=_flag(arguments, "force"),
         names=names or None,
     )
     return document.model_dump_json(by_alias=True)

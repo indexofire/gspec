@@ -4,6 +4,17 @@
 
 ### Added
 
+- **`gspec db setup --force/-F` re-materializes installed bundled databases from the
+  wheel.** A code update never touches the datadir, so a bundled panel installed from an
+  older wheel keeps its old content for ever — the practical case: `~/.local/share/gspec`
+  still held a `sen_sero` from before the panel was renamed (`sen_sero_sistr`), so
+  `gspec screen -d sen_sero` screened with the old panel while the new one sat beside it
+  under the old name. `--force` rebuilds the installed directory from the wheel's own
+  copy, staged beside it and swapped in; a bare `db setup --force` refreshes every
+  installed bundle; a non-bundled name with `--force` is a `USAGE_ERROR` (providers keep
+  `db fetch --force`). The `gspec.dbsetup/1` receipt gains `refreshed` (additive), and
+  `db info` already shows `SNAPSHOT` (the wheel's date) beside `FETCHED_AT` (when the
+  installed copy was built), so staleness is visible.
 - **Short-read aligners for reads mode.** `GSPEC_READS_ALIGNER=bwa-mem2` | `bowtie2`
   screens reads with gseek's short-read backends instead of minimap2 (the default). Both
   are gseek-only — there is no legacy recipe — so they need `GSPEC_ENGINE=gseek`;

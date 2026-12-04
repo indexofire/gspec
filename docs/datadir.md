@@ -116,6 +116,16 @@ already-installed bundle (manifest present) is left untouched; every discovered
 database is reindexed in place, so the command is a repair path as well as a first-run
 path.
 
+**A code update never touches the datadir.** An installed bundle keeps the panel it was
+materialized from — a `sen_sero` installed months ago keeps that formula table, those
+sidecars and no sketch library, however new the code is. `gspec db info -d NAME` shows
+both dates (`SNAPSHOT` from the wheel, `FETCHED_AT` from the installed manifest); when
+the wheel has moved on, `gspec db setup -d NAME --force` re-materializes the installed
+database from the wheel's own copy (staged and swapped in; sidecars edited in place are
+replaced, and a sketch library of your own belongs outside the datadir, named with
+`--mash-library`). A bare `db setup --force` refreshes every installed bundle. For a
+provider database the refresh path stays `db fetch -d NAME --force`.
+
 Select databases explicitly:
 
 ```bash
@@ -136,6 +146,7 @@ anything is written.
 |---|---|
 | `--all`, `-a` | Set up every installed/bundled database (never fetches providers) |
 | `--db`, `-d NAME` | Set up NAME (repeatable); missing providers are fetched, missing bundles materialized |
+| `--force`, `-F` | Re-materialize installed bundled databases from the wheel (pick up a new bundle snapshot); a non-bundled name is a usage error |
 | `--datadir`, `-D PATH` | Use PATH instead of the resolved datadir |
 | `--no-bundles`, `-B` | Skip bundled materialization (named providers may still be fetched) |
 | `--json`, `-J` | Print one `gspec.dbsetup/1` receipt on stdout and suppress progress |
