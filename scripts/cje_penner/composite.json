@@ -1,0 +1,81 @@
+{
+  "schema": "gspec.composite/1",
+  "name": "cje_penner",
+  "fallback": "untypeable (atypical/novel CPS locus or non-jejuni)",
+  "stages": [
+    {
+      "name": "locus",
+      "db": "cje_cpsv2",
+      "scheme": "penner_cps_v2",
+      "tier": "A",
+      "min_score": 0.0
+    },
+    {
+      "name": "pcr",
+      "kind": "pcr",
+      "db": "primers",
+      "tier": "PCR",
+      "primers": "cje_penner_primers.tsv",
+      "max_mismatches": 2,
+      "rules": [
+        {
+          "when": ["HS4c"],
+          "products": [{"name": "Mu_HS4B", "min_size": 625, "max_size": 680}],
+          "set": "HS4c (HS16/64*)",
+          "notes": ["HS4B PCR positive; genomic subtype, not serological type"]
+        },
+        {
+          "when": ["HS45c"],
+          "products": [{"name": "Mu_HS32", "min_size": 400, "max_size": 440}],
+          "set": "HS45c (HS32*)",
+          "notes": ["HS32 band; HS8 is a documented cross-band"]
+        },
+        {
+          "when": ["HS45c"],
+          "products": [{"name": "Mu_HS60", "min_size": 220, "max_size": 260}],
+          "set": "HS45c (HS60*)",
+          "notes": ["HS60 band"]
+        },
+        {
+          "when": ["HS45c"],
+          "products": [{"name": "Mu_HS45", "min_size": 110, "max_size": 150}],
+          "set": "HS45c (HS45*)",
+          "notes": ["HS45 band alone"]
+        },
+        {
+          "when": ["HS15c"],
+          "products": [{"name": "Mu_HS58", "min_size": 70, "max_size": 120}],
+          "set": "HS15c (HS58*)",
+          "notes": ["HS58 band"]
+        },
+        {
+          "when": ["HS1c"],
+          "products": [{"name": "Mu_HS1", "min_size": 590, "max_size": 630}],
+          "set": "HS1c (HS1*)",
+          "notes": ["HS1 band"]
+        },
+        {
+          "when": ["HS1c"],
+          "products": [{"name": "Mu_HS44", "min_size": 140, "max_size": 160}],
+          "set": "HS1c (HS44*)",
+          "notes": ["HS44 band"]
+        },
+        {
+          "when": ["HS5_31c"],
+          "products": [
+            {"name": "Mu_HS31", "min_size": 830, "max_size": 890},
+            {"name": "Mu_HS15", "min_size": 300, "max_size": 400}
+          ],
+          "set": "HS5_31c (HS31*)",
+          "notes": ["HS15 band marks HS31"]
+        },
+        {
+          "when": ["HS5_31c"],
+          "products": [{"name": "Mu_HS31", "min_size": 830, "max_size": 890}],
+          "set": "HS5_31c (HS5*)",
+          "notes": ["HS5/31 band alone"]
+        }
+      ]
+    }
+  ]
+}

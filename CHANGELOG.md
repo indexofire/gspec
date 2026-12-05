@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`cje_penner`: a two-stage *C. jejuni* Penner recipe (`cje_cpsv2` locus +
+  Poly 2015 PCR).** `scripts/cje_penner/build.py` materializes the bundled
+  `cje_cpsv2`/`cje_cps` panels when needed and installs a self-contained
+  composite whose `locus` stage gives the conservative CjejuniTyper category
+  and whose `pcr` stage refines it with the Poly 2015 primer table
+  (`HS4c (HS16/64*)`, `HS45c (HS32*)`, `HS15c (HS58*)`, `HS1c (HS44*)`,
+  `HS5_31c (HS31*)`). The recipe is assembly-only by design; FASTQ keeps the
+  amplicon-level `cje_cps` path. Provenance, primer windows, expected calls and
+  caveats are in `scripts/cje_penner/README.md`; a synthetic end-to-end test
+  builds the composite from the wheel and pins the bracket calls.
+
+### Fixed
+
+- **`cje_cps` now calls HS31 and accepts the HS8 cross-band in HS32.** Poly et al.
+  2015 Table 4 defines HS31 as `Mu_HS15` (325 bp) plus `Mu_HS5/31` (857 bp), and
+  HS32 as `Mu_HS8` (342 bp) plus `Mu_HS45` (129 bp) plus `Mu_HS32` (420 bp). The
+  bundled `penner_cps` scheme had no HS31 rule (the `HS5/31` rule matched only the
+  HS5 pattern, `HS45` + `HS5/31`), and the HS32 rule excluded `HS8`, so a real
+  HS32 carrier with the documented cross-band fell to `untypeable`. Both patterns
+  are now represented; the new tests pin HS31, HS32 with and without HS8, and the
+  HS1/HS44 bands.
+
 ## [0.11.1] - 2026-12-04
 
 ### Added

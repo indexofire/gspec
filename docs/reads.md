@@ -704,6 +704,28 @@ Detected 2 present genes in /tmp/gspec-demo/assembly.fa
 (The `assembly FASTA detected`, `Screening reads:`, and `Detected ...` lines are stderr;
 `--quiet` silences the note and the chatter, leaving stdout byte-identical.)
 
+### *C. jejuni* CPS: amplicons on reads, loci on assembly
+
+The Penner CPS panel makes the input-kind distinction visible. `cje_cps` is
+the reads-capable amplicon panel: it reports the amplicon pattern (`HS16`,
+`HS31`, `HS32`, …) at amplicon level. `cje_cpsv2` is the full-locus assembly
+panel, and the two-stage assembly recipe (`cje_cpsv2` + Poly 2015 PCR) reports
+the conservative category with an optional bracket (`HS4c (HS16/64*)`). A reads
+table cannot produce that bracket: the full-locus call needs a 15–42 kb locus,
+and the PCR stage needs a sequence to scan for primer products.
+
+```console
+# reads: amplicon-level
+$ gspec screen -d cje_cps -1 R1.fq.gz -2 R2.fq.gz -f json
+
+# assembly: full-locus + PCR bracket
+$ gspec screen -d cje_penner assembly.fna -f json
+```
+
+To obtain the assembly-level call from FASTQ, assemble first and run the FASTA
+path. The composite recipe is described under
+[Composite databases](composites.md#cje-penner).
+
 ### The two-stage pattern: survey, then confirm
 
 Because the minimap2 stage skips BLAST indexing entirely, screening an assembly through the

@@ -485,16 +485,18 @@ isolate.fa	penner_cps	HS4 complex (HS4/13/43/50/62/65)	-	HS4A;lpxA	high	1.0000	H
 
 What the panel can and cannot resolve is encoded in the rules, not hidden:
 
-- **Complexes are single calls** — `HS4 complex` (4/13/43/50/62/65), `HS6/7`, `HS8/17`,
-  `HS23/36`, `HS33/35`, `HS5/31` share their CPS locus at the nucleotide level, so the
-  call names the complex. An individual serotype inside a complex needs antisera or
-  cgMLST.
+- **Complexes are single calls, except where the paper's extra band resolves them** —
+  `HS4 complex` (4/13/43/50/62/65), `HS6/7`, `HS8/17`, `HS23/36`, `HS33/35` share their
+  CPS locus at the nucleotide level, so the call names the complex. `HS5/31` remains the
+  complex call for the HS5 pattern (`HS5/31+HS45`); the HS31 pattern (`HS15+HS5/31`) is a
+  separate rule because the paper's HS15 band distinguishes it. An individual serotype
+  inside a complex needs antisera or cgMLST.
 - **Shared amplicons are profiles, not noise** — HS5/31 also amplifies the HS45 band,
   HS58 shares the HS15 band, HS32/HS60 produce an HS45 band, and HS16/HS64 are separated
   only by the HS52 band. Those multi-band profiles are declared as complete `exact_set`
   rules (HS16 = `HS4A+HS4B+HS52`, HS64 = `HS4A+HS4B`, HS5/31 = `HS5/31+HS45`,
-  HS58 = `HS15+HS58`, HS32 = `HS32+HS45`, HS60 = `HS45+HS60`), each carrying the paper's
-  caveat in its notes.
+  HS31 = `HS15+HS5/31`, HS58 = `HS15+HS58`, HS32 = `HS32+HS45` with the paper's HS8
+  cross-band allowed, HS60 = `HS45+HS60`), each carrying the paper's caveat in its notes.
 - **`lpxA` gates everything** — without a positive `lpxA` call the scheme reports the
   fallback with the note `control gene absent`, because the multiplex only means anything
   on a *C. jejuni* template.
@@ -503,8 +505,8 @@ What the panel can and cannot resolve is encoded in the rules, not hidden:
   reference slice and its bundled note states the difference.
 
 Fallback `untypeable (atypical CPS profile or non-jejuni)`. Coverage floor 90, identity
-floor 95 (the HS5/31 rule sits at 90 because the HS45 band in that locus is a divergent
-amplicon).
+floor 95 (the HS5/31 and HS31 rules sit at 90 because the HS45/HS15 bands in that locus
+are divergent amplicons).
 
 `gspec db info -d cje_cps` carries the panel's four literature references (Poly 2015 for the
 panel, Klena 2004 for the `lpxA` control, Penner 1980 for the scheme, Pike 2013 for the

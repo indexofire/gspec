@@ -1521,13 +1521,12 @@
             "HS6",
             "HS60",
             "HS63",
-            "HS8",
             "HS9"
           ],
           "identity_floor": 95.0,
           "coverage_floor": 90.0,
           "notes": [
-            "HS32 pattern: HS32 + HS45 amplicons"
+            "HS32 pattern: HS32 + HS45 amplicons; the HS8 band is a known cross-reaction in the paper and is allowed"
           ]
         },
         {
@@ -1717,7 +1716,56 @@
           "identity_floor": 90.0,
           "coverage_floor": 90.0,
           "notes": [
-            "HS5 and HS31 share the CPS locus; Mu_HS5/31 amplicon"
+            "HS5 pattern: HS45 + HS5/31 amplicons; HS31 has HS15 instead"
+          ]
+        },
+        {
+          "model": "exact_set",
+          "phenotype": "HS31",
+          "requires": [
+            "HS15",
+            "HS5_31"
+          ],
+          "excludes": [
+            "HS1",
+            "HS10",
+            "HS11",
+            "HS12",
+            "HS18",
+            "HS19",
+            "HS2",
+            "HS21",
+            "HS22",
+            "HS23_36",
+            "HS27",
+            "HS29",
+            "HS3",
+            "HS32",
+            "HS33_35",
+            "HS37",
+            "HS38",
+            "HS40",
+            "HS41",
+            "HS42",
+            "HS44",
+            "HS45",
+            "HS4A",
+            "HS4B",
+            "HS52",
+            "HS53",
+            "HS55",
+            "HS57",
+            "HS58",
+            "HS6",
+            "HS60",
+            "HS63",
+            "HS8",
+            "HS9"
+          ],
+          "identity_floor": 90.0,
+          "coverage_floor": 90.0,
+          "notes": [
+            "HS31 pattern: HS15 + HS5/31 amplicons; HS5 has HS45 instead of HS15"
           ]
         },
         {

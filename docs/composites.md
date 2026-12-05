@@ -234,6 +234,67 @@ Semantics worth knowing:
 - **Substitutions only**: primer matching allows `max_mismatches` substitutions
   per primer; indel-bearing primer sites (which ipcress aligns) are not modelled.
 
+## Worked recipe: *C. jejuni* Penner (`cje_penner`) {#cje-penner}
+
+The repository ships a ready-made two-stage recipe under
+[`scripts/cje_penner/`](https://github.com/indexofire/gspec/tree/main/scripts/cje_penner):
+`cje_cpsv2` supplies the conservative full-locus category, and the Poly 2015
+multiplex primers (the same primer table CjejuniTyper uses in its step 4)
+bracket it. The recipe implements the complex brackets only; CjejuniTyper's
+HS29/HS55 overrides and the HS8/17 BLASTX / HS23/36 poly-G/C brackets are
+separate methods and are not part of this document. Build it from the checkout:
+
+```console
+$ .pixi/envs/default/bin/python scripts/cje_penner/build.py
+$ gspec screen -d cje_penner assembly.fna -f json
+```
+
+The document is two stages:
+
+```json
+{"schema": "gspec.composite/1", "name": "cje_penner",
+ "fallback": "untypeable (atypical/novel CPS locus or non-jejuni)",
+ "stages": [
+   {"name": "locus", "db": "cje_cpsv2", "scheme": "penner_cps_v2", "tier": "A"},
+   {"name": "pcr", "kind": "pcr", "db": "primers", "tier": "PCR",
+    "primers": "cje_penner_primers.tsv", "max_mismatches": 2,
+    "rules": [
+      {"when": ["HS4c"], "products": [{"name": "Mu_HS4B", "min_size": 625, "max_size": 680}],
+       "set": "HS4c (HS16/64*)"},
+      {"when": ["HS45c"], "products": [{"name": "Mu_HS32", "min_size": 400, "max_size": 440}],
+       "set": "HS45c (HS32*)"}
+    ]}]}
+```
+
+Representative calls:
+
+```text
+HS4c (HS16/64*)     HS4B PCR positive on an HS4c locus
+HS45c (HS32*)      HS32 band
+HS45c (HS60*)      HS60 band
+HS15c (HS58*)      HS58 band
+HS1c (HS1/44*)     Poly 2015 HS1/HS44 bands (gspec extension)
+HS5_31c (HS31*)    HS5/31 + HS15 bands
+HS4c (…)           no bracket band; keep the conservative locus category
+```
+
+`HS4c (HS16/64*)` is deliberately joint: Poly 2015 can separate HS16 from
+HS64 with the HS52 band, but the paper marks that band as an unexpected
+product, so the recipe keeps the conservative bracket and leaves the raw
+product in `EVIDENCE`. A PCR conflict never overrides the locus call.
+
+**FASTA vs FASTQ.** `cje_penner` is assembly-only: `gseek.ispcr` needs a
+sequence, and the base call needs a 15–42 kb locus. Short reads use the
+amplicon panel directly, at amplicon level:
+
+```console
+$ gspec screen -d cje_cps -1 R1.fq.gz -2 R2.fq.gz -f json
+```
+
+To obtain `HS4c (HS16/64*)` from FASTQ, assemble first and run the FASTA
+path. The recipe's provenance, primer table and full rule list live in
+`scripts/cje_penner/README.md`.
+
 ## Mash stages: the genome's nearest labelled reference
 
 A `kind: "mash"` stage asks a different question from an alignment: not *which gene

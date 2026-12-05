@@ -701,6 +701,25 @@ Detected 2 present genes in /tmp/gspec-demo/assembly.fa
 （`assembly FASTA detected`、`Screening reads:`、`Detected ...` 行走 stderr；
 `--quiet` 把提示和杂音一并静默，stdout 逐字节不变。）
 
+### 空肠弯曲菌 CPS：reads 看扩增子，assembly 看全位点
+
+Penner CPS 面板能直接体现输入类型的差别。`cje_cps` 是 reads 可用的扩增子面板：
+它报告扩增子带型（`HS16`、`HS31`、`HS32` 等），层级是扩增子层。`cje_cpsv2` 是
+全位点 assembly 面板，两段式 assembly recipe（`cje_cpsv2` + Poly 2015 PCR）报告
+保守类别加可选括号（`HS4c (HS16/64*)`）。reads 表给不出这个括号：全位点判定需要
+15–42 kb 的位点，PCR 阶段也需要一条可扫描引物产物的序列。
+
+```console
+# reads：扩增子层
+$ gspec screen -d cje_cps -1 R1.fq.gz -2 R2.fq.gz -f json
+
+# assembly：全位点 + PCR 括号
+$ gspec screen -d cje_penner assembly.fna -f json
+```
+
+要从 FASTQ 得到 assembly 级判定，请先组装，再走 FASTA 路径。composite recipe 见
+[Composite databases](composites.md#cje-penner)。
+
 ### 两段式模式：先普查，后确认
 
 minimap2 一段完全跳过 BLAST 索引，把 assembly 送进 minimap2 引擎比 BLAST contig 流

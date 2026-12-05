@@ -4,10 +4,12 @@ The panel is 36 amplicons from Poly et al. 2015 (PLoS ONE 10:e0144349,
 CC0) plus an lpxA control. These tests build synthetic carriers from the
 wheel's own target sequences, screen them through the real CLI, and pin
 the penner_cps calls — including the shared-amplicon profiles (HS5/31,
-HS58, HS60, HS32 and the HS4 complex/HS16/HS64 split).
+HS31, HS58, HS60, HS32 with its HS8 cross-band, HS1/44, and the HS4
+complex/HS16/HS64 split).
 """
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -71,9 +73,13 @@ def _call(sample: Path, datadir: Path, tmp_path: Path) -> str:
         (["lpxA", "HS4A", "HS4B", "HS52"], "HS16"),
         (["lpxA", "HS4A", "HS4B"], "HS64"),
         (["lpxA", "HS5_31", "HS45"], "HS5/31"),
+        (["lpxA", "HS5_31", "HS15"], "HS31"),
         (["lpxA", "HS45", "HS60"], "HS60"),
         (["lpxA", "HS15", "HS58"], "HS58"),
         (["lpxA", "HS32", "HS45"], "HS32"),
+        (["lpxA", "HS32", "HS45", "HS8"], "HS32"),
+        (["lpxA", "HS1"], "HS1"),
+        (["lpxA", "HS44"], "HS44"),
         (["lpxA", "HS45"], "HS45"),
         (["HS2"], "untypeable (atypical CPS profile or non-jejuni)"),
     ],
@@ -124,3 +130,53 @@ def test_hs45_divergent_allele_is_detected_with_default_floors(tmp_path: Path) -
         encoding="utf-8",
     )
     assert _call(sample, tmp_path / "datadir", tmp_path) == "HS45"
+
+
+@pytest.mark.skipif(shutil.which("minimap2") is None, reason="minimap2 not installed")
+def test_cje_cps_reads_call_hs16(tmp_path: Path) -> None:
+    """Given tiled reads over the HS16 amplicons, When the reads path runs,
+    Then the amplicon pattern calls HS16 — the FASTQ side of the FASTA/PCR
+    split."""
+    targets = _targets()
+    sample = tmp_path / "hs16.fq"
+    with sample.open("w", encoding="utf-8") as handle:
+        for gene in ("HS4A", "HS4B", "HS52", "lpxA"):
+            sequence = targets[gene]
+            for start in range(0, max(1, len(sequence) - 100 + 1), 5):
+                read = sequence[start : start + 100]
+                if len(read) < 50:
+                    continue
+                handle.write(f"@{gene}_{start}/1\n{read}\n+\n{'I' * len(read)}\n")
+
+    table = tmp_path / "hs16.tsv"
+    screened = runner.invoke(
+        app,
+        [
+            "screen",
+            "-d",
+            "cje_cps",
+            "-1",
+            str(sample),
+            "--datadir",
+            str(tmp_path / "datadir"),
+            "--output",
+            str(table),
+            "--quiet",
+        ],
+    )
+    assert screened.exit_code == 0, screened.stderr
+    typed = runner.invoke(
+        app,
+        [
+            "typing",
+            str(table),
+            "--datadir",
+            str(tmp_path / "datadir"),
+            "--format",
+            "json",
+            "--quiet",
+        ],
+    )
+    assert typed.exit_code == 0, typed.stderr
+    document = json.loads(typed.stdout)
+    assert document["files"][0]["phenotypes"]["penner_cps"]["phenotype"] == "HS16"
