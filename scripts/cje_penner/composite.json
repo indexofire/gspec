@@ -11,6 +11,14 @@
       "min_score": 0.0
     },
     {
+      "name": "amplicon",
+      "db": "cje_cps",
+      "scheme": "penner_cps",
+      "tier": "AMP",
+      "min_score": 0.0,
+      "require_confidence": "high"
+    },
+    {
       "name": "pcr",
       "kind": "pcr",
       "db": "primers",

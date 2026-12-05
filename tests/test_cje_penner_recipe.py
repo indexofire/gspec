@@ -52,6 +52,7 @@ def penner_datadir(tmp_path_factory: pytest.TempPathFactory) -> Path:
         pytest.skip("BLAST+ is not installed")
     datadir = tmp_path_factory.mktemp("cje_penner_datadir")
     materialize_bundled("cje_cpsv2", datadir)
+    materialize_bundled("cje_cps", datadir)
     build_composite(RECIPE / "composite.json", datadir, bundle=True)
     return datadir
 
@@ -69,6 +70,34 @@ def _sample(tmp_path: Path, name: str, locus: str, accession: str, amplicon: str
         encoding="utf-8",
     )
     return path
+
+
+def _custom_sample(tmp_path: Path, name: str, sequences: list[str]) -> Path:
+    path = tmp_path / f"{name}.fa"
+    path.write_text(
+        "".join(f">{name}_{index}\n{sequence}\n" for index, sequence in enumerate(sequences)),
+        encoding="utf-8",
+    )
+    return path
+
+
+def _screen_call(penner_datadir: Path, sample: Path) -> dict[str, object]:
+    result = CliRunner().invoke(
+        app,
+        [
+            "screen",
+            "-d",
+            "cje_penner",
+            "-D",
+            str(penner_datadir),
+            "-f",
+            "json",
+            str(sample),
+            "--quiet",
+        ],
+    )
+    assert result.exit_code == 0, result.stderr
+    return json.loads(result.stdout)["files"][0]
 
 
 @pytest.mark.parametrize(
@@ -136,4 +165,38 @@ def test_cje_penner_without_bracket_keeps_the_locus_call(
     assert result.exit_code == 0, result.stderr
     call = json.loads(result.stdout)["files"][0]
     assert call["phenotype"] == "HS4c (HS4/13/43/50/62/65 complex)"
+    assert call["stage"] == "locus"
+
+
+def test_cje_penner_falls_back_to_amplicon_when_locus_is_absent(
+    tmp_path: Path, penner_datadir: Path
+) -> None:
+    """A draft that carries only the HS16 amplicons (no 15-42 kb locus) is
+    amplicon-only: the fallback fills the untypeable locus call at tier AMP."""
+    v2 = _records("cje_cpsv2")
+    cps = _records("cje_cps")
+    sample = _custom_sample(
+        tmp_path,
+        "hs16_amplicon_only",
+        [_find(cps, gene) for gene in ("HS4A", "HS4B", "HS52")] + [_find(v2, "lpxA")],
+    )
+    call = _screen_call(penner_datadir, sample)
+    assert call["phenotype"] == "HS16"
+    assert call["stage"] == "amplicon"
+    assert call["tier"] == "AMP"
+
+
+def test_cje_penner_locus_wins_over_amplicon(tmp_path: Path, penner_datadir: Path) -> None:
+    """A successful full-locus call is never replaced by an amplicon conflict."""
+    v2 = _records("cje_cpsv2")
+    cps = _records("cje_cps")
+    sample = _custom_sample(
+        tmp_path,
+        "hs53_plus_hs16_amplicons",
+        [_find(v2, "HS53", "CjejuniTyper:HS53")]
+        + [_find(cps, gene) for gene in ("HS4A", "HS4B", "HS52")]
+        + [_find(v2, "lpxA")],
+    )
+    call = _screen_call(penner_datadir, sample)
+    assert call["phenotype"] == "HS53"
     assert call["stage"] == "locus"

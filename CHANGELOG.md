@@ -4,16 +4,21 @@
 
 ### Added
 
-- **`cje_penner`: a two-stage *C. jejuni* Penner recipe (`cje_cpsv2` locus +
-  Poly 2015 PCR).** `scripts/cje_penner/build.py` materializes the bundled
-  `cje_cpsv2`/`cje_cps` panels when needed and installs a self-contained
-  composite whose `locus` stage gives the conservative CjejuniTyper category
-  and whose `pcr` stage refines it with the Poly 2015 primer table
+- **`cje_penner`: a three-layer *C. jejuni* Penner recipe (`cje_cpsv2` locus +
+  `cje_cps` amplicon fallback + Poly 2015 PCR).** `scripts/cje_penner/build.py`
+  materializes the bundled `cje_cpsv2`/`cje_cps` panels when needed and
+  installs a self-contained composite whose `locus` stage gives the
+  conservative CjejuniTyper category, whose `amplicon` stage fills an
+  untypeable locus call as `TIER=AMP`/`STAGE=amplicon`, and whose `pcr` stage
+  refines a successful locus call with the Poly 2015 primer table
   (`HS4c (HS16/64*)`, `HS45c (HS32*)`, `HS15c (HS58*)`, `HS1c (HS44*)`,
-  `HS5_31c (HS31*)`). The recipe is assembly-only by design; FASTQ keeps the
-  amplicon-level `cje_cps` path. Provenance, primer windows, expected calls and
-  caveats are in `scripts/cje_penner/README.md`; a synthetic end-to-end test
-  builds the composite from the wheel and pins the bracket calls.
+  `HS5_31c (HS31*)`). The fallback is a sensitivity layer for fragmented/partial
+  assemblies, not a replacement for the full-locus call; species identification
+  stays upstream (`gside`) and `lpxA` is the panel's QC control, not a species
+  gate. The recipe is assembly-only by design; FASTQ keeps the amplicon-level
+  `cje_cps` path. Provenance, primer windows, expected calls and caveats are in
+  `scripts/cje_penner/README.md`; synthetic end-to-end tests build the composite
+  from the wheel and pin both the bracket and fallback calls.
 
 ### Fixed
 

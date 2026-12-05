@@ -706,8 +706,10 @@ Detected 2 present genes in /tmp/gspec-demo/assembly.fa
 Penner CPS 面板能直接体现输入类型的差别。`cje_cps` 是 reads 可用的扩增子面板：
 它报告扩增子带型（`HS16`、`HS31`、`HS32` 等），层级是扩增子层。`cje_cpsv2` 是
 全位点 assembly 面板，两段式 assembly recipe（`cje_cpsv2` + Poly 2015 PCR）报告
-保守类别加可选括号（`HS4c (HS16/64*)`）。reads 表给不出这个括号：全位点判定需要
-15–42 kb 的位点，PCR 阶段也需要一条可扫描引物产物的序列。
+保守类别加可选括号（`HS4c (HS16/64*)`）。碎片化组装上，全位点 untypeable 时
+composite 可以退到扩增子带型（`TIER=AMP`，`amplicon-only`）；这是灵敏度层，
+不是全位点判定。reads 表给不出这个括号：全位点判定需要 15–42 kb 的位点，PCR
+阶段也需要一条可扫描引物产物的序列。
 
 ```console
 # reads：扩增子层

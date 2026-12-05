@@ -236,26 +236,30 @@ Semantics worth knowing:
 
 ## Worked recipe: *C. jejuni* Penner (`cje_penner`) {#cje-penner}
 
-The repository ships a ready-made two-stage recipe under
+The repository ships a ready-made recipe under
 [`scripts/cje_penner/`](https://github.com/indexofire/gspec/tree/main/scripts/cje_penner):
-`cje_cpsv2` supplies the conservative full-locus category, and the Poly 2015
+`cje_cpsv2` supplies the conservative full-locus category, `cje_cps` is a
+fallback for assemblies where the locus is untypeable, and the Poly 2015
 multiplex primers (the same primer table CjejuniTyper uses in its step 4)
-bracket it. The recipe implements the complex brackets only; CjejuniTyper's
-HS29/HS55 overrides and the HS8/17 BLASTX / HS23/36 poly-G/C brackets are
-separate methods and are not part of this document. Build it from the checkout:
+bracket a successful locus call. The recipe implements the complex brackets
+only; CjejuniTyper's HS29/HS55 overrides and the HS8/17 BLASTX / HS23/36
+poly-G/C brackets are separate methods and are not part of this document.
+Build it from the checkout:
 
 ```console
 $ .pixi/envs/default/bin/python scripts/cje_penner/build.py
 $ gspec screen -d cje_penner assembly.fna -f json
 ```
 
-The document is two stages:
+The document is three layers:
 
 ```json
 {"schema": "gspec.composite/1", "name": "cje_penner",
  "fallback": "untypeable (atypical/novel CPS locus or non-jejuni)",
  "stages": [
    {"name": "locus", "db": "cje_cpsv2", "scheme": "penner_cps_v2", "tier": "A"},
+   {"name": "amplicon", "db": "cje_cps", "scheme": "penner_cps", "tier": "AMP",
+    "require_confidence": "high"},
    {"name": "pcr", "kind": "pcr", "db": "primers", "tier": "PCR",
     "primers": "cje_penner_primers.tsv", "max_mismatches": 2,
     "rules": [
@@ -265,6 +269,14 @@ The document is two stages:
        "set": "HS45c (HS32*)"}
     ]}]}
 ```
+
+The `amplicon` stage is a **fallback, not a second base call**: it is accepted
+only when the locus stage returns no call, and the result is reported with
+`TIER=AMP`, `STAGE=amplicon`. It is the sensitivity layer for draft assemblies
+where a 15–42 kb CPS locus is fragmented or only partially covered; it does
+not override a successful locus call and does not add resolution inside a
+complex. Species identification stays upstream (`gside`): `lpxA` is the
+panel's amplification/quality control, not a species gate.
 
 Representative calls:
 
@@ -276,6 +288,8 @@ HS15c (HS58*)      HS58 band
 HS1c (HS1/44*)     Poly 2015 HS1/HS44 bands (gspec extension)
 HS5_31c (HS31*)    HS5/31 + HS15 bands
 HS4c (…)           no bracket band; keep the conservative locus category
+HS15               amplicon-only fallback (locus untypeable)
+HS64               amplicon-only fallback (fragmented HS4 locus)
 ```
 
 `HS4c (HS16/64*)` is deliberately joint: Poly 2015 can separate HS16 from
