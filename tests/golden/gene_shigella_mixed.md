@@ -1,6 +1,6 @@
 ---
 schema: gspec.report/1
-tool: gspec 0.11.1
+tool: gspec 0.11.2
 created_at: 2026-10-01T12:00:00Z
 db: shigella
 minid: 80.0

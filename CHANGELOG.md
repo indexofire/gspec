@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-06
+
 ### Added
 
 - **`cje_penner`: a bundled three-layer *C. jejuni* Penner recipe
