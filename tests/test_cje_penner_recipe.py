@@ -1,10 +1,10 @@
 """The cje_penner recipe: cje_cpsv2 locus + Poly 2015 PCR brackets.
 
-These tests exercise the real recipe shipped under ``scripts/cje_penner``:
-the composite is built into a temporary datadir from the bundled
-``cje_cpsv2`` panel, then synthetic carriers are screened through the real
-CLI.  The synthetic genome is a full CPS locus (so the base call is stable)
-plus the Poly 2015 amplicon that supplies the bracket band.
+These tests exercise the recipe the wheel ships as a bundled composite:
+the composite and its two panels are materialized into a temporary datadir,
+then synthetic carriers are screened through the real CLI.  The synthetic
+genome is a full CPS locus (so the base call is stable) plus the Poly 2015
+amplicon that supplies the bracket band.
 """
 
 from __future__ import annotations
@@ -20,12 +20,9 @@ gseek = pytest.importorskip("gseek")
 from click.testing import CliRunner  # noqa: E402
 
 from gspec.cli import app  # noqa: E402
-from gspec.composite.build import build_composite  # noqa: E402
 from gspec.db.bundled import find_bundled, materialize_bundled  # noqa: E402
 from gspec.dbcodec import decode_seqid  # noqa: E402
 from gspec.fasta import iter_fasta  # noqa: E402
-
-RECIPE = Path(__file__).resolve().parents[1] / "scripts" / "cje_penner"
 
 
 def _records(db_name: str) -> dict[tuple[str, str], str]:
@@ -47,13 +44,11 @@ def _find(records: dict[tuple[str, str], str], gene: str, accession_part: str | 
 
 @pytest.fixture(scope="module")
 def penner_datadir(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """One materialized cje_cpsv2 + cje_penner composite for the module."""
+    """One materialized cje_cpsv2 + cje_cps + cje_penner datadir for the module."""
     if shutil.which("blastn") is None or shutil.which("makeblastdb") is None:
         pytest.skip("BLAST+ is not installed")
     datadir = tmp_path_factory.mktemp("cje_penner_datadir")
-    materialize_bundled("cje_cpsv2", datadir)
-    materialize_bundled("cje_cps", datadir)
-    build_composite(RECIPE / "composite.json", datadir, bundle=True)
+    materialize_bundled("cje_penner", datadir)
     return datadir
 
 
@@ -217,3 +212,45 @@ def test_cje_penner_locus_wins_over_amplicon(tmp_path: Path, penner_datadir: Pat
     call = _screen_call(penner_datadir, sample)
     assert call["phenotype"] == "HS53"
     assert call["stage"] == "locus"
+
+
+def test_cje_penner_ships_as_a_bundled_composite() -> None:
+    """The recipe travels in the wheel as a composite bundle: a document and
+    its primer sidecar, no sequence panel of its own."""
+    bundled = find_bundled("cje_penner")
+    assert bundled is not None
+    assert bundled.metadata.kind == "composite"
+    assert bundled.metadata.license.startswith("CC0")
+    assert bundled.metadata.snapshotted == "2026-12-06"
+    assert bundled.document_path is not None
+    assert not bundled.sequences_path.exists()
+    assert bundled.typing_path is None
+
+
+def test_cje_penner_first_use_materializes_composite_and_panels(tmp_path: Path) -> None:
+    """Given a fresh datadir, When cje_penner is screened, Then the composite
+    and both panels materialize from the wheel and the call is complete."""
+    sample = _sample(tmp_path, "hs45c_hs32", "HS45c", "CjejuniTyper:HS32", None)
+    datadir = tmp_path / "fresh" / "db"
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "screen",
+            "-d",
+            "cje_penner",
+            "-D",
+            str(datadir),
+            "-f",
+            "json",
+            str(sample),
+        ],
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert json.loads(result.stdout)["files"][0]["phenotype"] == "HS45c (HS32*)"
+    for name in ("cje_penner", "cje_cpsv2", "cje_cps"):
+        assert (datadir / name / "gspec-manifest.json").is_file()
+    from gspec.records import read_manifest
+
+    assert read_manifest(datadir / "cje_penner" / "gspec-manifest.json").source == "bundled"

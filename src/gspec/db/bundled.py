@@ -1,20 +1,22 @@
 """Bundled databases: license-clean content shipped inside the wheel.
 
-A bundled database is a directory ``gspec/data/dbs/<name>/`` holding
-``sequences``, a ``bundled.json`` metadata file, and kind-dependent
-companions: gene bundles an optional ``typing.json`` and ``floors.json``
-(gspec.floors/1), cluster bundles a REQUIRED ``features.json``
-(gspec.features/1) plus their typing document. Materialization replays the
+A bundled database is a directory ``gspec/data/dbs/<name>/`` holding a
+``bundled.json`` metadata file and kind-dependent content: gene and cluster
+bundles carry ``sequences`` plus their optional typing/floors/features
+companions, while a composite bundle carries ``composite.json`` (and its
+relative sidecars) instead of a sequence panel. Materialization replays the
 standard build pipelines into the user's datadir — the gene path through
 :func:`gspec.db.build_ops.perform_build`, the cluster path through
 :func:`gspec.db.bundled_cluster.materialize_cluster_bundle` (which rebuilds
 from the committed locus FASTA + resolved feature table via
-:func:`gspec.cluster.build.build_cluster_database`) — deterministic, zero
-network, so a bundled database is ready at install time with no
-``db fetch``. A gene bundle may also ship the mash sketch library its panel
-prescreens with (``sketch_library`` in ``bundled.json``: gzipped beside the
-library's ``mash.json``, unpacked into the database directory by
-:mod:`gspec.db.sketch_library` — a 27 MiB sketch is 2.7 MiB gzipped).
+:func:`gspec.cluster.build.build_cluster_database`), the composite path
+through :func:`gspec.composite.build.build_composite` after materializing the
+panels its stages name — deterministic, zero network, so a bundled database
+is ready at install time with no ``db fetch``. A gene bundle may also ship the
+mash sketch library its panel prescreens with (``sketch_library`` in
+``bundled.json``: gzipped beside the library's ``mash.json``, unpacked into
+the database directory by :mod:`gspec.db.sketch_library` — a 27 MiB sketch is
+2.7 MiB gzipped).
 
 Only gspec-curated content with clean provenance may live here (the wheel
 is MIT): our own panels and public-domain / permissive sources, never GPL,
@@ -58,9 +60,10 @@ class BundledMetadata(BaseModel, frozen=True):
 
     ``snapshotted`` is the ISO date the wheel copy was produced from
     upstream (provenance for humans; ``db fetch`` refreshes past it).
-    ``kind`` routes materialization (gene vs cluster pipeline; cluster
-    bundles additionally require ``features.json``). ``license`` and
-    ``note`` carry content provenance into the materialized manifest
+    ``kind`` routes materialization (gene/cluster pipelines, or the
+    composite recipe path; cluster bundles additionally require
+    ``features.json``, composite bundles ``composite.json``). ``license``
+    and ``note`` carry content provenance into the materialized manifest
     (cluster bundles); they default to empty so the gene bundles'
     metadata stays minimal. ``guidance`` is what `gspec db info` reports:
     the literature references, the intended usage recipe, and the caveats
@@ -71,7 +74,7 @@ class BundledMetadata(BaseModel, frozen=True):
     description: str
     vendor: str
     dbtype: Literal["nucl", "prot"]
-    kind: Literal["gene", "cluster"] = "gene"
+    kind: Literal["gene", "cluster", "composite"] = "gene"
     snapshotted: str
     license: str = ""
     note: str = ""
@@ -100,6 +103,12 @@ class BundledDatabase(BaseModel, frozen=True):
     @property
     def sequences_path(self) -> Path:
         return self.path / "sequences"
+
+    @property
+    def document_path(self) -> Path | None:
+        """The bundled ``composite.json`` for a composite recipe, else None."""
+        document = self.path / "composite.json"
+        return document if document.is_file() else None
 
     @property
     def kmer_path(self) -> Path | None:
@@ -179,19 +188,20 @@ class BundledDatabase(BaseModel, frozen=True):
 
 def bundled_databases() -> list[BundledDatabase]:
     """Every bundled database, sorted by name. A directory qualifies when it
-    carries both ``sequences`` and ``bundled.json`` — plus ``features.json``
-    when the metadata declares ``kind: cluster`` (a cluster bundle without
-    its feature table cannot materialize; typed error, no silent
-    degradation), plus the library's ``mash.json`` when it declares a
-    ``sketch_library`` (the files it names are checked as the library is
-    unpacked). Malformed metadata propagates, and a wheel without the
-    data dir lists nothing."""
+    carries ``bundled.json`` plus its kind's content: ``sequences`` for gene
+    and cluster bundles (cluster metadata additionally requires
+    ``features.json`` — a cluster bundle without its feature table cannot
+    materialize; typed error, no silent degradation) or ``composite.json``
+    for a composite recipe. A gene bundle that declares a ``sketch_library``
+    must ship the library's ``mash.json`` too (its files are checked as the
+    library is unpacked). Malformed metadata propagates, and a wheel without
+    the data dir lists nothing."""
     if not BUNDLED_ROOT.is_dir():
         return []
     databases: list[BundledDatabase] = []
     for child in sorted(BUNDLED_ROOT.iterdir()):
         metadata_path = child / "bundled.json"
-        if not (child.is_dir() and (child / "sequences").is_file() and metadata_path.is_file()):
+        if not (child.is_dir() and metadata_path.is_file()):
             continue
         try:
             metadata = BundledMetadata.model_validate_json(
@@ -203,6 +213,17 @@ def bundled_databases() -> list[BundledDatabase]:
                 code="BUNDLED_MALFORMED",
                 context={"db": child.name, "file": str(metadata_path)},
             ) from exc
+        if metadata.kind == "composite":
+            if not (child / "composite.json").is_file():
+                raise DatabaseError(
+                    f"bundled composite {metadata.name} lacks composite.json",
+                    code="BUNDLED_MALFORMED",
+                    context={"db": metadata.name},
+                )
+        elif not (child / "sequences").is_file():
+            # A metadata file without content is not a database bundle; skip
+            # it exactly as the pre-composite discovery did.
+            continue
         if metadata.kind == "cluster" and not (child / "features.json").is_file():
             raise DatabaseError(
                 f"bundled cluster database {metadata.name} lacks features.json",
@@ -233,14 +254,26 @@ def find_bundled(name: str) -> BundledDatabase | None:
     return next((database for database in bundled_databases() if database.name == name), None)
 
 
-def materialize_bundled(name: str, datadir: Path, *, quiet: bool = True) -> None:
+def materialize_bundled(
+    name: str,
+    datadir: Path,
+    *,
+    quiet: bool = True,
+    dependencies: bool = True,
+) -> None:
     """Build a bundled database into ``<datadir>/name`` via its kind's
     standard pipeline (records.jsonl/sequences for gene bundles, locus
-    FASTA + features.json for cluster bundles; BLAST index, typing copy,
-    manifest stamped ``source: "bundled"`` — written last, as always). A
-    gene bundle that ships a sketch library unpacks it beside the panel
-    (``mash.json`` + ``mash/``). Zero network: every input travels inside
-    the wheel.
+    FASTA + features.json for cluster bundles, the installed composite
+    document for a composite recipe; BLAST index, typing copy, manifest
+    stamped ``source: "bundled"`` — written last, as always). A gene bundle
+    that ships a sketch library unpacks it beside the panel (``mash.json``
+    + ``mash/``). Zero network: every input travels inside the wheel.
+
+    A composite bundle first materializes every panel its stages name, so
+    ``db setup -d cje_penner`` yields a runnable analysis database in one
+    step. ``dependencies=False`` is for the staged refresh path, where only
+    the composite directory itself is being replaced: its panels already
+    live in the real datadir and the staged build must not duplicate them.
 
     An already-materialized database (manifest present) is left untouched —
     callers short-circuit on the manifest, and each path's
@@ -253,6 +286,44 @@ def materialize_bundled(name: str, datadir: Path, *, quiet: bool = True) -> None
             code="BUNDLED_NOT_FOUND",
             context={"db": name},
         )
+    if bundled.metadata.kind == "composite":
+        from gspec.composite.build import build_composite, panel_names
+        from gspec.composite.models import read_composite
+        from gspec.db.core import discover_databases
+
+        document_path = bundled.document_path
+        if document_path is None:  # discovery guarantees this; keep the typed guard
+            raise DatabaseError(
+                f"bundled composite {name} lacks composite.json",
+                code="BUNDLED_MALFORMED",
+                context={"db": name},
+            )
+        document = read_composite(document_path)
+        if dependencies:
+            installed = {database.name for database in discover_databases(datadir)}
+            for panel in sorted(panel_names(document)):
+                if panel in installed:
+                    continue
+                if find_bundled(panel) is None:
+                    raise DatabaseError(
+                        f"bundled composite {name} names database {panel!r},"
+                        " which is not bundled; install it first",
+                        code="BUNDLED_MALFORMED",
+                        context={"db": name, "panel": panel},
+                    )
+                materialize_bundled(panel, datadir, quiet=quiet, dependencies=False)
+        note(
+            quiet,
+            f"materializing bundled composite {name}"
+            f" ({len(document.stages)} stages) into {datadir}",
+        )
+        build_composite(
+            document_path,
+            datadir,
+            check_panels=dependencies,
+            source_kind="bundled",
+        )
+        return
     if bundled.metadata.kind == "cluster":
         materialize_cluster_bundle(bundled, datadir, quiet=quiet)
         return

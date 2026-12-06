@@ -290,8 +290,9 @@ Most databases download from upstream at `db fetch` time because their licenses 
 redistribution (see [Providers](#providers)). A small set of **bundled** databases ships
 inside the gspec wheel instead — twenty gspec-curated databases whose content provenance
 was audited record-by-record (public-domain sources, the MIT `vpa_ok` panel, the MIT
-`indexofire/enterotoxin` conversion behind `sau_ent`, and the CC BY 4.0 `cje_cpsv2`
-conversion with attribution). The
+`indexofire/enterotoxin` conversion behind `sau_ent`, the CC BY 4.0 `cje_cpsv2`
+conversion with attribution, and the `cje_penner` composite recipe over the two
+*C. jejuni* panels). The
 policy is stricter than "the license permits it": third-party provider snapshots
 (`ncbi`, `card`, `ecoh`, `resfinder`, ...) never ride the wheel, because their
 redistribution terms and provenance carry risk that the MIT package should not shoulder.
@@ -303,6 +304,7 @@ Nothing to download, nothing to accept: a bundled database works out of the box.
 | `cdi_vf` | C. difficile toxin panel: PaLoc TcdA/TcdB + binary toxin CDT subunits (4 records, INSDC) | 2026-11-13 | - (screen-only) |
 | `cje_cps` | C. jejuni Penner capsule multiplex PCR panel (42 records: 36 CPS amplicons + `lpxA` + 4 HS45 alleles + `lpxA_2`) | 2026-10-29 | `gspec.typing/2` (scheme `penner_cps`) |
 | `cje_cpsv2` | C. jejuni Penner typing, 31 full CPS locus categories (CjejuniTyper conversion, CC BY 4.0; the landed production panel after a 10-database evaluation) | 2026-11-14 | `gspec.typing/2` (scheme `penner_cps_v2`) |
+| `cje_penner` | C. jejuni Penner composite: `cje_cpsv2` full-locus base + `cje_cps` amplicon fallback (`TIER=AMP`) + Poly 2015 PCR brackets (composite kind; three stages, assembly-only) | 2026-12-06 | integrated (locus + amplicon + PCR) |
 | `eco_dec` | Diarrheagenic E. coli marker panel (16 records, GB 4789.6 + risk-monitoring designation) | 2026-10-02 | `gspec.typing/2` (schemes `gb4789_6`, `risk_monitoring`) |
 | `lmo_sero` | Listeria monocytogenes serogrouping (5 records, Doumith 2004 markers) | 2026-10-03 | `gspec.typing/2` (scheme `doumith_serogroup`) |
 | `shi_sero` | Shigella molecular serotype marker panel (95 ShigaTyper public-domain markers, `ipaH_c` split into two control fragments; first conservative rules) | 2026-11-02 | `gspec.serotype/1` (ShigaTyper marker rules) |
@@ -316,7 +318,6 @@ Nothing to download, nothing to accept: a bundled database works out of the box.
 | `sag_sero` | GBS capsular serotyping, 10 serotypes + III subtypes (14 records, GBS-SBG) | 2026-11-06 | `gspec.typing/2` (schemes `serotype`, `serotype_iii`) |
 | `sau_ent` | S. aureus enterotoxin panel: SEA-SEE, SEG-SEY, SEl26-28, SEl30-33, SElV/X/Z, SE02, SEU, SEO, SElU2, TSST-1 + `nuc` species control + SEC/SEI/SEN/SEU/TSST-1 variant alleles (41 records; MIT conversion of `indexofire/enterotoxin` + curated INSDC additions incl. the audited sel26/27/28 and SElU2/SElW nomenclature) | 2026-11-17 | - (screen-only) |
 | `pau_sero` | P. aeruginosa OSA serogroups O1-O17 + wzyB (14 loci, pasty; cluster kind) | 2026-11-06 | `gspec.typing/2` (schemes `osa_serogroup`, `wzyb`) |
-| `sen_sero` | S. enterica subsp. enterica O/H antigen panel (13 curated INSDC CDS markers: `invA` control, O-group rfb markers, phase-1/phase-2 flagellin alleles) | 2026-11-09 | `gspec.serotype/1` |
 | `sen_sero` | S. enterica SISTR O/H antigen alleles + formula table (1,456 records; `g,m`/`g,q` cross-label folded into the similarity groups 2026-11-16; rows whose antigen no reference resolves kept and marked `unreachable` — 158, after four curated widening classes reached 69 more — and 13 rows added from the White-Kauffmann-Le Minor scheme, 9th edition — 2026-11-30; ships the mash sketch library of 3,405 labelled reference genomes, gzipped, unpacked on first use — 2026-12-01) | 2026-11-30 | `gspec.serotype/2` |
 | `vpa_vf` | V. parahaemolyticus haemolysin markers: `tlh` species control + `tdh` + `trh` TRH1/TRH2 alleles (4 records, INSDC) | 2026-11-13 | - (screen-only) |
 
@@ -333,6 +334,9 @@ MIT-licensed vpautils content (lab-curated loci, Bakta-annotated, via
 resolved `sequences` + `features.json` pair a completed gspec.typing/2 build
 produces. The `cje_cps` panel is assembled from the GenBank accessions the source paper
 lists (public-domain INSDC records; the paper itself is CC0), so it clears the same gate.
+`cje_penner` is a gspec-authored composite document plus the CC0 Poly 2015 primer
+table; the two panels it screens remain separately installed and carry their own
+provenance.
 The `shi_sero` panel is reformatted from ShigaTyper 2.0.5's Public Domain
 marker FASTA (no ShigaPass GPL content); its `serotype.json` is the first
 conservative marker-set resolver and is not a byte-for-byte ShigaTyper port.
@@ -863,7 +867,7 @@ environmental isolate); `tdh` or `trh` makes it a potential pathogen — genetic
 Kanagawa-positive equivalent. Neither panel includes the type III secretion systems other
 than through the island loci.
 
-### *Campylobacter jejuni* — `cam_vf`, `cje_cps`, `cje_cpsv2`
+### *Campylobacter jejuni* — `cam_vf`, `cje_cps`, `cje_cpsv2`, `cje_penner`
 
 *Campylobacter jejuni* is the most common bacterial cause of gastroenteritis worldwide
 (poultry, cross-contamination, raw milk): usually self-limiting, often bloody diarrhoea. Its
@@ -887,7 +891,9 @@ resistance and epithelial adhesion, and it is extraordinarily variable because i
 contain phase-variable homopolymeric tracts. `cje_cps` screens the 36 amplicons of the
 Poly multiplex PCR; `cje_cpsv2` matches the full capsule loci (31 categories) and is the
 production panel. Penner typing is the epidemiological tool and the basis of the
-serotype–GBS association studies.
+serotype–GBS association studies. `cje_penner` composes the two: the full-locus
+call is the base, the amplicon panel is an assembly fallback (`TIER=AMP`), and
+the Poly 2015 primers bracket the complex types. It is assembly-only.
 
 Reading a call: `cam_vf` genes are **phase-variable or partially carried** — a negative LOS
 gene does not exclude a mimicking LOS made by other alleles, and the panel neither

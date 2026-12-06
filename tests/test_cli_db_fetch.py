@@ -169,6 +169,22 @@ def test_db_fetch_unknown_provider_is_usage_error(
     assert OTHER in envelope.message
 
 
+def test_db_fetch_bundled_database_says_setup_not_download(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a wheel-shipped database, When `db fetch` names it, Then exit 2
+    with a message pointing at `db setup` instead of claiming it is unknown:
+    bundled content is materialized, never downloaded."""
+    patch_registry(tmp_path, monkeypatch)
+    result = fetch("cje_penner")
+    assert result.exit_code == 2
+    assert result.stdout == ""
+    envelope = last_envelope(result.stderr)
+    assert envelope.code == "USAGE_ERROR"
+    assert "bundled" in envelope.message
+    assert "gspec db setup -d cje_penner" in envelope.message
+
+
 def test_db_fetch_refuses_overwrite_without_force(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -370,6 +386,9 @@ def test_db_list_non_tty_emits_exact_tsv(tmp_path: Path, monkeypatch: pytest.Mon
         "\tnucl\tgene\tcommand\tgspec-curated (Poly 2015; CC0 + NCBI public domain)\n"
         "cje_cpsv2\tC. jejuni Penner typing - 31 full CPS locus categories (CjejuniTyper)"
         "\tbundled\tnucl\tgene\tcommand\tCjejuniTyper 2026 (CC BY 4.0)\n"
+        "cje_penner\tC. jejuni Penner typing - full-locus base + amplicon fallback + Poly 2015"
+        " PCR brackets (composite)\tbundled\tnucl\tcomposite\tintegrated\tgspec-curated"
+        " (Poly 2015 CC0 primer table; cje_cps/cje_cpsv2 panels)\n"
         "eco_dec\tDiarrheagenic E. coli marker panel (GB 4789.6 + risk-monitoring designation)"
         "\tbundled\tnucl\tgene\tcommand\tgspec-curated (public-domain sources)\n"
         "lmo_sero\tListeria monocytogenes serogrouping (Doumith 2004)\tbundled\tnucl\tgene\t"

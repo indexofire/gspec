@@ -68,7 +68,9 @@ def refresh_bundled(name: str, root: Path, *, quiet: bool = False) -> None:
     backup = root / f"{TXN_PREFIX}backup.{name}.{os.getpid()}"
     note(quiet, f"refreshing bundled database {name} from the wheel")
     try:
-        materialize_bundled(name, staging, quiet=quiet)
+        # The composite's panels already live in the real datadir; only the
+        # composite directory itself is being replaced.
+        materialize_bundled(name, staging, quiet=quiet, dependencies=False)
         if target.exists():
             os.replace(target, backup)
         os.replace(staging / name, target)
@@ -185,7 +187,14 @@ def perform_setup(
             )
         infos = db.list_databases(root, reindex=True, debug=debug, names=frozenset(selected))
         indexed = {info.name for info in infos}
-        missing = [name for name in selected if name not in indexed]
+        # Composites have no sequence panel to index: their stages are
+        # screened individually, so they are complete once installed.
+        composite = {
+            database.name
+            for database in db.discover_databases(root)
+            if database.kind == "composite"
+        }
+        missing = [name for name in selected if name not in indexed and name not in composite]
         if missing:
             raise DatabaseError(
                 f"database {missing[0]!r} has no readable sequences file",

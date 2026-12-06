@@ -34,7 +34,7 @@ from __future__ import annotations
 import json
 import shutil
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from gspec import paths
 from gspec.align.mash import SKETCH_FILENAME, load_sketch_library
@@ -65,7 +65,7 @@ def composite_names(datadir: Path | None) -> tuple[str, ...]:
     )
 
 
-def _panel_names(document: CompositeDocument) -> set[str]:
+def panel_names(document: CompositeDocument) -> set[str]:
     """The databases a composite's stages screen (PCR stages name no database,
     and neither does a mash stage that names its own sketch library)."""
     return {
@@ -100,9 +100,15 @@ def _installed_databases(datadir: Path | None) -> dict[str, Path]:
     return {database.name: database.path for database in db.discover_databases(root)}
 
 
-def _write_manifest(destination: Path, name: str, document: CompositeDocument) -> None:
+def _write_manifest(
+    destination: Path,
+    name: str,
+    document: CompositeDocument,
+    *,
+    source: Literal["bundled"] | None = None,
+) -> None:
     """A manifest so ``db list``/``db info``/rename treat this as a database."""
-    manifest = {
+    manifest: dict[str, object] = {
         "schema": "gspec.manifest/1",
         "name": name,
         "source_urls": ["local"],
@@ -112,6 +118,8 @@ def _write_manifest(destination: Path, name: str, document: CompositeDocument) -
         "dbtype": "nucl",
         "kind": "composite",
     }
+    if source is not None:
+        manifest["source"] = source
     (destination / MANIFEST_NAME).write_text(
         json.dumps(manifest, indent=1) + "\n", encoding="utf-8"
     )
@@ -124,12 +132,18 @@ def build_composite(
     name: str | None = None,
     force: bool = False,
     bundle: bool = False,
+    check_panels: bool = True,
+    source_kind: Literal["bundled"] | None = None,
 ) -> Path:
     """Create ``<datadir>/<name>/`` from a ``gspec.composite/1`` document.
 
     Returns the installed document path. ``force`` replaces an existing
     database of that name. ``bundle`` copies the panels into ``dbs/`` and pins
-    ``db_root`` so the directory is self-contained.
+    ``db_root`` so the directory is self-contained. ``check_panels=False`` is
+    the wheel's composite-materialization path: the recipe's stages name
+    databases the same wheel ships, and the screen's own lookup materializes
+    them; it is not valid together with ``bundle``. ``source_kind="bundled"``
+    stamps the manifest so `db list`/`db info` show the wheel provenance.
     """
     document = read_composite(source)
     composite_name = name or document.name
@@ -139,9 +153,15 @@ def build_composite(
             code="COMPOSITE_MALFORMED",
             context={"composite": composite_name},
         )
+    if bundle and not check_panels:
+        raise DatabaseError(
+            "a self-contained composite bundle needs its panels installed first",
+            code="COMPOSITE_MALFORMED",
+            context={"composite": composite_name},
+        )
     installed = _installed_databases(datadir)
-    unknown = sorted(_panel_names(document) - set(installed))
-    if unknown:
+    unknown = sorted(panel_names(document) - set(installed))
+    if check_panels and unknown:
         raise DatabaseError(
             f"composite {composite_name!r} names database(s) that are not installed:"
             f" {', '.join(unknown)} (install them first with `gspec db setup`/`gspec db fetch`)",
@@ -169,7 +189,7 @@ def build_composite(
             encoding="utf-8",
         )
         # Stages share panels (three tiers of one database): copy each once.
-        for panel in sorted(_panel_names(document)):
+        for panel in sorted(panel_names(document)):
             shutil.copytree(installed[panel], destination / BUNDLE_DIRNAME / panel)
     else:
         shutil.copy2(source, installed_document)
@@ -211,7 +231,7 @@ def build_composite(
             )
         _copy_library(origin, destination)
 
-    _write_manifest(destination, composite_name, document)
+    _write_manifest(destination, composite_name, document, source=source_kind)
     return installed_document
 
 
@@ -221,7 +241,7 @@ def composite_summary(document: CompositeDocument) -> dict[str, Any]:
         "name": document.name,
         "kind": "composite",
         "fallback": document.fallback,
-        "databases": sorted(_panel_names(document)),
+        "databases": sorted(panel_names(document)),
         "stages": [
             {
                 "name": stage.name,
@@ -245,4 +265,5 @@ __all__ = [
     "composite_document_path",
     "composite_names",
     "composite_summary",
+    "panel_names",
 ]

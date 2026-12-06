@@ -236,18 +236,18 @@ Semantics worth knowing:
 
 ## Worked recipe: *C. jejuni* Penner (`cje_penner`) {#cje-penner}
 
-The repository ships a ready-made recipe under
-[`scripts/cje_penner/`](https://github.com/indexofire/gspec/tree/main/scripts/cje_penner):
-`cje_cpsv2` supplies the conservative full-locus category, `cje_cps` is a
-fallback for assemblies where the locus is untypeable, and the Poly 2015
-multiplex primers (the same primer table CjejuniTyper uses in its step 4)
-bracket a successful locus call. The recipe implements the complex brackets
-only; CjejuniTyper's HS29/HS55 overrides and the HS8/17 BLASTX / HS23/36
-poly-G/C brackets are separate methods and are not part of this document.
-Build it from the checkout:
+The wheel ships a ready-made recipe as the bundled composite database
+`cje_penner` (`src/gspec/data/dbs/cje_penner/`): `cje_cpsv2` supplies the
+conservative full-locus category, `cje_cps` is a fallback for assemblies where
+the locus is untypeable, and the Poly 2015 multiplex primers (the same primer
+table CjejuniTyper uses in its step 4) bracket a successful locus call. The
+recipe implements the complex brackets only; CjejuniTyper's HS29/HS55
+overrides and the HS8/17 BLASTX / HS23/36 poly-G/C brackets are separate
+methods and are not part of this document. There is nothing to download: the
+composite and its two panels materialize from the wheel on first use.
 
 ```console
-$ .pixi/envs/default/bin/python scripts/cje_penner/build.py
+$ gspec db setup -d cje_penner        # optional: install the recipe + panels now
 $ gspec screen -d cje_penner assembly.fna -f json
 ```
 
@@ -306,8 +306,9 @@ $ gspec screen -d cje_cps -1 R1.fq.gz -2 R2.fq.gz -f json
 ```
 
 To obtain `HS4c (HS16/64*)` from FASTQ, assemble first and run the FASTA
-path. The recipe's provenance, primer table and full rule list live in
-`scripts/cje_penner/README.md`.
+path. `gspec db info -d cje_penner` carries the provenance, the primer table
+and the caveats; the document and primer sidecar ship under
+`src/gspec/data/dbs/cje_penner/` and are installed beside the composite.
 
 ## Mash stages: the genome's nearest labelled reference
 

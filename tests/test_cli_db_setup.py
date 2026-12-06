@@ -92,8 +92,11 @@ def test_setup_then_listing_roundtrip(tmp_path: Path) -> None:
             ("vpa_vf", "4 records"),
         )
     ]
-    assert stderr_lines[:19] == expected_materialize
-    assert stderr_lines[19:] == [
+    expected_materialize.insert(
+        4, f"gspec: materializing bundled composite cje_penner (3 stages) into {datadir}"
+    )
+    assert stderr_lines[:20] == expected_materialize
+    assert stderr_lines[20:] == [
         "gspec: indexed cam_vf (16 sequences, nucl)",
         "gspec: indexed cdi_vf (4 sequences, nucl)",
         "gspec: indexed cje_cps (42 sequences, nucl)",
@@ -308,6 +311,24 @@ def test_setup_named_bundled_database_materializes_only_that(tmp_path: Path) -> 
         path.name for path in datadir.iterdir() if not path.name.startswith(".gspec-txn")
     )
     assert visible == ["eco_dec"]
+
+
+def test_setup_named_composite_materializes_recipe_and_dependencies(tmp_path: Path) -> None:
+    """Given an empty datadir, When db setup names the cje_penner composite,
+    Then the recipe and both panels it screens are materialized, and the
+    receipt carries no indexed sequence database (a composite has none)."""
+    datadir = tmp_path / "empty"
+    datadir.mkdir()
+    result = runner.invoke(
+        app, ["db", "setup", "-d", "cje_penner", "--json", "--datadir", str(datadir)]
+    )
+    assert result.exit_code == 0, result.stderr
+    document = json.loads(result.stdout)
+    assert document["materialized"] == ["cje_penner"]
+    assert document["databases"] == []
+    for name in ("cje_penner", "cje_cpsv2", "cje_cps"):
+        assert (datadir / name / "gspec-manifest.json").is_file()
+    assert (datadir / "cje_penner" / "composite.json").is_file()
 
 
 def test_setup_unknown_name_is_database_not_found(tmp_path: Path) -> None:

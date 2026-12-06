@@ -3,8 +3,8 @@
 The wheel ships twenty license-clean, gspec-curated bundles — the typed
 eco_dec, lmo_sero, cje_cps, shi_sero, and vch_vf panels, the typed vpa_ok
 cluster snapshot, the untyped vpa_pai cluster / vpa_vf / cam_vf / cdi_vf
-gene panels, and the CC BY 4.0 cje_cpsv2 conversion. Provider-backed
-databases (ecoh, ncbi,
+gene panels, the CC BY 4.0 cje_cpsv2 conversion, and the cje_penner
+composite recipe over cje_cpsv2/cje_cps. Provider-backed databases (ecoh, ncbi,
 resfinder, card, ...) are fetch-on-demand only: their upstream content
 carries licensing/provenance risk that a wheel snapshot should not
 shoulder. These tests pin the install-time-ready contract — discovery
@@ -128,8 +128,8 @@ def screen_db(sample: Path, datadir: Path, name: str, *extra: str) -> Result:
 def test_bundled_discovery_finds_all_bundled() -> None:
     """Given the wheel's data dir, When bundled databases are discovered,
     Then exactly the twenty gspec-curated bundles ship in name order —
-    fifteen gene-kind plus the lpn_sero/pau_sero/vch_oagc/vpa_ok/vpa_pai
-    cluster-kind — each metadata parses
+    fourteen gene-kind, five cluster-kind (lpn_sero/pau_sero/vch_oagc/
+    vpa_ok/vpa_pai), and the cje_penner composite — each metadata parses
     (vendor/dbtype/kind/snapshot date), eco_dec/lmo_sero/cje_cps carry
     their typing documents, shi_sero is the first serotype prototype,
     vch_vf is the CTX/tcpA panel, cam_vf/cdi_vf are the INSDC-rebuilt
@@ -142,6 +142,7 @@ def test_bundled_discovery_finds_all_bundled() -> None:
         "cdi_vf",
         "cje_cps",
         "cje_cpsv2",
+        "cje_penner",
         "eco_dec",
         "lmo_sero",
         "lpn_sero",
@@ -191,6 +192,14 @@ def test_bundled_discovery_finds_all_bundled() -> None:
     assert cje_cpsv2.typing_path is not None
     assert cje_cpsv2.floors_path is not None
     assert cje_cpsv2.screen_path is not None
+    cje_penner = by_name["cje_penner"]
+    assert cje_penner.metadata.kind == "composite"
+    assert cje_penner.metadata.dbtype == "nucl"
+    assert cje_penner.metadata.snapshotted == "2026-12-06"
+    assert cje_penner.metadata.license.startswith("CC0")
+    assert "Poly 2015" in cje_penner.metadata.note
+    assert cje_penner.document_path is not None
+    assert not cje_penner.sequences_path.exists()
     eco_dec = by_name["eco_dec"]
     assert eco_dec.metadata.vendor == "gspec-curated (public-domain sources)"
     assert eco_dec.metadata.dbtype == "nucl"
@@ -287,6 +296,8 @@ def test_bundled_headers_carry_no_red_flag_tags() -> None:
         "vpa_vf": 4,
     }
     for bundled in bundled_databases():
+        if bundled.metadata.kind == "composite":
+            continue  # a recipe carries no sequences/headers of its own
         text = bundled.sequences_path.read_text(encoding="utf-8")
         headers = [line for line in text.splitlines() if line.startswith(">")]
         assert len(headers) == typed_counts[bundled.name]

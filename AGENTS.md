@@ -166,12 +166,15 @@ Treat this as a public API. Formats are detailed in `docs/outputs.md`, agent usa
 ## 6. Bundled-database policy (what may ride the wheel)
 
 `src/gspec/data/dbs/` is the sanctioned home for license-clean content shipped inside the
-wheel: a directory qualifies by carrying `sequences` + `bundled.json` (auto-discovered by
-`gspec.bundled`; `kind: cluster` in the metadata additionally requires `features.json`).
+wheel: a directory qualifies by carrying `bundled.json` plus either `sequences` (gene and
+cluster bundles) or `composite.json` + its relative sidecars (a composite recipe over other
+bundled panels; auto-discovered by `gspec.bundled`; `kind: cluster` in the metadata
+additionally requires `features.json`).
 Materialization is kind-aware: gene bundles replay the gene-build pipeline, cluster
 bundles the cluster-build pipeline (`bundled_cluster.py` rebuilds from the committed
 locus FASTA + resolved feature table — gene ids stay snapshot-resolved, the typing spec
-re-validates against them). A gene bundle may also ship the mash sketch library its panel
+re-validates against them), and composite bundles materialize the panels their stages name
+before installing the document. A gene bundle may also ship the mash sketch library its panel
 prescreens with: `sketch_library` in `bundled.json` names the directory holding the
 library's `mash.json`, with the sketch and the label table beside it **gzipped**
 (`<name>.gz` — min-hash sketches of near-identical genomes share their smallest hashes,

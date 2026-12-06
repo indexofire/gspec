@@ -113,7 +113,7 @@ def _default_usage(name: str, kind: str, typed: bool) -> tuple[str, ...]:
     Declared guidance wins; this keeps every database's page runnable without
     each provider restating the same two commands.
     """
-    if kind == "cluster":
+    if kind in ("cluster", "composite"):
         return (f"gspec screen -d {name} [FILE]... --format json",)
     if typed:
         return (

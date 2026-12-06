@@ -18,7 +18,7 @@ from rich.table import Table
 from rich.text import Text
 
 from gspec import paths
-from gspec.db.bundled import BundledDatabase, bundled_databases
+from gspec.db.bundled import BundledDatabase, bundled_databases, find_bundled
 from gspec.db.core import Database, discover_databases, mol_type
 from gspec.db.info_models import DbGuidance
 from gspec.errors import UsageError
@@ -135,6 +135,15 @@ def perform_fetch(
     def fetch_one(provider_name: str) -> ProviderReceipt:
         provider = REGISTRY.get(provider_name)
         if provider is None:
+            bundled = find_bundled(provider_name)
+            if bundled is not None:
+                raise UsageError(
+                    f"database {provider_name!r} ships with gspec (bundled:"
+                    f" {bundled.metadata.kind}); no download is needed — run"
+                    f" `gspec db setup -d {provider_name}` or screen it directly",
+                    code="USAGE_ERROR",
+                    context={"db": provider_name, "source": "bundled"},
+                )
             raise UsageError(
                 f"unknown database: {provider_name} (available: {', '.join(sorted(REGISTRY))})",
                 code="USAGE_ERROR",
@@ -317,9 +326,18 @@ def _bundled_entries(bundled: Sequence[BundledDatabase], root: Path) -> list[DbL
     only; provider-backed names (ncbi, resfinder, ...) never appear here."""
     entries: list[DbListEntry] = []
     for database in bundled:
-        manifest_file = manifest_path(root / database.name)
-        installed = manifest_file.is_file() and (root / database.name / "sequences").is_file()
+        directory = root / database.name
+        manifest_file = manifest_path(directory)
+        composite = database.metadata.kind == "composite"
+        content = (directory / "composite.json") if composite else (directory / "sequences")
+        installed = manifest_file.is_file() and content.is_file()
         manifest = read_manifest(manifest_file) if installed else None
+        kind = manifest.kind if manifest else database.metadata.kind
+        typing = kind == "composite" or (
+            _has_typing(directory)
+            if manifest is not None
+            else (database.typing_path is not None or database.serotype_path is not None)
+        )
         entries.append(
             DbListEntry(
                 name=database.name,
@@ -328,17 +346,13 @@ def _bundled_entries(bundled: Sequence[BundledDatabase], root: Path) -> list[DbL
                 dbtype=manifest.dbtype if manifest else database.metadata.dbtype,
                 installed=manifest is not None,
                 indexed=(
-                    _has_blast_index(root / database.name / "sequences")
-                    if manifest is not None
+                    _has_blast_index(directory / "sequences")
+                    if manifest is not None and not composite
                     else False
                 ),
                 records=manifest.n_records if manifest else None,
-                kind=manifest.kind if manifest else database.metadata.kind,
-                typing=(
-                    _has_typing(root / database.name)
-                    if manifest is not None
-                    else (database.typing_path is not None or database.serotype_path is not None)
-                ),
+                kind=kind,
+                typing=typing,
                 license=database.metadata.license or None,
                 source="bundled",
             )

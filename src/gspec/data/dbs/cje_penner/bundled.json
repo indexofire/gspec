@@ -1,0 +1,38 @@
+{
+  "name": "cje_penner",
+  "description": "C. jejuni Penner typing - full-locus base + amplicon fallback + Poly 2015 PCR brackets (composite)",
+  "vendor": "gspec-curated (Poly 2015 CC0 primer table; cje_cps/cje_cpsv2 panels)",
+  "dbtype": "nucl",
+  "kind": "composite",
+  "snapshotted": "2026-12-06",
+  "license": "CC0 (Poly 2015 primer table) + gspec-authored composite document; constituent panels carry their own licenses (cje_cps CC0/public domain, cje_cpsv2 CC BY 4.0)",
+  "note": "A gspec.composite/1 recipe over the bundled cje_cpsv2 (full CPS locus, 31 conservative categories) and cje_cps (Poly 2015 amplicon panel) databases. Stage locus gives the CjejuniTyper conservative category; stage amplicon runs only when the locus is untypeable and reports TIER=AMP/STAGE=amplicon; stage pcr scans Poly 2015 Table 3 primer pairs and applies the published bracket rules (HS4c, HS45c, HS15c, HS1c, HS5_31c). The recipe is assembly-only: the full-locus call needs a 15-42 kb locus and the PCR stage needs a sequence. It is not a full CjejuniTyper port: HS29/HS55 overrides, the HS8/17 BLASTX bracket and the HS23/36 poly-G/C bracket are separate methods and are not implemented. Species identification stays upstream (gside); lpxA is the panel's amplification/QC control, not a species gate.",
+  "attribution": "Poly F, Serichantalergs O, Kuroiwa J, Pootong P, Mason C, Guerry P, Parker CT. Updated Campylobacter jejuni Capsule PCR Multiplex Typing System and Its Application to Clinical Isolates from South and Southeast Asia. PLoS ONE 2015;10(12):e0144349 (CC0; Table 3 primer table, Table 4 patterns). Full-locus panel: CjejuniTyper v1.01 (Juric D et al., Front Microbiol 2026;17:1943123, CC BY 4.0) as converted into the bundled cje_cpsv2 database.",
+  "guidance": {
+    "references": [
+      {
+        "citation": "Poly F, Serichantalergs O, Kuroiwa J, Pootong P, Mason C, Guerry P, Parker CT. Updated Campylobacter jejuni Capsule PCR Multiplex Typing System and Its Application to Clinical Isolates from South and Southeast Asia. PLoS ONE 2015;10(12):e0144349.",
+        "doi": "10.1371/journal.pone.0144349",
+        "url": "https://doi.org/10.1371/journal.pone.0144349",
+        "note": "Source of the Poly 2015 primer pairs, expected amplicon sizes (Table 3) and banding patterns (Table 4). The article is CC0, so the primer table is redistributable."
+      },
+      {
+        "citation": "Juric D, Ferencak I, Gveric Grginic A, Zmak L, Tabain I. CjejuniTyper: integrated in silico typing of Campylobacter jejuni capsule and lipooligosaccharide loci with GBS-associated genomic profiling. Front Microbiol. 2026;17:1943123.",
+        "doi": "10.3389/fmicb.2026.1943123",
+        "note": "The full-locus capsule database and conservative Penner categories converted into the cje_cpsv2 panel used by the locus stage."
+      }
+    ],
+    "usage": [
+      "gspec db setup -d cje_penner   # first use: materializes the composite and its two panels",
+      "gspec screen -d cje_penner assembly.fna -f json",
+      "gspec screen -d cje_cps -1 R1.fq.gz -2 R2.fq.gz -f json   # reads stay amplicon-level"
+    ],
+    "caveats": [
+      "The amplicon stage is a sensitivity fallback, not a second full-locus call: TIER=AMP/STAGE=amplicon means amplicon-only. Do not promote it to a serological or full-locus result.",
+      "A PCR bracket is a predicted genomic subtype, not a serologically validated Penner type. HS4c (HS16/64*) is deliberately joint; HS1c (HS1/HS44*) is a gspec extension over Poly 2015's separate bands.",
+      "A successful locus call is never overridden by an amplicon conflict or a PCR conflict; the raw evidence stays in EVIDENCE.",
+      "The recipe is assembly-only. Short reads use the cje_cps amplicon panel; assemble first for the full-locus call.",
+      "Species identification is upstream (gside). lpxA is the amplification/QC control, not a species gate: an out-of-scope C. coli template can still produce an amplicon-only HS call."
+    ]
+  }
+}

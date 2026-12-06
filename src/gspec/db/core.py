@@ -345,12 +345,16 @@ def list_databases(
 ) -> list[DatabaseInfo]:
     """Enumerate databases (rebuilding indices first when ``reindex``), requiring
     every database to be indexed; returns one DatabaseInfo per database.
-    ``names`` restricts the set (``None`` means every discovered database)."""
+    ``names`` restricts the set (``None`` means every discovered database).
+    Composite databases carry no sequence panel and no BLAST index of their
+    own — their stages are screened individually — so they are skipped."""
     infos: list[DatabaseInfo] = []
     databases = discover_databases(datadir)
     if names is not None:
         databases = [database for database in databases if database.name in names]
     for database in databases:
+        if database.kind == "composite":
+            continue
         if reindex:
             with database_lock(database.path):
                 make_blast_db(

@@ -270,8 +270,9 @@ Kaptive 的"位点型≠血清型"、VFDB 的 CC BY-NC 条款）。`tests/test_d
 大多数数据库在 `db fetch` 时才从上游下载，因为许可证禁止再分发（见"提供商"一节）。
 少数**内置**数据库随 gspec wheel 一起发布 —— 共二十个，均由 gspec 策划，其内容经过
 逐条记录的来源审计（公共领域来源、MIT 许可的 `vpa_ok` 面板、`sau_ent` 背后的 MIT
-`indexofire/enterotoxin` 转换，以及带署名的 CC BY 4.0
-`cje_cpsv2` 转换）。策略比"许可证
+`indexofire/enterotoxin` 转换、带署名的 CC BY 4.0
+`cje_cpsv2` 转换，以及基于两个空肠弯曲菌面板的 `cje_penner` composite recipe）。
+策略比"许可证
 允许"更严格：第三方提供商快照（`ncbi`、`card`、`ecoh`、`resfinder` 等）绝不随
 wheel 发布，因为它们的再分发条款和来源风险不应由 MIT 包承担。无需下载、无需确认：
 内置数据库开箱即用。
@@ -282,6 +283,7 @@ wheel 发布，因为它们的再分发条款和来源风险不应由 MIT 包承
 | `cdi_vf` | 艰难拟梭菌毒素面板：PaLoc TcdA/TcdB + 二联毒素 CDT 亚基（4 条，INSDC） | 2026-11-13 | -（仅筛查） |
 | `cje_cps` | 空肠弯曲菌 Penner 荚膜多重 PCR 面板（42 条记录：36 条 CPS 扩增子 + `lpxA` + 4 个 HS45 等位 + `lpxA_2`） | 2026-10-29 | `gspec.typing/2`（方案 `penner_cps`） |
 | `cje_cpsv2` | 空肠弯曲菌 Penner 分型，31 个全长 CPS 位点类别（CjejuniTyper 转换，CC BY 4.0；经十库评比落地的生产面板） | 2026-11-14 | `gspec.typing/2`（方案 `penner_cps_v2`） |
+| `cje_penner` | 空肠弯曲菌 Penner composite：`cje_cpsv2` 全位点基础判定 + `cje_cps` 扩增子 fallback（`TIER=AMP`）+ Poly 2015 PCR 括号（composite 类；三个阶段，仅 assembly） | 2026-12-06 | 集成（locus + amplicon + PCR） |
 | `eco_dec` | 致腹泻大肠杆菌标志基因面板（16 条记录，GB 4789.6 + 风险监测判定） | 2026-10-02 | `gspec.typing/2`（`gb4789_6`、`risk_monitoring` 双方案） |
 | `lmo_sero` | 单核细胞增生李斯特菌血清群分型（5 条记录，Doumith 2004 标记） | 2026-10-03 | `gspec.typing/2`（方案 `doumith_serogroup`） |
 | `shi_sero` | 志贺菌分子血清型 marker 面板（95 条 ShigaTyper 公共领域标记，`ipaH_c` 拆成两段对照片段；首批保守规则） | 2026-11-02 | `gspec.serotype/1`（ShigaTyper marker 规则） |
@@ -295,7 +297,6 @@ wheel 发布，因为它们的再分发条款和来源风险不应由 MIT 包承
 | `sag_sero` | GBS 荚膜血清型，10 型 + III 亚型（14 条，GBS-SBG） | 2026-11-06 | `gspec.typing/2`（`serotype`、`serotype_iii`） |
 | `sau_ent` | 金黄色葡萄球菌肠毒素面板：SEA-SEE、SEG-SEY、SEl26-28、SEl30-33、SElV/X/Z、SE02、SEU、SEO、SElU2、TSST-1 + `nuc` 物种内参 + SEC/SEI/SEN/SEU/TSST-1 变异等位基因（41 条；`indexofire/enterotoxin` 的 MIT 转换 + 策展 INSDC 补充，含审计后的 sel26/27/28 与 SElU2/SElW 命名） | 2026-11-17 | -（仅筛查） |
 | `pau_sero` | 铜绿假单胞菌 OSA 血清群 O1-O17 + wzyB（14 位点，pasty；cluster 类） | 2026-11-06 | `gspec.typing/2`（`osa_serogroup`、`wzyb`） |
-| `sen_sero` | 肠道沙门氏菌肠道亚种 O/H 抗原面板（13 条精选 INSDC CDS 标记：`invA` 对照、O 群 rfb 标记、相位 1/相位 2 鞭毛蛋白等位基因） | 2026-11-09 | `gspec.serotype/1` |
 | `sen_sero` | 肠道沙门氏菌 SISTR O/H 抗原等位基因 + 抗原式表（1,456 条记录；2026-11-16 将 `g,m`/`g,q` 交叉标记并入相似群；抗原没有参考序列的行保留并标记 `unreachable`——四个 gspec 整理的扩展类又让 69 行变为可达，现为 158 行——并按 White-Kauffmann-Le Minor 方案第 9 版补入 13 行，2026-11-30；随包携带 3,405 个带标签参考基因组的 mash sketch 库，gzip 压缩，首次使用时解压——2026-12-01） | 2026-11-30 | `gspec.serotype/2` |
 | `vpa_vf` | 副溶血性弧菌溶血素标记：`tlh` 种内对照 + `tdh` + `trh` TRH1/TRH2 等位基因（4 条记录，INSDC） | 2026-11-13 | -（仅筛查） |
 
@@ -310,7 +311,8 @@ vpautils 内容（实验室逐位点精选、Bakta 注释，经
 [indexofire/vpautils](https://github.com/indexofire/vpautils)）；以一次完整
 gspec.typing/2 构建产出的已解析 `sequences` + `features.json` 形式入轮。`cje_cps`
 面板取自原论文列出的 GenBank 收录号（公共领域 INSDC 记录；论文本身为 CC0），因此
-同样通过审计。`shi_sero` 面板由 ShigaTyper 2.0.5 的公共领域 marker FASTA
+同样通过审计。`cje_penner` 是 gspec 编写的 composite 文档加 CC0 的 Poly 2015 引物表；
+它筛查的两个面板仍分别安装，并各自携带来源说明。`shi_sero` 面板由 ShigaTyper 2.0.5 的公共领域 marker FASTA
 重新格式化而来（不含 ShigaPass GPL 内容）；其 `serotype.json` 是首批保守
 marker-set 解析规则，不是 ShigaTyper 的逐字节移植。`ipaH_c` 对照基因拆成两段
 互不重叠的存在性片段（1-640 与 641-780），以覆盖发生分化的 ipaH 等位基因。`vpa_vf`
@@ -404,6 +406,8 @@ manifest 一旦存在，重跑都是无操作。`db list` 在物化前显示 `bu
 `lpxA` 阳性对照（QC）门。每条记录就是该引物对**实际扩增出的序列**（PCR 产物本身），从论文
 为该引物组标明的 GenBank 收录中提取（`acc` 字段带收录号与切片坐标）。47 个 Penner
 血清型折叠为 35 个荚膜型，因此面板针对的是"型/复合型"，而不是单个血清型。
+`cje_penner` 把两个面板组合起来：全位点判定为基础，扩增子面板作为 assembly 的
+fallback（`TIER=AMP`），Poly 2015 引物再给复合型加括号；仅支持 assembly。
 
 判定是基因数据库上的两阶段流程（`gspec.typing/2`，方案 `penner_cps`，`lpxA` 作为
 `control_gene`）：

@@ -79,10 +79,12 @@ NOT_GENES = frozenset(
         "non-typeable",
         "2av",  # serotype-variant labels, not genes
         "Yv",
-        # non-bundled providers the intro names
+        # non-bundled providers the intro names, and the composite recipe that
+        # screens two bundled panels rather than carrying genes of its own
         "card",
         "resfinder",
         "ncbi",
+        "cje_penner",
         # the formula-row field that marks a row no genome can resolve, and the antigen
         # factors the sen_sero prose names as having no reference in the panel
         "unreachable",

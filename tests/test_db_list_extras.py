@@ -138,6 +138,7 @@ def test_db_list_json_without_extras_carries_only_the_bundled_source_field(
         ("cdi_vf", "bundled"),
         ("cje_cps", "bundled"),
         ("cje_cpsv2", "bundled"),
+        ("cje_penner", "bundled"),
         ("eco_dec", "bundled"),
         ("lmo_sero", "bundled"),
         ("lpn_sero", "bundled"),
@@ -162,6 +163,10 @@ def test_db_list_json_without_extras_carries_only_the_bundled_source_field(
         next(entry for entry in with_source if entry["name"] == "eco_dec")["vendor"]
         == "gspec-curated (public-domain sources)"
     )
+    composite = next(entry for entry in with_source if entry["name"] == "cje_penner")
+    assert composite["kind"] == "composite"
+    assert composite["typing"] is True
+    assert composite["source"] == "bundled"
 
 
 def test_db_list_table_renders_local_rows(tmp_path: Path) -> None:
