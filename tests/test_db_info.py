@@ -294,6 +294,29 @@ def test_tsv_flag_forces_the_table_on_a_terminal(
     assert "SYNOPSIS" not in forced.stdout
 
 
+def test_json_and_tsv_flags_are_mutually_exclusive(datadir: Path) -> None:
+    """Given both --json and --tsv, When `db info` runs, Then it is a usage
+    error instead of silently letting JSON win."""
+    result = runner.invoke(
+        app,
+        ["db", "info", "-d", "cje_cps", "--datadir", str(datadir), "--json", "--tsv"],
+    )
+    assert result.exit_code == 2
+    assert result.stdout == ""
+    assert "USAGE_ERROR" in result.stderr
+
+
+def test_cje_cps_lpxa_is_qc_and_pike_doi_is_correct(datadir: Path) -> None:
+    """The lpxA reference note must not call it a species gate, and the Pike
+    2013 DOI must not be the Penner 1980 DOI."""
+    document = collect_db_info("cje_cps", datadir)
+    klena = next(reference for reference in document.references if "Klena" in reference.citation)
+    assert "species gate" not in (klena.note or "").lower()
+    assert "QC" in (klena.note or "")
+    pike = next(reference for reference in document.references if "Pike" in reference.citation)
+    assert pike.doi == "10.1371/journal.pone.0067375"
+
+
 def test_tty_stdout_gets_the_manual(datadir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Given a TTY stdout and no --tsv, When `db info` runs, Then the manual is
     printed (the terminal default)."""

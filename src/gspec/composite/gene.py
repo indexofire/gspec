@@ -7,6 +7,7 @@ from gspec.composite.calls import Call
 from gspec.composite.stages import cache_path, inputs_digest
 from gspec.db import core as db
 from gspec.engines import OutputFormat
+from gspec.errors import InputError
 from gspec.report import ScreeningParams
 from gspec.screening.contigs import run_screen
 from gspec.typing.gene import evaluate_gene_calls
@@ -73,8 +74,18 @@ def gene_calls(
     document: TypingDocument,
     scheme: str,
 ) -> dict[str, Call]:
-    """Per-file designation of the gene-path table under one scheme."""
-    table = read_typing_input([], stdin_text=table_text)
+    """Per-file designation of the gene-path table under one scheme.
+
+    A stage that found nothing is not an error: the composite must fall
+    through to the next stage (amplicon fallback, or the document's fallback)
+    instead of aborting the whole pipeline with TYPING_NO_DATA.
+    """
+    try:
+        table = read_typing_input([], stdin_text=table_text)
+    except InputError as exc:
+        if exc.code == "TYPING_NO_DATA":
+            return {}
+        raise
     calls: dict[str, Call] = {}
     for entry in table.files:
         evaluated = evaluate_gene_calls(entry.calls, document)

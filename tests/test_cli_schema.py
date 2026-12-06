@@ -70,6 +70,17 @@ def test_schema_cluster_omits_internal_winner_field() -> None:
     assert "winner" not in detail["properties"]
 
 
+def test_schema_composite_result() -> None:
+    """The composite result is a public output document and must be
+    introspectable like every other gspec JSON contract."""
+    result = runner.invoke(app, ["schema", "composite_result"])
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["properties"]["schema"]["const"] == "gspec.composite_result/1"
+    for key in ("pipeline", "created_at", "stages", "files"):
+        assert key in payload["properties"]
+
+
 def test_schema_registers_database_listing_documents() -> None:
     """The database listing documents are first-class agent contracts now."""
     for name, schema in (

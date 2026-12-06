@@ -119,6 +119,12 @@ def _screen_lanes(
     rendered output for the caller to echo."""
     resolved = resolve_read_preset(lanes, read_type, quiet)
     database = find_database(resolve_screen_datadir(datadir, db_name), db_name, quiet=quiet)
+    if database.kind == "composite":
+        usage_fail(
+            "composite databases are assembly-contig screening only;"
+            " --r1/--r2 and --aligner minimap2 are not available"
+            " (use gspec screen -d NAME with positional FASTA)"
+        )
     if database.kind == "cluster":
         from gspec.cluster.kmerdb import read_kmerdb
 

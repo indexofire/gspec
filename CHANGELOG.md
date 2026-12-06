@@ -19,8 +19,31 @@
   `cje_cps` path. Provenance, primer windows, expected calls and caveats are in
   `scripts/cje_penner/README.md`; synthetic end-to-end tests build the composite
   from the wheel and pin both the bracket and fallback calls.
+- **`gspec schema composite_result` introspects `gspec.composite_result/1`.**
+  Composite results were already emitted by `gspec screen -d <composite> -f json`,
+  but the document was not in the schema registry, so agents could not validate
+  it with the same `gspec schema` contract as every other JSON output.
 
 ### Fixed
+
+- **Composite screening handles empty stages and non-default engines.** A sample
+  with no hits (negative control, non-target genome, or a stage table with no
+  rows at all) now falls through to `untypeable` instead of failing with
+  `TYPING_NO_DATA`; a composite screened through `--r1/--r2` or
+  `--aligner minimap2` now raises a clear `USAGE_ERROR` instead of trying to read
+  a nonexistent `<composite>/sequences`.
+- **CLI validation and error classification.** `typing --format` now advertises
+  only the implemented `tsv|json|md` choices; `screen -o`/`typing -o` path
+  failures are `FILE_IO_ERROR` (exit 5), not `UNEXPECTED`; `db rename` now
+  supports composite databases; `db search` skips composites quietly instead of
+  calling them incomplete; `db build` rejects `--bundle` without `--composite`
+  and gene/cluster-only options with `--composite`; `screen` rejects explicitly
+  supplied reads-only defaults and mash-prescreen flags in the wrong modes; an
+  empty `--fofn` is a usage error; and `db info` rejects `--json` plus `--tsv`.
+- **`cje_cps` provenance/docs.** The `lpxA` reference note now calls it the
+  amplification/QC gate (not a species gate), the Pike 2013 DOI is corrected to
+  `10.1371/journal.pone.0067375`, and the stale `37 records / 2026-10-27` docs
+  now match the bundle (`42 records / 2026-10-29`).
 
 - **`cje_cps` now calls HS31 and accepts the HS8 cross-band in HS32.** Poly et al.
   2015 Table 4 defines HS31 as `Mu_HS15` (325 bp) plus `Mu_HS5/31` (857 bp), and

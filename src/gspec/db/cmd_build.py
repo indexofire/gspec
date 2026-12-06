@@ -144,8 +144,23 @@ def db_build_command(
         if composite is not None:
             from gspec.composite.build import build_composite
 
-            if fasta is not None:
-                usage_fail("db build takes either a FASTA/GBK input or --composite, not both")
+            conflicts = [
+                flag
+                for flag, present in (
+                    ("--tsv", tsv is not None),
+                    ("--dbtype", dbtype is not None),
+                    ("--kind", kind is not None),
+                    ("--typing", typing is not None),
+                    ("--floors", floors is not None),
+                    ("--screen", screen is not None),
+                    ("--kmerdb", kmer_db is not None),
+                    ("--description", bool(description)),
+                )
+                if present
+            ]
+            if fasta is not None or conflicts:
+                taken = ", ".join((["FASTA/GBK input"] if fasta is not None else []) + conflicts)
+                usage_fail(f"--composite cannot be combined with {taken}")
             installed = build_composite(composite, datadir, name=name, force=force, bundle=bundle)
             click.echo(
                 json.dumps(
@@ -157,6 +172,9 @@ def db_build_command(
                 )
             )
             return
+
+        if bundle:
+            usage_fail("--bundle requires --composite")
 
         receipt = perform_build(
             name,

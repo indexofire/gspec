@@ -14,14 +14,18 @@ and then removes the old one:
 - **cluster** databases carry the name *only* in the manifest (locus FASTA
   headers are bare locus ids), so their content is copied verbatim and the
   manifest is re-stamped — the committed artifacts stay byte-identical.
+- **composite** databases copy their ``composite.json``, primer/library
+  sidecars and optional ``dbs/`` bundle; the document's pipeline name and the
+  manifest are re-stamped.
 
-Both branches write through :func:`gspec.db.txn.staged_database`, so a failure
+All branches write through :func:`gspec.db.txn.staged_database`, so a failure
 while building the new name leaves the old database fully intact; the source
 directory is removed only after the target is published. Typing/floors/feature/
 cluster-profile sidecars travel along unchanged: they reference gene or locus
 ids, not names.
 """
 
+import json
 import shutil
 from pathlib import Path
 from typing import Literal
@@ -29,6 +33,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from gspec import paths
+from gspec.composite.models import DOCUMENT_FILENAME, read_composite
 from gspec.db.build import (
     SIDECARS,
     copy_sidecars,
@@ -105,6 +110,33 @@ def _rename_cluster(source: Path, target: Path, manifest: Manifest, quiet: bool)
         return manifest.n_records
 
 
+def _rename_composite(source: Path, target: Path, manifest: Manifest, quiet: bool) -> int:
+    """Copy a composite directory and re-stamp its document + manifest.
+
+    Composite content (``composite.json``, primer/library sidecars, the
+    optional ``dbs/`` bundle) is name-agnostic; only the document's pipeline
+    name and the manifest name change. Copying through ``staged_database``
+    keeps a failed rename from touching the source.
+    """
+    with staged_database(target) as build_dir:
+        for child in source.iterdir():
+            if child.name == MANIFEST_NAME:
+                continue
+            if child.is_dir():
+                shutil.copytree(child, build_dir / child.name)
+            else:
+                shutil.copy2(child, build_dir / child.name)
+        document = read_composite(source / DOCUMENT_FILENAME)
+        updated = document.model_copy(update={"name": manifest.name})
+        (build_dir / DOCUMENT_FILENAME).write_text(
+            json.dumps(updated.model_dump(by_alias=True, exclude_none=True), indent=1) + "\n",
+            encoding="utf-8",
+        )
+        write_manifest(manifest, build_dir / MANIFEST_NAME)
+        note(quiet, f"composite copied ({manifest.n_records} stages)")
+        return manifest.n_records
+
+
 def perform_rename(
     old: str,
     new: str,
@@ -147,7 +179,12 @@ def perform_rename(
         )
     manifest = read_manifest(manifest_file).model_copy(update={"name": new})
     note(quiet, f"renaming {old} -> {new} ({manifest.kind} database)")
-    rename = _rename_cluster if manifest.kind == "cluster" else _rename_gene
+    if manifest.kind == "composite":
+        rename = _rename_composite
+    elif manifest.kind == "cluster":
+        rename = _rename_cluster
+    else:
+        rename = _rename_gene
     n_records = rename(source, target, manifest, quiet)
     try:
         shutil.rmtree(source)

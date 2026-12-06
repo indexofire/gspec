@@ -221,7 +221,7 @@ DESCRIPTION
        docs/databases.md.
 
 STATUS
-       installed · 37 records · gene database · nucl
+       installed · 42 records · gene database · nucl
 ```
 
 The sections are `NAME`, `SYNOPSIS`, `DESCRIPTION`, `STATUS`, `PROVENANCE` (vendor,
@@ -301,7 +301,7 @@ Nothing to download, nothing to accept: a bundled database works out of the box.
 |---|---|---|---|
 | `cam_vf` | C. jejuni virulence panel: T4SS virB4/8/9/10/11, CDT (cdtA/B/C), CiaB, GGT, T6SS Hcp and LOS-modification markers (16 records, INSDC) | 2026-11-13 | - (screen-only) |
 | `cdi_vf` | C. difficile toxin panel: PaLoc TcdA/TcdB + binary toxin CDT subunits (4 records, INSDC) | 2026-11-13 | - (screen-only) |
-| `cje_cps` | C. jejuni Penner capsule multiplex PCR panel (37 records: 36 CPS amplicons + `lpxA` control) | 2026-10-27 | `gspec.typing/2` (scheme `penner_cps`) |
+| `cje_cps` | C. jejuni Penner capsule multiplex PCR panel (42 records: 36 CPS amplicons + `lpxA` + 4 HS45 alleles + `lpxA_2`) | 2026-10-29 | `gspec.typing/2` (scheme `penner_cps`) |
 | `cje_cpsv2` | C. jejuni Penner typing, 31 full CPS locus categories (CjejuniTyper conversion, CC BY 4.0; the landed production panel after a 10-database evaluation) | 2026-11-14 | `gspec.typing/2` (scheme `penner_cps_v2`) |
 | `eco_dec` | Diarrheagenic E. coli marker panel (16 records, GB 4789.6 + risk-monitoring designation) | 2026-10-02 | `gspec.typing/2` (schemes `gb4789_6`, `risk_monitoring`) |
 | `lmo_sero` | Listeria monocytogenes serogrouping (5 records, Doumith 2004 markers) | 2026-10-03 | `gspec.typing/2` (scheme `doumith_serogroup`) |
@@ -467,7 +467,7 @@ once the manifest exists. `db list` shows the database as `bundled` before that 
 
 `cje_cps` is the *Campylobacter jejuni* capsule (Penner) panel: the 36 capsule-locus
 amplicons of the updated multiplex PCR in Poly et al. 2015 (PLoS ONE 10(12):e0144349,
-Table 3) plus an `lpxA` species control. Each record is the **amplicon** the published
+Table 3) plus an `lpxA` positive-control (QC) gate. Each record is the **amplicon** the published
 primer pair produces — the exact sequence the PCR would amplify — extracted from the
 GenBank accession the paper names for that primer set (the `acc` field carries the
 accession and slice). 47 Penner serotypes collapse into 35 capsule types, so the panel

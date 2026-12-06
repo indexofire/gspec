@@ -73,14 +73,28 @@ class OutputFileWriter:
         self._handle: TextIO | None = None
 
     def __call__(self, chunk: str) -> None:
-        handle: IO[str] = self._handle or self._path.open("w", encoding="utf-8", newline="\n")
-        self._handle = handle
-        handle.write(chunk)
-        handle.flush()
+        try:
+            handle: IO[str] = self._handle or self._path.open("w", encoding="utf-8", newline="\n")
+            self._handle = handle
+            handle.write(chunk)
+            handle.flush()
+        except OSError as exc:
+            raise InputError(
+                f"cannot write output file {self._path}: {exc}",
+                code="FILE_IO_ERROR",
+                context={"file": str(self._path)},
+            ) from exc
 
     def close(self) -> None:
         if self._handle is not None:
-            self._handle.close()
+            try:
+                self._handle.close()
+            except OSError as exc:
+                raise InputError(
+                    f"cannot close output file {self._path}: {exc}",
+                    code="FILE_IO_ERROR",
+                    context={"file": str(self._path)},
+                ) from exc
 
 
 @contextmanager

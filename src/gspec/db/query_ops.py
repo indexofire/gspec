@@ -19,6 +19,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from gspec import paths
+from gspec.composite.models import DOCUMENT_FILENAME
 from gspec.errors import DatabaseError, InputError, UsageError
 from gspec.formats.csvutil import tsv_cell
 from gspec.paths import manifest_path
@@ -128,6 +129,11 @@ def perform_search(
             continue
         records_path = db_dir / "records.jsonl"
         if not records_path.is_file():
+            # Composite databases have no records.jsonl of their own; their
+            # stages carry the records. Skip them quietly (the alternative
+            # would call a complete composite "incomplete").
+            if (db_dir / DOCUMENT_FILENAME).is_file():
+                continue
             if db is not None:
                 raise DatabaseError(
                     f"database {db_dir.name} is incomplete: records.jsonl missing",

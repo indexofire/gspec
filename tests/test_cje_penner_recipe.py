@@ -186,6 +186,23 @@ def test_cje_penner_falls_back_to_amplicon_when_locus_is_absent(
     assert call["tier"] == "AMP"
 
 
+def test_cje_penner_amplicon_only_without_lpxa_is_untypeable(
+    tmp_path: Path, penner_datadir: Path
+) -> None:
+    """Without the lpxA QC control the amplicon scheme cannot designate; the
+    composite must return untypeable rather than aborting on the empty locus
+    table."""
+    cps = _records("cje_cps")
+    sample = _custom_sample(
+        tmp_path,
+        "hs16_no_lpxa",
+        [_find(cps, gene) for gene in ("HS4A", "HS4B", "HS52")],
+    )
+    call = _screen_call(penner_datadir, sample)
+    assert call["phenotype"] == "untypeable (atypical/novel CPS locus or non-jejuni)"
+    assert call["stage"] == "-"
+
+
 def test_cje_penner_locus_wins_over_amplicon(tmp_path: Path, penner_datadir: Path) -> None:
     """A successful full-locus call is never replaced by an amplicon conflict."""
     v2 = _records("cje_cpsv2")

@@ -24,8 +24,9 @@ def db_rename_command(old: str, new: str, datadir: Path | None, force: bool, qui
 
     The database is rebuilt from its own records under the new name (gene
     databases re-header every record; cluster databases copy their locus
-    artifacts and re-stamp the manifest), then the old directory is removed.
-    A failure at any point leaves OLD untouched.
+    artifacts; composite databases copy their document, sidecars and bundled
+    panels and re-stamp the manifest), then the old directory is removed. A
+    failure at any point leaves OLD untouched.
     """
 
     def run() -> None:

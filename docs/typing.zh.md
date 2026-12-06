@@ -261,9 +261,9 @@ ambiguous。
 
 ### 空肠弯曲菌 Penner 荚膜型 —— 内置 cje_cps 面板（基因库）
 
-`cje_cps`（37 条记录）是更新版 Penner 多重 PCR 的荚膜部分，Poly 等 2015
+`cje_cps`（42 条记录）是更新版 Penner 多重 PCR 的荚膜部分，Poly 等 2015
 （PLoS ONE 10(12):e0144349，CC0）：36 个扩增子 —— 每个已发表引物对的**实际 PCR
-产物**，从论文标明的收录号中切片 —— 外加 `lpxA` 作为物种 `control_gene`。
+产物**，从论文标明的收录号中切片 —— 外加 `lpxA` 作为阳性对照（QC）的 `control_gene`。
 47 个 Penner 血清型折叠为 35 个荚膜型，因此方案给出的是"型/复合型"：
 
 | 判定 | 需要 | 说明 |

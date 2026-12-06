@@ -17,6 +17,7 @@ from gspec.db.setup_ops import DbSetupDocument
 from gspec.errors import ErrorEnvelope
 from gspec.formats.cluster import ClusterDocument
 from gspec.formats.cluster2 import Cluster2Document
+from gspec.formats.composite_result import CompositeResultDocument
 from gspec.formats.json import ReportDocument, VersionDocument
 from gspec.formats.locus_map import LocusMapDocument
 from gspec.formats.reads_json import Reads2Document, ReadsDocument
@@ -33,6 +34,7 @@ SCHEMA_MODELS: dict[str, type[BaseModel]] = {
     "reads2": Reads2Document,
     "cluster": ClusterDocument,
     "cluster2": Cluster2Document,
+    "composite_result": CompositeResultDocument,
     "locus_map": LocusMapDocument,
     "summary": SummaryDocument,
     "error": ErrorEnvelope,

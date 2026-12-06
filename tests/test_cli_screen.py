@@ -253,6 +253,29 @@ def test_output_file_receives_data_stdout_stays_empty(datadir: Path, tmp_path: P
     assert out_path.read_text(encoding="utf-8") == plain.stdout
 
 
+def test_output_unwritable_path_is_a_file_io_error(datadir: Path, tmp_path: Path) -> None:
+    """Given --output under a missing directory, When screened, Then the
+    failure is a typed FILE_IO_ERROR (exit 5), not UNEXPECTED/1."""
+    out_path = tmp_path / "missing" / "out.tsv"
+    result = runner.invoke(
+        app,
+        [
+            "screen",
+            str(CONTIGS / "full.fa"),
+            "--db",
+            "tinyamr",
+            "--datadir",
+            str(datadir),
+            "--output",
+            str(out_path),
+            "--quiet",
+        ],
+    )
+    assert result.exit_code == 5
+    assert result.stdout == ""
+    assert last_envelope(result.stderr).code == "FILE_IO_ERROR"
+
+
 def test_output_json_writes_single_document(datadir: Path, tmp_path: Path) -> None:
     """Given --output with --format json, When screened, Then the file is
     the single buffered gspec.report/1 document and stdout is empty."""
@@ -507,3 +530,56 @@ def test_probe_subprocesses_fire_once_with_jobs(
     assert result.exit_code == 0
     assert sum(1 for argv in argvs if argv[:2] == ["blastn", "-version"]) == 1
     assert sum(1 for argv in argvs if argv[0] == "blastdbcmd") == 1
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ["--min-breadth", "90"],
+        ["--min-depth", "0"],
+        ["--relative-to", "lpxA"],
+        ["--min-identity", "0"],
+        ["--min-mapq", "0"],
+    ],
+)
+def test_explicit_reads_defaults_are_rejected_on_contigs(datadir: Path, flags: list[str]) -> None:
+    """A reads-only option explicitly set to its default is still a reads-mode
+    request and must not be silently ignored in contig mode."""
+    result = runner.invoke(
+        app,
+        [
+            "screen",
+            str(CONTIGS / "full.fa"),
+            "--db",
+            "tinyamr",
+            "--datadir",
+            str(datadir),
+            *flags,
+        ],
+    )
+    assert result.exit_code == 2
+    assert last_envelope(result.stderr).code == "USAGE_ERROR"
+    assert "reads-mode only" in last_envelope(result.stderr).message
+
+
+def test_empty_fofn_is_a_usage_error(datadir: Path, tmp_path: Path) -> None:
+    """An empty --fofn means no inputs; it must not emit a header and exit 0."""
+    fofn = tmp_path / "empty.fofn"
+    fofn.write_text("", encoding="utf-8")
+    result = runner.invoke(
+        app,
+        [
+            "screen",
+            "--db",
+            "tinyamr",
+            "--datadir",
+            str(datadir),
+            "--fofn",
+            str(fofn),
+            "--quiet",
+        ],
+    )
+    assert result.exit_code == 2
+    assert result.stdout == ""
+    assert last_envelope(result.stderr).code == "USAGE_ERROR"
+    assert "--fofn is empty" in last_envelope(result.stderr).message

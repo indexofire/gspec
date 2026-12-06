@@ -1,11 +1,17 @@
 """Composite result rendering: the gspec.composite_result/1 document and its table."""
 
-import json
 from datetime import UTC, datetime
-from typing import Any
 
 from gspec.composite.calls import Call, FileCall
 from gspec.composite.models import CompositeDocument
+from gspec.formats.composite_result import (
+    COMPOSITE_RESULT_SCHEMA,
+    CompositeCallEvidence,
+    CompositeFileResult,
+    CompositeProductsEvidence,
+    CompositeResultDocument,
+    CompositeStageResult,
+)
 from gspec.formats.json import utc_timestamp
 
 
@@ -43,18 +49,20 @@ def render_composite_tsv(
     return "\n".join(lines) + "\n"
 
 
-def evidence_document(value: Call | str | None) -> Any:
+def evidence_document(
+    value: Call | str | None,
+) -> CompositeCallEvidence | CompositeProductsEvidence | None:
     """One stage's evidence in the JSON result: call object, PCR string, or null."""
     if isinstance(value, str):
-        return {"products": value.split("+") if value else []}
+        return CompositeProductsEvidence(products=value.split("+") if value else [])
     if value is None or not value.phenotype:
         return None
-    return {
-        "phenotype": value.phenotype,
-        "score": round(value.score, 4),
-        "confidence": value.confidence,
-        "scheme": value.scheme,
-    }
+    return CompositeCallEvidence(
+        phenotype=value.phenotype,
+        score=round(value.score, 4),
+        confidence=value.confidence,
+        scheme=value.scheme,
+    )
 
 
 def render_composite_json(
@@ -62,39 +70,44 @@ def render_composite_json(
 ) -> str:
     """``gspec.composite_result/1`` — the fused call plus per-stage evidence."""
     stamp = utc_timestamp(now or datetime.now(UTC))
-    payload = {
-        "schema": COMPOSITE_RESULT_SCHEMA,
-        "pipeline": document.name,
-        "created_at": stamp,
-        "stages": [
-            {
-                "name": stage.name,
-                "kind": stage.kind,
-                "db": stage.db,
-                "scheme": stage.scheme,
-                "tier": stage.tier,
-                "min_score": stage.min_score,
-                "require_confidence": stage.require_confidence,
-                "primers": stage.primers,
+    payload = CompositeResultDocument(
+        pipeline=document.name,
+        created_at=stamp,
+        stages=tuple(
+            CompositeStageResult(
+                name=stage.name,
+                kind=stage.kind,
+                db=stage.db,
+                scheme=stage.scheme,
+                tier=stage.tier,
+                min_score=stage.min_score,
+                require_confidence=stage.require_confidence,
+                primers=stage.primers,
                 # mash stages: the sketch library by its document path (None:
                 # the db database's own); other stages: None
-                "library": stage.library,
-            }
+                library=stage.library,
+            )
             for stage in document.stages
-        ],
-        "files": [
-            {
-                "file": result.file,
-                "phenotype": result.phenotype,
-                "tier": result.tier,
-                "stage": result.stage,
-                "score": round(result.score, 4),
-                "evidence": {name: evidence_document(value) for name, value in result.evidence},
-            }
+        ),
+        files=tuple(
+            CompositeFileResult(
+                file=result.file,
+                phenotype=result.phenotype,
+                tier=result.tier,
+                stage=result.stage,
+                score=round(result.score, 4),
+                evidence={name: evidence_document(value) for name, value in result.evidence},
+            )
             for result in results
-        ],
-    }
-    return json.dumps(payload, indent=2) + "\n"
+        ),
+    )
+    return payload.model_dump_json(by_alias=True, indent=2) + "\n"
 
 
-COMPOSITE_RESULT_SCHEMA = "gspec.composite_result/1"
+__all__ = [
+    "COMPOSITE_RESULT_SCHEMA",
+    "evidence_cell",
+    "evidence_document",
+    "render_composite_json",
+    "render_composite_tsv",
+]

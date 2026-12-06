@@ -329,10 +329,10 @@ INSDC accessions), each with its own test module and described first below.
 
 ### C. jejuni penner capsule types — the bundled cje_cps panel (gene db)
 
-`cje_cps` (37 records) is the capsule half of the updated Penner multiplex PCR, Poly et al.
+`cje_cps` (42 records) is the capsule half of the updated Penner multiplex PCR, Poly et al.
 2015 (PLoS ONE 10(12):e0144349, CC0): 36 amplicons — the exact PCR product of each published
-primer pair, sliced from the accession the paper names — plus `lpxA` as the species
-`control_gene`. 47 Penner serotypes collapse into 35 capsule types, so the scheme calls types
+primer pair, sliced from the accession the paper names — plus `lpxA` as the positive-control
+(QC) `control_gene`. 47 Penner serotypes collapse into 35 capsule types, so the scheme calls types
 and complexes:
 
 | Call | requires | notes |

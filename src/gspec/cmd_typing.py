@@ -15,7 +15,6 @@ from pathlib import Path
 import click
 
 from gspec.dispatch import (
-    EnumChoice,
     datadir_option,
     dispatch,
     output_target,
@@ -24,7 +23,6 @@ from gspec.dispatch import (
     stdin_table,
 )
 from gspec.engines import OutputFormat
-from gspec.errors import usage_fail
 from gspec.typing.ops import run_typing
 
 
@@ -51,9 +49,9 @@ def _stdin_is_tty() -> bool:
     "--format",
     "-f",
     "output_format",
-    type=EnumChoice(OutputFormat),
-    default=OutputFormat.tsv,
-    help="Output format.",
+    type=click.Choice([OutputFormat.tsv.value, OutputFormat.json.value, OutputFormat.md.value]),
+    default=OutputFormat.tsv.value,
+    help="Output format: tsv, json, or md.",
 )
 @quiet_option()
 @click.option(
@@ -70,7 +68,7 @@ def typing_command(
     ctx: click.Context,
     files: tuple[Path, ...],
     datadir: Path | None,
-    output_format: OutputFormat,
+    output_format: str,
     quiet: bool,
     output: Path | None,
 ) -> None:
@@ -88,8 +86,6 @@ def typing_command(
         ctx.exit(2)
 
     def run() -> None:
-        if output_format is OutputFormat.csv:
-            usage_fail("--format csv is not available for typing (use tsv, json, or md)")
         stdin_text = stdin_table(
             args, code="SCREEN_TABLE_MALFORMED", noun="screen result", verb="type"
         )
@@ -97,7 +93,14 @@ def typing_command(
         with output_target(output) as deliver:
             # run_typing emits its output through `deliver`; echoing the
             # return value here would duplicate every byte.
-            run_typing(paths, datadir, output_format, quiet, emit=deliver, stdin_text=stdin_text)
+            run_typing(
+                paths,
+                datadir,
+                OutputFormat(output_format),
+                quiet,
+                emit=deliver,
+                stdin_text=stdin_text,
+            )
 
     dispatch(run)
 

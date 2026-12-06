@@ -309,3 +309,37 @@ def test_r1_path_output_is_byte_identical_to_positional_equivalent(
     assert explicit_doc.files[0].reads == ["s1_1.fq.gz", "s1_2.fq.gz"]
     assert positional_doc.files[0].reads == ["s1"]
     assert positional_doc.files[0].genes == explicit_doc.files[0].genes
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--no-mash", "s1_1.fq.gz"],
+        ["--mash-neighbours", "3", "s1_1.fq.gz"],
+    ],
+)
+def test_reads_reject_mash_prescreen_flags(
+    datadir: Path, monkeypatch: pytest.MonkeyPatch, extra: list[str]
+) -> None:
+    """Given a positional FASTQ and a mash prescreen flag, When screened,
+    Then the flag is a usage error instead of a silent no-op."""
+    monkeypatch.chdir(READS)
+    result = screen(datadir, *extra)
+    assert result.exit_code == 2, extra
+    error = envelope(result.stderr)
+    assert error["code"] == "USAGE_ERROR"
+    assert "not available" in error["message"]
+
+
+def test_reads_reject_mash_library_flag(
+    datadir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The --mash-library flag is likewise contig-gene-db only."""
+    library = tmp_path / "mash.json"
+    library.write_text("{}", encoding="utf-8")
+    monkeypatch.chdir(READS)
+    result = screen(datadir, "--mash-library", str(library), "s1_1.fq.gz")
+    assert result.exit_code == 2
+    error = envelope(result.stderr)
+    assert error["code"] == "USAGE_ERROR"
+    assert "--mash-library" in error["message"]

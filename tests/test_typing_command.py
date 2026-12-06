@@ -267,13 +267,38 @@ class TestCommand:
         assert envelope["code"] == "TYPING_NO_DATA"
 
     def test_csv_output_is_rejected(self, tmp_path: Path) -> None:
-        """Given --format csv, When typing runs, Then a usage error names
-        the available formats (tsv stays the joined default; csv input is
+        """Given --format csv, When typing runs, Then the choice parser rejects
+        it before the command body (tsv stays the joined default; csv input is
         still auto-detected)."""
         path = table(tmp_path, "ok.tsv", [row()])
         result = runner.invoke(app, ["typing", str(path), "--datadir", str(typed_db), "-f", "csv"])
         assert result.exit_code == 2
-        assert "csv is not available" in json.loads(result.stderr.splitlines()[-1])["message"]
+        envelope = json.loads(result.stderr.splitlines()[-1])
+        assert envelope["code"] == "USAGE_ERROR"
+        assert "invalid value" in envelope["message"].lower()
+        assert "tsv" in envelope["message"] and "json" in envelope["message"]
+
+    def test_output_unwritable_path_is_a_file_io_error(
+        self, tmp_path: Path, typed_db: Path
+    ) -> None:
+        """Given --output under a missing directory, When typed, Then the
+        failure is a typed FILE_IO_ERROR (exit 5), not UNEXPECTED/1."""
+        path = table(tmp_path, "ok.tsv", [row()])
+        result = runner.invoke(
+            app,
+            [
+                "typing",
+                str(path),
+                "--datadir",
+                str(typed_db),
+                "-o",
+                str(tmp_path / "missing" / "out.tsv"),
+            ],
+        )
+        assert result.exit_code == 5
+        assert result.stdout == ""
+        envelope = json.loads(result.stderr.splitlines()[-1])
+        assert envelope["code"] == "FILE_IO_ERROR"
 
     def test_untyped_database_carries_no_scheme(self, tmp_path: Path, untyped_db: Path) -> None:
         """Given a table naming a database without typing.json, When typed,

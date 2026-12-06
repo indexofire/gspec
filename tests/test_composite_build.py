@@ -23,7 +23,10 @@ from gspec.composite.build import (
 )
 from gspec.composite.models import DOCUMENT_FILENAME, read_composite
 from gspec.db.core import discover_databases
+from gspec.db.query_ops import perform_search
+from gspec.db.rename_ops import perform_rename
 from gspec.errors import DatabaseError, InputError
+from gspec.records import read_manifest
 
 
 def _database(datadir: Path, name: str = "panel_a") -> None:
@@ -118,6 +121,27 @@ def test_rebuild_needs_force(tmp_path: Path, datadir: Path) -> None:
     build_composite(_document(tmp_path), datadir, force=True)
 
 
+def test_rename_composite_updates_document_manifest_and_sidecars(
+    tmp_path: Path, datadir: Path
+) -> None:
+    """A composite is a database: rename must move its document, manifest,
+    primer sidecar and bundled panels, and update the pipeline name."""
+    build_composite(_document(tmp_path, primers=True), datadir, bundle=True)
+    receipt = perform_rename("demo", "renamed", datadir, quiet=True)
+
+    assert receipt.kind == "composite"
+    assert receipt.records == 2
+    assert not (datadir / "demo").exists()
+    installed = datadir / "renamed"
+    document = read_composite(installed / DOCUMENT_FILENAME)
+    assert document.name == "renamed"
+    manifest = read_manifest(installed / "gspec-manifest.json")
+    assert manifest.name == "renamed"
+    assert manifest.kind == "composite"
+    assert (installed / "primers.tsv").is_file()
+    assert (installed / BUNDLE_DIRNAME / "panel_a" / "sequences").is_file()
+
+
 def test_bundle_copies_panels_and_pins_db_root(tmp_path: Path, datadir: Path) -> None:
     installed = build_composite(_document(tmp_path, primers=True), datadir, bundle=True)
     document = json.loads(installed.read_text(encoding="utf-8"))
@@ -155,3 +179,14 @@ def test_summary_lists_stages_and_panels(tmp_path: Path, datadir: Path) -> None:
     assert summary["kind"] == "composite"
     assert summary["databases"] == ["panel_a"]
     assert [stage["kind"] for stage in summary["stages"]] == ["db", "pcr"]
+
+
+def test_search_skips_composite_without_incomplete_warning(
+    tmp_path: Path, datadir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A composite has no records.jsonl by design; `db search` must skip it
+    quietly instead of calling a complete database incomplete."""
+    build_composite(_document(tmp_path), datadir)
+    hits, total = perform_search("anything", datadir, quiet=False)
+    assert (hits, total) == ([], 0)
+    assert "skipping demo:" not in capsys.readouterr().err

@@ -21,6 +21,7 @@ import click
 from gspec.db.info_manual import render_db_manual
 from gspec.db.info_ops import collect_db_info, render_db_info
 from gspec.dispatch import datadir_option, dispatch
+from gspec.errors import usage_fail
 
 
 def _stdout_is_tty() -> bool:
@@ -51,6 +52,8 @@ def db_info_command(db_name: str, datadir: Path | None, as_json: bool, as_tsv: b
     """
 
     def run() -> None:
+        if as_json and as_tsv:
+            usage_fail("db info takes --json or --tsv, not both")
         document = collect_db_info(db_name, datadir)
         if as_json:
             click.echo(document.model_dump_json(by_alias=True, exclude_none=True))

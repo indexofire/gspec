@@ -148,6 +148,52 @@ def test_screen_rejects_database_flags_for_a_scheme(
     assert "composite database" in result.stderr
 
 
+def test_composite_all_negative_returns_untypeable(
+    tmp_path: Path, datadir: Path, scheme: str
+) -> None:
+    """A stage that finds nothing must fall through to untypeable, not abort
+    the pipeline with TYPING_NO_DATA."""
+    negative = tmp_path / "negative.fna"
+    negative.write_text(f">ctg1\n{_synthetic_dna(240, seed=99)}\n", encoding="utf-8")
+    result = CliRunner().invoke(app, ["screen", "-d", scheme, str(negative), "-D", str(datadir)])
+    assert result.exit_code == 0, result.stderr
+    row = result.stdout.splitlines()[1].split("\t")
+    assert row[2] == "untypeable"
+    assert row[4] == "-"
+
+
+def test_composite_reads_mode_is_a_clear_usage_error(
+    tmp_path: Path, datadir: Path, scheme: str
+) -> None:
+    result = CliRunner().invoke(
+        app,
+        [
+            "screen",
+            "-d",
+            scheme,
+            "-D",
+            str(datadir),
+            "-1",
+            str(Path(__file__).parent / "data" / "reads" / "s1_1.fq.gz"),
+        ],
+    )
+    assert result.exit_code == 2
+    assert "composite" in result.stderr
+    assert "INVALID_FASTA" not in result.stderr
+
+
+def test_composite_minimap2_assembly_is_a_clear_usage_error(
+    tmp_path: Path, datadir: Path, scheme: str
+) -> None:
+    result = CliRunner().invoke(
+        app,
+        ["screen", "-d", scheme, str(_sample(tmp_path)), "-D", str(datadir), "-a", "minimap2"],
+    )
+    assert result.exit_code == 2
+    assert "composite" in result.stderr
+    assert "INVALID_FASTA" not in result.stderr
+
+
 def test_unknown_name_is_a_database_not_found(tmp_path: Path, datadir: Path) -> None:
     result = CliRunner().invoke(
         app, ["screen", "-d", "nope", str(_sample(tmp_path)), "-D", str(datadir)]
@@ -179,3 +225,26 @@ def test_composite_build_pins_db_root_and_copies_panels(
     document = json.loads((datadir / scheme / "composite.json").read_text(encoding="utf-8"))
     assert document["db_root"] == "dbs"
     assert (datadir / scheme / "dbs" / DB / "sequences").is_file()
+
+
+def test_composite_rejects_mash_prescreen_flags(tmp_path: Path, datadir: Path, scheme: str) -> None:
+    """A composite's stages own the prescreen declaration; a CLI mash flag
+    must not be silently ignored."""
+    library = tmp_path / "mash.json"
+    library.write_text("{}", encoding="utf-8")
+    result = CliRunner().invoke(
+        app,
+        [
+            "screen",
+            "-d",
+            scheme,
+            str(_sample(tmp_path)),
+            "-D",
+            str(datadir),
+            "--mash-library",
+            str(library),
+        ],
+    )
+    assert result.exit_code == 2
+    assert "USAGE_ERROR" in result.stderr
+    assert "--mash-library" in result.stderr

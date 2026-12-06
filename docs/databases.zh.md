@@ -207,7 +207,7 @@ DESCRIPTION
        docs/databases.md.
 
 STATUS
-       installed · 37 records · gene database · nucl
+       installed · 42 records · gene database · nucl
 ```
 
 章节依次为 `NAME`、`SYNOPSIS`、`DESCRIPTION`、`STATUS`、`PROVENANCE`（维护方、许可、
@@ -280,7 +280,7 @@ wheel 发布，因为它们的再分发条款和来源风险不应由 MIT 包承
 |---|---|---|---|
 | `cam_vf` | 空肠弯曲菌毒力面板：T4SS virB4/8/9/10/11、CDT（cdtA/B/C）、CiaB、GGT、T6SS Hcp 与 LOS 修饰标记（16 条，INSDC） | 2026-11-13 | -（仅筛查） |
 | `cdi_vf` | 艰难拟梭菌毒素面板：PaLoc TcdA/TcdB + 二联毒素 CDT 亚基（4 条，INSDC） | 2026-11-13 | -（仅筛查） |
-| `cje_cps` | 空肠弯曲菌 Penner 荚膜多重 PCR 面板（37 条记录：36 条 CPS 扩增子 + `lpxA` 对照） | 2026-10-27 | `gspec.typing/2`（方案 `penner_cps`） |
+| `cje_cps` | 空肠弯曲菌 Penner 荚膜多重 PCR 面板（42 条记录：36 条 CPS 扩增子 + `lpxA` + 4 个 HS45 等位 + `lpxA_2`） | 2026-10-29 | `gspec.typing/2`（方案 `penner_cps`） |
 | `cje_cpsv2` | 空肠弯曲菌 Penner 分型，31 个全长 CPS 位点类别（CjejuniTyper 转换，CC BY 4.0；经十库评比落地的生产面板） | 2026-11-14 | `gspec.typing/2`（方案 `penner_cps_v2`） |
 | `eco_dec` | 致腹泻大肠杆菌标志基因面板（16 条记录，GB 4789.6 + 风险监测判定） | 2026-10-02 | `gspec.typing/2`（`gb4789_6`、`risk_monitoring` 双方案） |
 | `lmo_sero` | 单核细胞增生李斯特菌血清群分型（5 条记录，Doumith 2004 标记） | 2026-10-03 | `gspec.typing/2`（方案 `doumith_serogroup`） |
@@ -401,7 +401,7 @@ manifest 一旦存在，重跑都是无操作。`db list` 在物化前显示 `bu
 
 `cje_cps` 是空肠弯曲菌（*Campylobacter jejuni*）荚膜（Penner）面板：Poly 等 2015
 （PLoS ONE 10(12):e0144349，Table 3）更新版多重 PCR 的 36 个荚膜位点扩增子，外加
-`lpxA` 物种对照。每条记录就是该引物对**实际扩增出的序列**（PCR 产物本身），从论文
+`lpxA` 阳性对照（QC）门。每条记录就是该引物对**实际扩增出的序列**（PCR 产物本身），从论文
 为该引物组标明的 GenBank 收录中提取（`acc` 字段带收录号与切片坐标）。47 个 Penner
 血清型折叠为 35 个荚膜型，因此面板针对的是"型/复合型"，而不是单个血清型。
 

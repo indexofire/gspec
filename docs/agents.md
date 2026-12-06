@@ -28,6 +28,7 @@ $ gspec schema reads           # gspec.reads/1  (FASTQ screening)
 $ gspec schema reads2          # gspec.reads/2  (filtered FASTQ screening)
 $ gspec schema cluster         # gspec.cluster/1 (cluster-database screening)
 $ gspec schema cluster2        # gspec.cluster/2 (multi-scheme cluster screening)
+$ gspec schema composite_result # gspec.composite_result/1 (composite pipeline result)
 $ gspec schema summary         # gspec.summary/1
 $ gspec schema error           # gspec.error/1
 $ gspec schema version         # gspec.version/1

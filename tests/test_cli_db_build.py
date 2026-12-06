@@ -651,3 +651,40 @@ def test_db_build_floors_rejected_on_cluster_input(tmp_path: Path) -> None:
     assert result.exit_code == 2
     assert last_envelope(result.stderr).code == "USAGE_ERROR"
     assert not (datadir / DB).exists()
+
+
+def test_db_build_bundle_requires_composite(tmp_path: Path) -> None:
+    """Given --bundle without --composite, When built, Then exit 2 instead of
+    silently ignoring the flag."""
+    fasta = tmp_path / "genes.fa"
+    fasta.write_text(PLAIN_FASTA, encoding="utf-8")
+    datadir = tmp_path / "datadir"
+    datadir.mkdir()
+
+    result = build(DB, str(fasta), "-B", "--datadir", str(datadir))
+
+    assert result.exit_code == 2
+    envelope = last_envelope(result.stderr)
+    assert envelope.code == "USAGE_ERROR"
+    assert "--bundle requires --composite" in envelope.message
+    assert not (datadir / DB).exists()
+
+
+def test_db_build_composite_rejects_single_panel_options(tmp_path: Path) -> None:
+    """Given --composite plus a gene/cluster-only option, When built, Then exit
+    2 before reading the document; the option cannot be silently ignored."""
+    result = build(
+        "composite_demo",
+        "-C",
+        str(tmp_path / "composite.json"),
+        "--typing",
+        str(tmp_path / "typing.json"),
+        "--datadir",
+        str(tmp_path / "datadir"),
+    )
+
+    assert result.exit_code == 2
+    envelope = last_envelope(result.stderr)
+    assert envelope.code == "USAGE_ERROR"
+    assert "--composite" in envelope.message
+    assert "--typing" in envelope.message

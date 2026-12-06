@@ -7,7 +7,7 @@
   user-supplied FASTA (+ optional TSV metadata) — the whole acquisition
   pipeline without a provider (use-case: :mod:`gspec.db.build_ops`,
   command: :mod:`gspec.db.cmd_build`).
-- ``db fetch NAME|all``: acquire database(s) under the datadir. The literal
+- ``db fetch -d NAME...``: acquire database(s) under the datadir. The literal
   NAME ``all`` installs the default set (``DEFAULT_DBS``: card, vfdb) in
   order — every provider downloads from its upstream source at fetch time
   (nothing is bundled: several upstream licenses forbid redistribution).
@@ -71,7 +71,7 @@ from gspec.formats.csvutil import tsv_cell
     "extra_names",
     nargs=-1,
     required=False,
-    help="Additional database names (same as repeating -d).",
+    help="Additional database names appended after -d (at least one -d is required).",
 )
 @datadir_option()
 @click.option("--force", "-f", is_flag=True, help="Overwrite the database if it already exists.")
@@ -87,9 +87,10 @@ def db_fetch_command(
 ) -> None:
     """Fetch and build the selected database(s) into <datadir>/NAME.
 
-    ``-d/--db NAME [NAME ...]`` is required. NAME ``all`` expands to the
-    default set (card, vfdb); each success prints its own one-line JSON
-    receipt to stdout (stdout purity: receipts are data).
+    At least one ``-d/--db NAME`` is required; positional ``EXTRA_NAMES`` are
+    appended to that selection. NAME ``all`` expands to the default set
+    (card, vfdb); each success prints its own one-line JSON receipt to stdout
+    (stdout purity: receipts are data).
     """
 
     def run() -> None:

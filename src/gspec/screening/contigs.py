@@ -150,6 +150,8 @@ def _resolve_inputs(files: list[Path] | None, fofn: Path | None) -> list[Path]:
         inputs = list(files)
     else:
         usage_fail("no input files given (positional FILEs or --fofn)")
+    if not inputs:
+        usage_fail("no input files given (--fofn is empty)")
     for path in inputs:
         ensure_input_file(path)
     return inputs
@@ -251,6 +253,9 @@ def _reject_database_flags_for_composite(
     min_aligned_len: int | None,
     aligner: object,
     detail: bool,
+    mash_library: Path | None = None,
+    no_mash: bool = False,
+    mash_neighbours: int | None = None,
     blast_task: Literal["blastn", "megablast", "dc-megablast"] = "blastn",
     blast_word_size: int | None = None,
 ) -> None:
@@ -267,6 +272,9 @@ def _reject_database_flags_for_composite(
         (min_aligned_len is not None, "--min-aligned-len"),
         (aligner is not None, "--aligner"),
         (detail, "--detail"),
+        (mash_library is not None, "--mash-library"),
+        (no_mash, "--no-mash"),
+        (mash_neighbours is not None, "--mash-neighbours"),
         (blast_task != "blastn", "the blast task"),
         (blast_word_size is not None, "the blast word size"),
     )
@@ -353,6 +361,9 @@ def run_screen(
             min_aligned_len=min_aligned_len,
             aligner=aligner,
             detail=detail,
+            mash_library=mash_library,
+            no_mash=no_mash,
+            mash_neighbours=mash_neighbours,
             blast_task=blast_task,
             blast_word_size=blast_word_size,
         )

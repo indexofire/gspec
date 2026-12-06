@@ -36,26 +36,40 @@ from gspec.screening.reads_run import run_screen_assemblies, run_screen_reads
 _READS_ONLY_HINT = " (--r1/--r2, positional FASTQ, or --aligner minimap2)"
 
 
-def _reject_reads_only_flags(
-    read_type: ReadTypeEnum | None,
-    min_breadth: float,
-    all_genes: bool,
-    min_depth: float = 0.0,
-    min_relative_depth: float = 0.0,
-    relative_to: str = "lpxA",
-) -> None:
-    """Reads-engine flags are usage errors outside reads mode, never silent."""
-    given = (
-        ("--read-type", read_type, None),
-        ("--min-breadth", min_breadth, 90.0),
-        ("--min-depth", min_depth, 0.0),
-        ("--min-relative-depth", min_relative_depth, 0.0),
-        ("--relative-to", relative_to, "lpxA"),
-        ("--all-genes", all_genes, False),
+def _reject_reads_only_flags(ctx: click.Context) -> None:
+    """Reads-engine flags are usage errors outside reads mode, never silent.
+
+    The source, not the value, decides whether a flag was passed: an explicit
+    ``--min-breadth 90`` (the default) is still a reads-mode request and must
+    be rejected in contig mode.
+    """
+    read_only = (
+        ("read_type", "--read-type"),
+        ("min_breadth", "--min-breadth"),
+        ("min_identity", "--min-identity"),
+        ("min_mapq", "--min-mapq"),
+        ("min_depth", "--min-depth"),
+        ("min_relative_depth", "--min-relative-depth"),
+        ("relative_to", "--relative-to"),
+        ("all_genes", "--all-genes"),
     )
-    for name, value, unchanged in given:
-        if value != unchanged:
-            usage_fail(f"{name} is reads-mode only{_READS_ONLY_HINT}")
+    for parameter, flag in read_only:
+        if ctx.get_parameter_source(parameter) is ParameterSource.COMMANDLINE:
+            if parameter in ("min_identity", "min_mapq"):
+                usage_fail("--min-identity/--min-mapq are reads-mode only (minimap2 engine)")
+            usage_fail(f"{flag} is reads-mode only{_READS_ONLY_HINT}")
+
+
+def _reject_mash_flags(ctx: click.Context, mode: str) -> None:
+    """Mash prescreen flags are contig-gene-db only; reads and minimap2 paths
+    do not run the prescreen, so accepting the flags would be a silent no-op."""
+    for parameter, flag in (
+        ("mash_library", "--mash-library"),
+        ("no_mash", "--no-mash"),
+        ("mash_neighbours", "--mash-neighbours"),
+    ):
+        if ctx.get_parameter_source(parameter) is ParameterSource.COMMANDLINE:
+            usage_fail(f"{flag} is not available {mode}")
 
 
 @click.argument(
@@ -351,13 +365,6 @@ def screen_command(
         eff_sketch = bool(contigs_db.allele_sketch) if contigs_db else False
         eff_blast_task = contigs_db.blast_task if contigs_db else None
         eff_blast_word = contigs_db.blast_word_size if contigs_db else None
-        if (
-            (min_identity > 0 or min_mapq > 0)
-            and r1 is None
-            and aligner is not AlignerEnum.minimap2
-            and not all_reads
-        ):
-            usage_fail("--min-identity/--min-mapq are reads-mode only (minimap2 engine)")
         if no_mash and mash_library is not None:
             usage_fail("--no-mash and --mash-library contradict each other")
         if mash_neighbours is not None and mash_neighbours < 1:
@@ -365,6 +372,7 @@ def screen_command(
         reject_db_name_positionals(file_args, datadir)
         with output_target(output) as deliver:
             if r1 is not None or r2 is not None:
+                _reject_mash_flags(ctx, "in reads mode")
                 reject_reads_mode_flags(fofn, noheader, nopath, jobs, merge_fragments)
                 reject_cluster_engine_flags(min_gene_cov, min_gene_id, min_cluster_cov)
                 deliver(
@@ -391,6 +399,7 @@ def screen_command(
                     )
                 )
             elif any(reads_flags):
+                _reject_mash_flags(ctx, "for positional FASTQ reads")
                 reject_mixed_positionals(args, reads_flags)
                 # --jobs is legal ONLY here in reads mode (the wildcard
                 # screens many samples); passing 1 to the shared guard keeps
@@ -430,6 +439,7 @@ def screen_command(
                     relative_to=eff_relative_to,
                 )
             elif aligner is AlignerEnum.minimap2:
+                _reject_mash_flags(ctx, "with --aligner minimap2")
                 if merge_fragments:
                     usage_fail("--merge-fragments is not available with --aligner minimap2")
                 reject_cluster_engine_flags(min_gene_cov, min_gene_id, min_cluster_cov)
@@ -459,14 +469,7 @@ def screen_command(
                     )
                 )
             else:
-                _reject_reads_only_flags(
-                    read_type,
-                    min_breadth,
-                    all_genes,
-                    min_depth,
-                    min_relative_depth,
-                    relative_to,
-                )
+                _reject_reads_only_flags(ctx)
                 # run_screen emits its output through `deliver`; echoing
                 # the return value here would duplicate every byte.
                 run_screen(
