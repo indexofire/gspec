@@ -63,7 +63,7 @@ class Database(BaseModel, frozen=True):
 
 
 class DatabaseInfo(BaseModel, frozen=True):
-    """One row of ``gspec list`` output."""
+    """One row of ``gspec db list`` output."""
 
     name: str
     n_sequences: int

@@ -57,6 +57,20 @@ def test_db_fetch_installs_bytes_for_known_sha256(tmp_path: Path) -> None:
     assert [p.name for p in target_dir.iterdir()] == [target.name]
 
 
+def test_db_install_is_marked_deprecated(tmp_path: Path) -> None:
+    """Given a successful db install, When it runs, Then Click emits the
+    deprecation warning on stderr while stdout stays the JSON receipt."""
+    source = write_source(tmp_path)
+    target = tmp_path / "installed.txt"
+    result = runner.invoke(
+        app,
+        ["db", "install", str(source), "--sha256", PAYLOAD_SHA256, "--output", str(target)],
+    )
+    assert result.exit_code == 0
+    assert "deprecated" in result.stderr.lower()
+    assert json.loads(result.stdout)["destination"] == str(target)
+
+
 def test_db_fetch_checksum_mismatch_preserves_existing_target(tmp_path: Path) -> None:
     """Given a source whose digest differs from --sha256 and an existing
     target, When fetched, Then exit 5 with a CHECKSUM_MISMATCH envelope on

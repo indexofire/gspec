@@ -1259,6 +1259,11 @@ $ gspec db fetch -d card --datadir /tmp/opencode/gspec-dbs-demo --force
 
 ## Installing a local file
 
+> **Deprecated.** `gspec db install` is a low-level checksum-verified copy,
+> not a database builder. It will be removed in a future release. Use
+> `gspec db fetch -d NAME` for provider databases and `gspec db build` for
+> local FASTA/GBK inputs.
+
 `gspec db install SOURCE --sha256 HASH --output TARGET` is a verified local-file install.
 It knows nothing about the provider catalog, archives, or sequence content: it streams SOURCE through
 SHA256, compares the digest against `--sha256`, and only then atomically replaces TARGET.

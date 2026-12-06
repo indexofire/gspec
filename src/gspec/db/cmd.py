@@ -27,8 +27,10 @@
   (use-case: :mod:`gspec.db.rename_ops`, command:
   :mod:`gspec.db.cmd_rename`) — the migration path for names that predate
   the naming convention.
-- ``db install``: checksum-verified LOCAL-FILE installation
-  (:mod:`gspec.db.cmd_install`, split off in Wave G at the 250 LOC ceiling).
+- ``db install`` (**deprecated**): checksum-verified LOCAL-FILE installation
+  (:mod:`gspec.db.cmd_install`). Use ``db fetch -d NAME`` for provider
+  databases or ``db build`` for local FASTA/GBK inputs; this low-level copy
+  command will be removed in a future release.
 """
 
 import sys
@@ -191,7 +193,7 @@ def register_db_command(app: click.Group) -> None:
         ),
         no_args_is_help=True,
     )
-    db_app.command("install", no_args_is_help=True)(db_install_command)
+    db_app.command("install", no_args_is_help=True, deprecated=True)(db_install_command)
     db_app.command("build", no_args_is_help=True)(db_build_command)
     db_app.command("fetch", no_args_is_help=True)(db_fetch_command)
     db_app.add_command(db_setup_command, "setup")

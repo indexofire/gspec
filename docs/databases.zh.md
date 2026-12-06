@@ -1102,6 +1102,10 @@ $ gspec db fetch -d card --datadir /tmp/opencode/gspec-dbs-demo --force
 
 ## 安装本地文件
 
+> **已弃用。** `gspec db install` 是低层 SHA256 校验复制，不是数据库构建器；将在未来
+> 版本移除。提供商数据库请用 `gspec db fetch -d NAME`，本地 FASTA/GBK 请用
+> `gspec db build`。
+
 `gspec db install SOURCE --sha256 HASH --output TARGET` 是带校验的本地文件安装。它
 对提供商目录、档案、序列内容一无所知：把 SOURCE 流式过 SHA256，与 `--sha256` 比对摘
 要，通过后才原子替换 TARGET。校验失败时已有的 TARGET 不受影响。

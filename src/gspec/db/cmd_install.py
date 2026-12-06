@@ -1,5 +1,10 @@
 """The verified LOCAL-FILE install path: `gspec db install` (from cmd_db.py).
 
+**Deprecated.** This low-level checksum-verified copy is not a database
+builder: it knows nothing about the provider catalog or sequence content.
+Use `gspec db fetch -d NAME` for provider databases and `gspec db build` for
+local FASTA/GBK inputs; the command will be removed in a future release.
+
 ``db install`` checksum-verifies and atomically installs BYTES: SOURCE must
 be a path to an existing regular file; no network, no database names, no
 archives, no manifests — streaming SHA256 + atomic copy, kept deliberately
@@ -112,10 +117,14 @@ def install_verified(source: Path, target: Path, expected: str) -> FetchReceipt:
 def db_install_command(source: Path, sha256: str, output: Path) -> None:
     """Install a local file to --output after verifying its SHA256.
 
-    VERIFIED LOCAL-FILE INSTALLATION ONLY: this never fetches over the
-    network and knows nothing about the provider catalog or sequence content —
-    it checksum-verifies and atomically installs bytes. On success a one-line
-    JSON receipt (destination, verified digest) is printed to stdout.
+    Deprecated: use ``gspec db fetch -d NAME`` for provider databases or
+    ``gspec db build`` for local FASTA/GBK inputs; this low-level checksum
+    copy will be removed in a future release.
+
+    It never fetches over the network and knows nothing about the provider
+    catalog or sequence content — it checksum-verifies and atomically installs
+    bytes. On success a one-line JSON receipt (destination, verified digest)
+    is printed to stdout.
     """
 
     def run() -> None:

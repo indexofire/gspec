@@ -24,6 +24,16 @@
   but the document was not in the schema registry, so agents could not validate
   it with the same `gspec schema` contract as every other JSON output.
 
+### Deprecated
+
+- **`gspec db install` is deprecated.** The command is a low-level
+  checksum-verified byte copy, not a database builder: it knows nothing about
+  the provider catalog or sequence content. Use `gspec db fetch -d NAME` for
+  provider databases and `gspec db build` for local FASTA/GBK inputs. The
+  command still works for now but Click marks it deprecated and emits a
+  deprecation warning; it will be removed in a future release. The docs and
+  `db --help` carry the same migration note.
+
 ### Fixed
 
 - **Composite screening handles empty stages and non-default engines.** A sample

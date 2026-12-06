@@ -33,11 +33,15 @@ TSV on stdout, plus first-class JSON and Markdown outputs with versioned schemas
 | `gspec summary` | Summarize report table(s) into a gene presence/absence matrix | [Summary](./summary.md) |
 | `gspec db fetch` | Fetch and build database(s) into the datadir (kaptive cluster dbs download on fetch) | [Databases](./databases.md) |
 | `gspec db list` | List known databases (NAME, upstream PROVIDER, install state); `-n` prints names only | [Databases](./databases.md) |
+| `gspec db info` | Show one database's provenance, references, usage and caveats | [Databases](./databases.md) |
 | `gspec db path` | Print the resolved datadir (no creation) | [Data directory](./datadir.md) |
-| `gspec db install` | Install a local file after verifying its SHA256 | [Databases](./databases.md) |
+| `gspec db search` | Search records.jsonl across installed databases | [Databases](./databases.md) |
+| `gspec db outdated` | Report installed database ages and available updates | [Databases](./databases.md) |
+| `gspec db install` | **Deprecated.** Low-level SHA256-verified local-file copy; use `db fetch` / `db build` | [Databases](./databases.md) |
 | `gspec db build` | Build a database from a gene FASTA, or from GBK/GFF loci as a cluster database (optionally with a `--typing` phenotype spec) | [Custom databases](./custom-db.md) |
 | `gspec db setup` | Bootstrap/index databases (`-a` all, `-d NAME` one; named providers fetch when missing) | [Data directory](./datadir.md) |
-| `gspec schema` | Print the JSON Schema of a gspec output document (`report`, `typing_result`, `reads`, `reads2`, `cluster`, `summary`, `error`, `version`, `dblist`, `dbsetup`, `dboutdated`, `datadir`, `features`, `typing`, `floors`, `screen`) | [Outputs](./outputs.md) |
+| `gspec db rename` | Rename an installed database (gene, cluster or composite) | [Databases](./databases.md) |
+| `gspec schema` | Print the JSON Schema of a gspec output document (`report`, `typing_result`, `reads`, `reads2`, `cluster`, `cluster2`, `composite_result`, `summary`, `error`, `version`, `dblist`, `dbsetup`, `dboutdated`, `datadir`, `features`, `typing`, `floors`, `screen`) | [Outputs](./outputs.md) |
 | `gspec mcp` | Run the MCP stdio server (also installed as the `gspec-mcp` console script) | [MCP server](./mcp.md) |
 
 ## Project documents

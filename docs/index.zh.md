@@ -33,11 +33,15 @@ gspec 筛查 contig 文件和 FASTQ reads 中的已知基因：AMR（抗微生�
 | `gspec summary` | 把一份或多份报告表汇总成基因存在/缺失矩阵 | [汇总报告](./summary.md) |
 | `gspec db fetch` | 抓取并构建数据库到数据目录（kaptive 基因簇数据库在抓取时下载） | [数据库](./databases.md) |
 | `gspec db list` | 列出已知数据库（NAME、上游 PROVIDER、安装状态）；`-n` 只输出名称 | [数据库](./databases.md) |
+| `gspec db info` | 显示单个数据库的来源、文献、用法和注意事项 | [数据库](./databases.md) |
 | `gspec db path` | 打印解析后的数据目录（不创建） | [数据目录](./datadir.md) |
-| `gspec db install` | 校验 SHA256 后安装本地文件 | [数据库](./databases.md) |
+| `gspec db search` | 在已安装数据库的 records.jsonl 中搜索 | [数据库](./databases.md) |
+| `gspec db outdated` | 报告已安装数据库的年龄和可用更新 | [数据库](./databases.md) |
+| `gspec db install` | **已弃用。** 低层 SHA256 校验复制；请改用 `db fetch` / `db build` | [数据库](./databases.md) |
 | `gspec db build` | 从基因 FASTA 构建数据库，或从 GBK/GFF 位点构建基因簇数据库（可选配 `--typing` 表型评分规范） | [自定义数据库](./custom-db.md) |
 | `gspec db setup` | 引导/建索引（`-a` 全部，`-d NAME` 单个；指定缺失 provider 会自动下载） | [数据目录](./datadir.md) |
-| `gspec schema` | 打印 gspec 输出文档的 JSON Schema（`report`、`typing_result`、`reads`、`reads2`、`cluster`、`summary`、`error`、`version`、`dblist`、`dbsetup`、`dboutdated`、`datadir`、`features`、`typing`、`floors`、`screen`） | [输出](./outputs.md) |
+| `gspec db rename` | 重命名已安装数据库（gene、cluster 或 composite） | [数据库](./databases.md) |
+| `gspec schema` | 打印 gspec 输出文档的 JSON Schema（`report`、`typing_result`、`reads`、`reads2`、`cluster`、`cluster2`、`composite_result`、`summary`、`error`、`version`、`dblist`、`dbsetup`、`dboutdated`、`datadir`、`features`、`typing`、`floors`、`screen`） | [输出](./outputs.md) |
 | `gspec mcp` | 运行 MCP stdio 服务器（同时安装为 `gspec-mcp` console script） | [MCP 服务器](./mcp.md) |
 
 ## 项目文档
