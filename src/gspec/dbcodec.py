@@ -1,10 +1,9 @@
 """gspec/v1 database header codec: tagged, percent-encoded sequence ids.
 
-Native header format (Phase 7): ``gspec|db=<v>|gene=<v>|acc=<v>|func=<v>`` with
+Native header format: ``gspec|db=<v>|gene=<v>|acc=<v>|func=<v>`` with
 fixed key order and lowercase-hex percent escapes inside values. Encode is
 total for any input; decode is strict (``DatabaseError HEADER_MALFORMED``).
-Seqids without the ``gspec|`` prefix delegate to the legacy ``~~~`` rules in
-``gspec.db.core`` (SPEC.md §4 step 5).
+No legacy ``~~~`` headers are accepted: databases must be built by gspec.
 
 The fourth slot is named ``func`` because gspec answers presence/absence — the
 values it carries are functional categories (AMR classes, virulence, O-antigen,
@@ -15,7 +14,7 @@ frozen ``RESISTANCE``/``resistance`` names).
 import re
 from collections.abc import Sequence
 
-from gspec.db.core import DbHeader, parse_db_header
+from gspec.db.core import DbHeader
 from gspec.errors import DatabaseError
 
 PREFIX = "gspec|"
@@ -64,16 +63,15 @@ def encode_seqid(db: str, gene: str, accession: str, function: Sequence[str]) ->
 def decode_seqid(seqid: str, default_db: str) -> DbHeader:
     """Parse a seqid into a ``DbHeader``.
 
-    ``gspec|``-prefixed seqids use the strict native format: bad escapes,
-    missing/empty gene, a missing ``db``/``acc`` KEY, and duplicate keys raise
-    ``HEADER_MALFORMED``; unknown keys are skipped (forward compat); an empty
-    ``db`` value falls back to ``default_db`` (symmetric with legacy) and an
-    empty ``acc`` value is allowed (unpublished sequences); the ``func`` key is
-    intentionally optional and defaults to ``""``. Anything else delegates to
-    ``gspec.db.core.parse_db_header``.
+    Only ``gspec|``-prefixed seqids are accepted: bad escapes, missing/empty
+    gene, a missing ``db``/``acc`` KEY, duplicate keys, and non-native ids
+    raise ``HEADER_MALFORMED``; unknown keys are skipped (forward compat); an
+    empty ``db`` value falls back to ``default_db`` and an empty ``acc`` value
+    is allowed (unpublished sequences); the ``func`` key is intentionally
+    optional and defaults to ``""``.
     """
     if not is_gspec_header(seqid):
-        return parse_db_header(seqid, default_db)
+        raise _malformed(seqid, "missing_gspec_prefix")
     fields: dict[str, str] = {}
     for segment in seqid.split("|")[1:]:
         key, sep, raw_value = segment.partition("=")
@@ -99,6 +97,20 @@ def decode_seqid(seqid: str, default_db: str) -> DbHeader:
         # the abricate display form "a;b".
         function=fields.get("func", ""),
     )
+
+
+def decode_build_header(seqid: str, default_db: str) -> DbHeader:
+    """Parse a user FASTA id for ``db build``: native ``gspec|`` or a plain id.
+
+    Plain ids are the gene name with no accession/function (the custom-FASTA
+    convenience); legacy abricate ``~~~`` ids are rejected with
+    ``HEADER_MALFORMED`` rather than silently becoming a bizarre gene name.
+    """
+    if is_gspec_header(seqid):
+        return decode_seqid(seqid, default_db)
+    if "~~~" in seqid:
+        raise _malformed(seqid, "legacy_tilde_header")
+    return DbHeader(database=default_db, gene=seqid, accession="", function="")
 
 
 def _decode_value(raw: str, *, key: str, seqid: str) -> str:

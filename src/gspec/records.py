@@ -105,7 +105,7 @@ class Manifest(BaseModel, frozen=True):
     sha256: str
     n_records: int = Field(ge=0)
     dbtype: Literal["nucl", "prot"]
-    # gene: per-gene records pipeline (default; legacy dirs are gene dbs).
+    # gene: per-gene records pipeline.
     # cluster: GBK/GFF-built gene-cluster db (features.json + locus FASTA).
     # composite: an analysis database whose composite.json plans several panels
     # and methods (no sequences panel of its own).

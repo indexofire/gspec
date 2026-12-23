@@ -5,14 +5,16 @@ the source or a live run.
 
 ## Is gspec a drop-in abricate replacement?
 
-Contig screening keeps the abricate surface on purpose: same BLAST pipeline, same hit
-rules, abricate-format TSV on stdout, byte-checked against real abricate on a corpus.
-From v0.5.0 that baseline is frozen rather than a release gate — gspec pursues its own
-contract (native JSON/Markdown, reads and cluster engines, typing), and the parity
-harness (`pixi run -e parity parity`) serves as a regression reference for the frozen
-surface. gspec reads abricate-format databases (legacy `~~~` headers) as-is. The
-reverse does not hold: gspec-native databases (`gspec/v1` tagged headers) cannot be
-read by abricate. Details: `./databases.md`.
+gspec keeps the 15-column abricate table shape for default contig TSV output, but it
+pursues its own contract (native JSON/Markdown, reads, cluster and composite engines,
+typing, gspec-native databases). For exact legacy behavior use
+`gspec screen --compat abricate`: it restores the frozen abricate quirks (comma-stripped
+products, protein `--minid` ignored, sidecars ignored, tsv/csv gene contig screens only)
+without constraining gspec's default functionality. The parity harness
+(`pixi run -e parity parity`) remains a regression reference for that surface. gspec
+does **not** read abricate `~~~` databases or manifest-less directories; convert them
+with `gspec db build`. The reverse also does not hold: abricate cannot read native
+`gspec/v1` databases. Details: `./databases.md`.
 
 ## Why does a hit showing 80.00% coverage get filtered?
 
@@ -61,15 +63,17 @@ environment rebuilds and is shared across envs). See `./databases.md`.
 
 ## Can I use my existing abricate databases?
 
-Yes, unchanged: point gspec at the datadir that abricate built and screen.
-If the BLAST indices are missing or stale, rebuild them all with:
+No. Legacy `~~~` headers and manifest-less directories are no longer supported: gspec
+ignores manifest-less directories and rejects `~~~` FASTA headers with
+`HEADER_MALFORMED`. Rebuild the database natively from the FASTA — plain gene ids and
+native `gspec|` headers are both accepted:
 
 ```console
-$ gspec db setup
+$ gspec db build ncbi_local /path/to/abricate/sequences --datadir ./db --tsv my_meta.tsv
 ```
 
-Only gspec-native output goes the other way (abricate cannot read `gspec/v1`
-databases).
+If an old pipeline needs abricate-exact output, screen the converted native database
+with `gspec screen --compat abricate`. abricate still cannot read `gspec/v1` databases.
 
 ## How do I screen gene clusters or Kaptive loci?
 

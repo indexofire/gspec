@@ -11,6 +11,7 @@ from click.testing import CliRunner
 from pydantic import TypeAdapter
 
 from gspec.cli import app
+from gspec.dbcodec import decode_seqid
 from gspec.errors import ErrorEnvelope
 from gspec.fasta import iter_fasta
 from gspec.formats.md import render_reads_markdown
@@ -340,19 +341,23 @@ def test_reads_flag_is_gone_from_help() -> None:
     assert "--r2" in help_text
 
 
-def test_reads_debug_echoes_minimap2_argv(datadir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Given --r1 with --debug, When run, Then the minimap2 argv is echoed
-    to stderr as a `gspec: run:` line and stdout stays identical to the
-    plain run (debug is stderr-only); the plain run emits no argv lines."""
+def test_reads_debug_echoes_gseek_minimap2_params(
+    datadir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given --r1 with --debug, When run, Then the minimap2 preset is echoed
+    to stderr as a `gspec: gseek minimap2:` line and stdout stays identical to
+    the plain run (debug is stderr-only); the plain run emits no debug lines."""
     args = ["screen", "--r1", "tetx_full.fq", "--db", "tinyreads", "--datadir", str(datadir)]
     monkeypatch.chdir(READS)
     debug_run = runner.invoke(app, [*args, "--debug"])
     plain_run = runner.invoke(app, args)
     assert debug_run.exit_code == 0
-    run_lines = [line for line in debug_run.stderr.splitlines() if line.startswith("gspec: run:")]
-    assert run_lines and run_lines[0].startswith("gspec: run: minimap2 -x sr ")
+    run_lines = [
+        line for line in debug_run.stderr.splitlines() if line.startswith("gspec: gseek minimap2:")
+    ]
+    assert run_lines and run_lines[0].startswith("gspec: gseek minimap2: preset=sr cs=on ")
     assert debug_run.stdout == plain_run.stdout
-    assert "gspec: run:" not in plain_run.stderr
+    assert "gspec: gseek minimap2:" not in plain_run.stderr
 
 
 def test_golden_reads_json(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -392,7 +397,7 @@ def _tetx_assembly(tmp_path: Path) -> Path:
     tetx = next(
         record
         for record in iter_fasta(READS_DB_DIR / "tinyreads" / "sequences")
-        if record.id.startswith("tinyreads~~~tetX")
+        if decode_seqid(record.id, "tinyreads").gene == "tetX"
     )
     assembly = tmp_path / "assembly.fa"
     assembly.write_text(f">contig1\n{tetx.sequence}\n", encoding="utf-8")
@@ -421,8 +426,10 @@ def test_fasta_assembly_screens_with_map_ont(datadir: Path, tmp_path: Path) -> N
         ],
     )
     assert result.exit_code == 0
-    run_lines = [line for line in result.stderr.splitlines() if line.startswith("gspec: run:")]
-    assert run_lines and run_lines[0].startswith("gspec: run: minimap2 -x map-ont ")
+    run_lines = [
+        line for line in result.stderr.splitlines() if line.startswith("gspec: gseek minimap2:")
+    ]
+    assert run_lines and run_lines[0].startswith("gspec: gseek minimap2: preset=map-ont ")
     document = reads_adapter.validate_json(result.stdout)
     assert document.schema_name == "gspec.reads/1"
     assert document.params.read_type == "map-ont"

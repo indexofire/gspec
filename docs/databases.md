@@ -121,10 +121,9 @@ they read `bundled` before materialization and `installed (N)` after. Every prov
 including `ecoh`, `ncbi`, and `resfinder`, is fetch-on-demand and reads `available` until
 `gspec db fetch -d <name>` installs it. Databases installed
 into the datadir outside the catalog also appear, after the bundled section and sorted by
-name: `db build` products (gene and cluster kinds alike) and manifest-less directories
-(abricate-style or `db install` bytes) render with PROVIDER `local`, the record count
-from the manifest — or counted from the FASTA when no manifest exists — and DBTYPE from
-the manifest, the BLAST index suffix, or abricate's letter heuristic, in that order.
+name: manifest-backed `db build` products (gene, cluster and composite kinds) render with
+PROVIDER `local`, the record count and DBTYPE from the manifest. Manifest-less directories
+(legacy abricate-style or raw installed bytes) are ignored by discovery and listing.
 On an interactive terminal the same rows render as a styled rich table; piped or
 redirected output always stays the plain TSV above. For agents, `--json` emits a
 `gspec.dblist/1` document (first three entries shown, output trimmed):
@@ -182,7 +181,7 @@ $ gspec db list --json
 | `providers[].indexed` | boolean | True when a BLAST index (`.nin` or `.pin`) exists; `db setup` rebuilds the indices |
 | `providers[].records` | integer | Record count, omitted when the database isn't installed |
 | `providers[].license` | string | Upstream content license, omitted unless the provider or bundled snapshot pins one (card, vfdb, ecoli_vf, kaptive, bundled content) |
-| `providers[].source` | string | `local` for a datadir-discovered database outside the catalog (`db build` / `db install`), `bundled` for a wheel-shipped database (see below); absent for registry entries |
+| `providers[].source` | string | `local` for a manifest-backed datadir database outside the catalog (`db build` / composite), `bundled` for a wheel-shipped database (see below); absent for registry entries |
 
 `gspec db list` is the single listing surface: the database catalog above, with `--json`
 returning the `gspec.dblist/1` document. (The former standalone listing command and its
@@ -1273,7 +1272,9 @@ $ gspec db fetch -d card --datadir /tmp/opencode/gspec-dbs-demo --force
 `gspec db install SOURCE --sha256 HASH --output TARGET` is a verified local-file install.
 It knows nothing about the provider catalog, archives, or sequence content: it streams SOURCE through
 SHA256, compares the digest against `--sha256`, and only then atomically replaces TARGET.
-A failed check leaves any existing TARGET untouched.
+A failed check leaves any existing TARGET untouched. It copies raw bytes only — it does not
+create a discoverable database (a manifest and native `sequences` are required); use
+`gspec db build` for database content.
 
 ```console
 $ sha256sum card.json
@@ -1301,7 +1302,7 @@ $ gspec db install card.json \
   sequences             generated FASTA projection (gspec/v1 tagged headers)
   sequences.n*|p*       BLAST index built from sequences
   gspec-manifest.json   provenance sidecar, written last
-  typing.json           optional gspec.typing/1 or /2 scoring spec (typed dbs)
+  typing.json           optional gspec.typing/2 or /3 scoring spec (typed dbs)
   floors.json           optional gspec.floors/1 per-gene identity floors (reads + contigs)
   screen.json           optional gspec.screen/1 per-database reads/contigs defaults
 ```
@@ -1368,7 +1369,7 @@ versions. A real one, from the plasmidfinder database:
 | `note` | string | Free-text provenance note (kaptive: source file + citation), present only when set |
 | `tool` | object | `{name, version}` of the gspec that built the database |
 | `makeblastdb_version` | string | BLAST+ version that built the index |
-| `minimap2_version` | string | minimap2 version in the build environment (reads mode indexes in memory; no `.mmi` is built) |
+| `minimap2_version` | string | minimap2 version in the build environment (reads/cluster indexing is managed by gseek; no `.mmi` is built in the database directory) |
 
 `records.jsonl` and the manifest are file contracts. They never appear on stdout and are
 not registered with `gspec schema` (the stdio/listing documents `dblist`, `dbsetup`, `dboutdated`,
@@ -1404,20 +1405,23 @@ false-positive fix.
 
 ## Header formats and compatibility
 
-gspec reads two header formats and detects them per record:
+Gene database headers use the native `gspec/v1` format:
 
-- **abricate legacy**: `>DB~~~GENE~~~ACCESSION~~~RESISTANCE PRODUCT`. Fields may be
-  missing; missing trailing fields decode to empty strings.
-- **gspec-native `gspec/v1`**: `>gspec|db=<v>|gene=<v>|acc=<v>|func=<v> PRODUCT` with
+- **`gspec/v1`**: `>gspec|db=<v>|gene=<v>|acc=<v>|func=<v> PRODUCT` with
   percent-encoded values, so gene names and products survive BLAST and minimap2 byte for
-  byte, spaces and pipes included.
-
-Both decode into the same four identity fields, and the TSV/JSON outputs are identical in
-shape either way. For native databases the `RESISTANCE` column carries the `func` value.
+  byte, spaces and pipes included. `dbcodec.decode_seqid` accepts only this form;
+  malformed or non-native ids raise `HEADER_MALFORMED`.
+- Legacy abricate `~~~` headers are **not** read. `gspec db build` still accepts plain
+  gene ids as input (`>gene description`) and rejects `~~~` ids with
+  `HEADER_MALFORMED` (`legacy_tilde_header`).
+- A database directory must carry `gspec-manifest.json`; manifest-less directories are
+  ignored by discovery, `db list`, `db setup` and screening.
 
 > **Warning:** abricate cannot read gspec-built databases. The `gspec/v1` header format is
-> not the `~~~` convention. gspec reading abricate datadirs is one-directional by design;
-> keep a legacy copy if a downstream tool still runs abricate.
+> not the `~~~` convention. For an existing abricate pipeline that needs the old output
+> quirks, convert the FASTA ids to plain/`gspec|` headers, rebuild with `gspec db build`,
+> and screen the native database with `gspec screen --compat abricate`
+> ([screen.md](./screen.md#compat-abricate)).
 
 ### The `func` vocabulary
 
@@ -1467,19 +1471,18 @@ abricate mol-type heuristic decides from the sequences themselves. Input may be 
 
 ### Header detection
 
-The header kind is detected per record, so mixed files work:
+The header kind is detected per record, so mixed files work (two formats):
 
 | FASTA header | Gene | Accession | Function | Product |
 |---|---|---|---|---|
 | `>syn_betalac synthetic class A beta-lactamase` | `syn_betalac` | — | — | `synthetic class A beta-lactamase` |
-| `>olddb~~~sul1~~~U12338.4:1-940~~~SULFONAMIDE sulfonamide resistance` | `sul1` | `U12338.4:1-940` | `SULFONAMIDE` | `sulfonamide resistance` |
 | `>gspec\|db=old\|gene=sul2\|acc=X\|func=streptomycin aminoglycoside` | `sul2` | `X` | `streptomycin` | `aminoglycoside` |
 
 Plain headers without any description text fall back to `--description TEXT`, then
 to the gene name. The `db` field of every record is always NAME (the database being
 built), and `source_id` keeps the original id token verbatim. Malformed `gspec|`
-headers fail the build with `HEADER_MALFORMED` (exit 4); structurally invalid FASTA
-fails with `INVALID_FASTA` (exit 5).
+headers and legacy `~~~` ids fail the build with `HEADER_MALFORMED` (exit 4);
+structurally invalid FASTA fails with `INVALID_FASTA` (exit 5).
 
 ### Merging metadata from a TSV
 
@@ -1611,45 +1614,29 @@ NEW is published (the manifest provenance, including `fetched_at`, is preserved)
 
 Use it when a name predates the [naming convention](#database-naming); it is also the
 generic escape hatch for a lab's own naming choices. `--force` replaces an existing
-target. Directories without a manifest (abricate-style imports) have no name to rewrite
-and are refused with `DATABASE_NOT_FOUND` — rebuild them with `db build` instead.
+target. Directories without a manifest are not discovered as databases — rebuild old
+content with `db build` instead.
 
-### The manual (abricate-style) path
+### The manual datadir path
 
-`db build` is the recommended route, but any abricate-format datadir also works
-as-is: point `--datadir` at a directory containing `<name>/sequences` (a nucleotide
-FASTA with `~~~` headers) and run `gspec db setup` once to build the BLAST index. The
-mol-type heuristic from abricate picks `nucl` vs `prot`.
+`db build` is the route for custom databases. A hand-assembled directory is recognized
+only when it carries a valid `gspec-manifest.json` plus a native `gspec/v1` `sequences`
+(or `composite.json` for a composite); manifest-less or `~~~`-header directories are not
+discovered, and `gspec db setup` indexes only manifest-backed databases. Use
+`gspec db build NAME FASTA` (plain or `gspec|` headers), `db fetch` for providers, or the
+bundled databases instead of copying raw sequences into the datadir.
 
-End to end with a tiny three-gene database copied into a scratch datadir:
+### Reads-mode indexing
 
-```console
-$ ls /tmp/opencode/gspec-own-db/db/tinyamr
-sequences
-$ gspec screen --datadir /tmp/opencode/gspec-own-db/db --db tinyamr /tmp/opencode/gspec-own-db/gap.fa
-Processing: /tmp/opencode/gspec-own-db/gap.fa
-{"schema":"gspec.error/1","code":"DATABASE_NOT_INDEXED","message":"Database /tmp/opencode/gspec-own-db/db/tinyamr/sequences is not indexed, please try: gspec db setup","context":{"db":"/tmp/opencode/gspec-own-db/db/tinyamr/sequences"}}
-$ gspec db setup --datadir /tmp/opencode/gspec-own-db/db
-Indexed tinyamr (3 sequences, nucl)
-$ gspec screen --datadir /tmp/opencode/gspec-own-db/db --db tinyamr /tmp/opencode/gspec-own-db/gap.fa
-#FILE	SEQUENCE	START	END	STRAND	GENE	COVERAGE	COVERAGE_MAP	GAPS	%COVERAGE	%IDENTITY	DATABASE	ACCESSION	PRODUCT	RESISTANCE
-/tmp/opencode/gspec-own-db/gap.fa	contig1	1	97	+	sul1	1-94/94	========/======	1/3	100.00	96.91	tinyamr	U12338.4:1-940	sulfonamide-resistant dihydropteroate synthase Sul1	SULFONAMIDE
-```
+For reads and cluster screening (see [reads.md](./reads.md)), minimap2 target indexing is
+managed by gseek in its own content-addressed cache; no `.mmi` is built in the datadir, and
+one left there by an older gspec is never consulted. Persisted indexes in the datadir were
+tried and rejected: a default-built `.mmi` overrides the `-x sr` preset's indexing
+parameters (minimap2 warns "-k, -w or -H overridden by prebuilt index"), which misassigns
+close homologs (CTX-M/SHV allele divergence in the deciding benchmark) and ran slower than
+in-memory indexing at current database scale.
 
-`gspec db setup` indexes every subdirectory with a readable `sequences` file and exits 0
-when all of them have `sequences.nin` or `sequences.pin`.
-
-### Reads mode and legacy datadirs
-
-For reads screening (see [reads.md](./reads.md)), minimap2 always indexes the `sequences`
-FASTA in memory; no `.mmi` is built, and one left in a datadir by an older gspec is never
-consulted. Persisted indexes were tried and rejected: a default-built `.mmi` overrides the
-`-x sr` preset's indexing parameters (minimap2 warns "-k, -w or -H overridden by prebuilt
-index"), which misassigns close homologs (CTX-M/SHV allele divergence in the deciding
-benchmark) and ran slower than in-memory indexing at current database scale. Legacy
-abricate datadirs take the same in-memory path.
-
-A complete `db build` walkthrough with worked examples for every header format, protein
+A complete `db build` walkthrough with worked examples for both header formats, protein
 databases, metadata TSVs, and a troubleshooting table lives in
 [Custom databases](./custom-db.md).
 
@@ -1686,35 +1673,40 @@ rejected for a cluster database, and FASTQ must be assembled first. The reads-mo
 gene-presence path remains available for gene databases. Rationale and thresholds:
 [screen.md](./screen.md#cluster-input).
 
-The build also writes a `sequences.asm20.mmi` minimap2 target index (when minimap2 is on
-PATH); `db setup` refreshes it. Legacy cluster screening uses that index when fresh, while
-gseek maintains its own cache.
+Cluster builds do not write a minimap2 target index into the database directory; gseek
+indexes the locus FASTA in its own content-addressed cache when needed.
 
 ### typing.json — declarative phenotype scoring
 
-`--typing FILE` installs a validated `gspec.typing/1` or `gspec.typing/2` document into
+`--typing FILE` installs a validated `gspec.typing/2` or `gspec.typing/3` document into
 the database as `typing.json`; screening then annotates every best call with a phenotype
 and an explainable score breakdown (the PHENOTYPE TSV column and `phenotype_detail` in
 gspec.cluster/1 —
-[outputs.md](./outputs.md#gspeccluster1-cluster-database-screening)). A minimal
+[outputs.md](./outputs.md#gspeccluster1-cluster-database-screening)). Legacy
+`gspec.typing/1` flat documents are rejected with `TYPING_MALFORMED`. A minimal
 `weighted_genes` example:
 
 ```json
 {
-  "schema": "gspec.typing/1",
-  "rules": [
+  "schema": "gspec.typing/2",
+  "schemes": [
     {
-      "model": "weighted_genes",
-      "phenotype": "K1",
-      "weights": {"wzx": 1.0, "wzy": 3.0},
-      "negative": {"rfaD": -1.0},
-      "identity_floor": 95.0,
-      "require_any": ["wzx", "wzy"]
+      "name": "default",
+      "rules": [
+        {
+          "model": "weighted_genes",
+          "phenotype": "K1",
+          "weights": {"wzx": 1.0, "wzy": 3.0},
+          "negative": {"rfaD": -1.0},
+          "identity_floor": 95.0,
+          "require_any": ["wzx", "wzy"]
+        }
+      ],
+      "cutoff": 0.9,
+      "ambiguity_margin": 0.05,
+      "fallback": "unknown"
     }
-  ],
-  "cutoff": 0.9,
-  "ambiguity_margin": 0.05,
-  "fallback": "unknown"
+  ]
 }
 ```
 
@@ -1729,18 +1721,17 @@ the input does not carry fails with `TYPING_UNKNOWN_GENE` before any artifact is
 (the same check reruns at screen time, so hand-edited databases cannot smuggle dead
 references).
 
-`gspec.typing/2` wraps the same rules in NAMED schemes (`schemes:
-[{"name": "pathotype", "rules": [...], "cutoff": ..., "ambiguity_margin": ...,
-"fallback": ...}]`, names `[a-z0-9_]` and unique); a `/1` document loads as one
-anonymous `default` scheme, so existing typed databases keep their output. `--typing`
-also works on GENE (FASTA) builds — `weighted_genes` rules only in v1, gene references
-checked against the FASTA records. A typed gene db screens exactly like an untyped one
-(pure gene detection); its designations come from the two-stage pipeline — `gspec screen
--o result.tsv` writes the table, and `gspec typing result.tsv` renders one call per
-scheme as `gspec.typing_result/1`
-([typing.md](./typing.md#the-two-stage-designation-workflow)).
+Each document carries NAMED schemes (`schemes: [{"name": "pathotype", "rules": [...],
+"cutoff": ..., "ambiguity_margin": ..., "fallback": ...}]`, names `[a-z0-9_]` and
+unique); `gspec.typing/3` adds the optional k-mer/resolved-set extensions. `--typing`
+also works on GENE (FASTA) builds; gene references are checked against the FASTA
+records. A typed gene db screens exactly like an untyped one (pure gene detection); its
+designations come from the two-stage pipeline — `gspec screen -o result.tsv` writes the
+table, and `gspec typing result.tsv` renders one call per scheme as
+`gspec.typing_result/1` ([typing.md](./typing.md#the-two-stage-designation-workflow)).
 
-typing/2 stage 2 adds six rule/scheme primitives (all optional and additive; full
+Stage-2 primitives (all optional and additive; full detail in `gspec schema typing`)
+add six rule/scheme primitives (all optional and additive; full
 detail in `gspec schema typing`): the `exact_set` rule (Doumith/Shigella-style marker
 tables — score 1.0 iff every `requires` gene is present AND every `excludes` gene is
 absent, floors defaulting to 90/90; a 1.0 tie involving a satisfied exact_set resolves

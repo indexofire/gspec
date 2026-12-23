@@ -330,18 +330,23 @@ class TestEvalValidation:
         (datadir / DB / "typing.json").write_text(
             json.dumps(
                 {
-                    "schema": "gspec.typing/1",
-                    "rules": [
+                    "schema": "gspec.typing/2",
+                    "schemes": [
                         {
-                            "model": "weighted_genes",
-                            "phenotype": "KX",
-                            "weights": {"ghost_gene": 1.0},
-                            "identity_floor": 90.0,
+                            "name": "default",
+                            "rules": [
+                                {
+                                    "model": "weighted_genes",
+                                    "phenotype": "KX",
+                                    "weights": {"ghost_gene": 1.0},
+                                    "identity_floor": 90.0,
+                                }
+                            ],
+                            "cutoff": 0.9,
+                            "ambiguity_margin": 0.05,
+                            "fallback": "unknown",
                         }
                     ],
-                    "cutoff": 0.9,
-                    "ambiguity_margin": 0.05,
-                    "fallback": "unknown",
                 }
             ),
             encoding="utf-8",
@@ -353,7 +358,7 @@ class TestEvalValidation:
         envelope = json.loads(result.stderr.splitlines()[-1])
         assert envelope["code"] == "TYPING_UNKNOWN_GENE"
         assert envelope["context"]["gene"] == "ghost_gene"
-        assert "gspec: run:" not in result.stderr  # failed before any minimap2 invocation
+        assert "gspec: gseek minimap2:" not in result.stderr  # failed before any alignment
 
 
 class TestJobs:

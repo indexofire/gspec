@@ -26,7 +26,7 @@ from gspec.db.core import Database
 from gspec.dbcodec import decode_seqid
 from gspec.engines import Emit, OutputFormat
 from gspec.errors import DatabaseError
-from gspec.fasta import iter_fasta
+from gspec.fasta import iter_fasta_headers
 from gspec.formats.typing_result import (
     TypingFileResult,
     render_typing_md,
@@ -66,8 +66,8 @@ def _resolve_database(table_database: str, datadir: Path | None, quiet: bool) ->
 
 def _database_gene_ids(database: Database) -> frozenset[str]:
     return frozenset(
-        decode_seqid(record.id, database.name).gene
-        for record in iter_fasta(database.sequences_path)
+        decode_seqid(seqid, database.name).gene
+        for seqid, _description in iter_fasta_headers(database.sequences_path)
     )
 
 

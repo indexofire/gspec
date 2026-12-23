@@ -1,100 +1,114 @@
-"""Pipeline tests for blast's native-normalization stage: the normalized FASTA
-must actually reach blastn on stdin, blast failures carry their stderr as
-BLAST_FAILED, and a missing blastn is a typed dependency error. (The retired
-``any2fasta | blastn`` Popen chain needed a stderr-drain thread; the
-``subprocess.run(input=...)`` rewrite makes that deadlock structurally
-impossible, so fakes here only stand in for blastn.) Fakes are executable
-python scripts named ``blastn`` on a monkeypatched PATH.
+"""Pipeline tests for run_blastn: native normalization feeds the gseek bridge.
+
+The legacy subprocess pipeline is gone; gspec normalizes the input natively and
+hands the FASTA text and typed parameters to ``run_blast_gseek``.
 """
 
-import os
 from pathlib import Path
 
 import pytest
 
-from gspec.align.blast import run_blastn
+from gspec.align import blast
 from gspec.db.core import Database
-from gspec.errors import DependencyError, GspecError
+from gspec.errors import InputError
 from gspec.report import ScreeningParams
 
 LOWERCASE_FASTA = ">contig1\nacgtacgtac\n"
 
 
-@pytest.fixture()
 def fakedb(tmp_path: Path) -> Database:
-    """A Database whose paths are never read (the fake binaries ignore argv)."""
     return Database(name="fakedb", path=tmp_path, sequences_path=tmp_path / "sequences")
 
 
-def fake_path(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
-    return bin_dir
-
-
-def write_fake_blastn(bin_dir: Path, script_body: str) -> None:
-    binary = bin_dir / "blastn"
-    binary.write_text("#!/usr/bin/env python3\n" + script_body, encoding="utf-8")
-    binary.chmod(0o755)
-
-
-def test_blastn_receives_normalized_fasta_on_stdin(
-    tmp_path: Path, fakedb: Database, monkeypatch: pytest.MonkeyPatch
+def test_blastn_normalizes_fasta_and_delegates_to_gseek(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Given a lowercase FASTA query, When screened through a fake blastn that
-    dumps stdin to a file, Then the dump is the uppercase re-emitted FASTA —
-    the native converter feeds blast verbatim (the old pipe's contract)."""
-    bin_dir = fake_path(monkeypatch, tmp_path)
-    dump = tmp_path / "stdin.txt"
-    monkeypatch.setenv("GSPEC_STDIN_DUMP", str(dump))
-    write_fake_blastn(
-        bin_dir,
-        "import os, sys\n"
-        "with open(os.environ['GSPEC_STDIN_DUMP'], 'w') as fh:\n"
-        "    fh.write(sys.stdin.read())\n"
-        "sys.exit(0)\n",
+    """Given a lowercase FASTA query and --debug, When run_blastn runs, Then
+    the uppercase re-emitted FASTA and typed params reach gseek and stderr
+    carries the normalize/gseek diagnostics."""
+    query = tmp_path / "contigs.fa"
+    query.write_text(LOWERCASE_FASTA, encoding="utf-8")
+    params = ScreeningParams(db="fakedb", minid=80.0, mincov=80.0, threads=1)
+    database = fakedb(tmp_path)
+    captured: dict[str, object] = {}
+    sentinel = blast.BlastRow(
+        qseqid="contig1",
+        qstart=1,
+        qend=10,
+        qlen=10,
+        sseqid="target",
+        sstart=1,
+        send=10,
+        slen=10,
+        sstrand="plus",
+        evalue=1e-20,
+        length=10,
+        pident=100.0,
+        gaps=0,
+        gapopen=0,
+        stitle="target gene",
     )
+
+    def fake_gseek(
+        fasta_text: str,
+        db: Database,
+        screening: ScreeningParams,
+        *,
+        dbtype: str,
+        debug: bool = False,
+    ) -> list[blast.BlastRow]:
+        captured.update(fasta=fasta_text, db=db, params=screening, dbtype=dbtype, debug=debug)
+        return [sentinel]
+
+    monkeypatch.setattr(blast, "run_blast_gseek", fake_gseek)
+
+    rows = blast.run_blastn(query, database, params, dbtype="nucl", debug=True)
+
+    assert rows == [sentinel]
+    assert captured == {
+        "fasta": ">contig1\nACGTACGTAC\n",
+        "db": database,
+        "params": params,
+        "dbtype": "nucl",
+        "debug": True,
+    }
+    assert f"gspec: normalize: {query} (fasta)" in capsys.readouterr().err
+
+
+def test_run_blastn_protein_reports_minid_note(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Given a protein database in abricate-compat mode, When run_blastn runs,
+    Then the legacy note says --minid is not applied and the dbtype reaches gseek."""
     query = tmp_path / "contigs.fa"
     query.write_text(LOWERCASE_FASTA, encoding="utf-8")
-    params = ScreeningParams(db="fakedb", minid=80.0, mincov=80.0, threads=1)
-    report = run_blastn(query, fakedb, params, dbtype="nucl")
-    assert report == []
-    assert dump.read_text(encoding="utf-8") == ">contig1\nACGTACGTAC\n"
+    params = ScreeningParams(db="fakedb", threads=1)
+    database = fakedb(tmp_path)
 
+    def no_rows(*args: object, **kwargs: object) -> list[blast.BlastRow]:
+        return []
 
-def test_blastn_failure_raises_blast_failed_with_stderr(
-    tmp_path: Path, fakedb: Database, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Given a blastn that exits 1 with a stderr message, When screened, Then
-    GspecError BLAST_FAILED carries that stderr text."""
-    bin_dir = fake_path(monkeypatch, tmp_path)
-    write_fake_blastn(
-        bin_dir,
-        "import sys\nsys.stderr.write('kaboom: fake blast failure\\n')\nsys.exit(1)\n",
+    monkeypatch.setattr(blast, "run_blast_gseek", no_rows)
+
+    assert blast.run_blastn(query, database, params, dbtype="prot", compat_abricate=True) == []
+
+    assert (
+        "--minid is not applied to protein databases (abricate parity)" in capsys.readouterr().err
     )
-    query = tmp_path / "contigs.fa"
-    query.write_text(LOWERCASE_FASTA, encoding="utf-8")
-    params = ScreeningParams(db="fakedb", minid=80.0, mincov=80.0, threads=1)
-    with pytest.raises(GspecError) as excinfo:
-        run_blastn(query, fakedb, params, dbtype="nucl")
-    assert excinfo.value.code == "BLAST_FAILED"
-    assert "kaboom" in str(excinfo.value)
-    assert excinfo.value.context["binary"] == "blastn"
 
 
-def test_missing_blastn_raises_dependency_error(
-    tmp_path: Path, fakedb: Database, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Given a PATH without blastn, When screened, Then DependencyError
-    MISSING_DEPENDENCY names blastn (exit 3)."""
-    empty_bin = tmp_path / "empty-bin"
-    empty_bin.mkdir()
-    monkeypatch.setenv("PATH", str(empty_bin))
-    query = tmp_path / "contigs.fa"
-    query.write_text(LOWERCASE_FASTA, encoding="utf-8")
-    params = ScreeningParams(db="fakedb", minid=80.0, mincov=80.0, threads=1)
-    with pytest.raises(DependencyError) as excinfo:
-        run_blastn(query, fakedb, params, dbtype="nucl")
-    assert excinfo.value.code == "MISSING_DEPENDENCY"
-    assert excinfo.value.context["binary"] == "blastn"
+def test_run_blastn_invalid_input_is_typed_input_error(tmp_path: Path) -> None:
+    """Given unreadable sequence input, When run_blastn runs, Then the
+    native converter raises INVALID_INPUT before gseek is called."""
+    query = tmp_path / "junk.txt"
+    query.write_text("this is not sequence data at all\n", encoding="utf-8")
+    params = ScreeningParams(db="fakedb", threads=1)
+
+    with pytest.raises(InputError) as excinfo:
+        blast.run_blastn(query, fakedb(tmp_path), params, dbtype="nucl")
+
+    assert excinfo.value.code == "INVALID_INPUT"

@@ -1,8 +1,10 @@
 # contig 筛查
 
-`gspec screen` 用 BLAST 把 contig 文件比对到基因数据库并报告哪些基因存在，流水线与
-命中规则与 abricate 相同。默认输出 abricate 兼容的 TSV；JSON 和 Markdown 是一等
-替代格式（见 [./outputs.md](./outputs.md)）。
+`gspec screen` 用 BLAST 把 contig 文件比对到基因数据库并报告哪些基因存在。默认
+contig TSV 保持 15 列 abricate 表格形状，同时带有 gspec 自己的行为（保留完整 product
+标点、蛋白库强制执行 `--minid`、数据库边车，以及复杂数据库输出）。JSON 和 Markdown
+是一等替代格式（见 [./outputs.md](./outputs.md)）；需要严格旧版逐字节兼容时用
+`--compat abricate`（见下文）。
 
 数据库的搭建见 [./databases.md](./databases.md)；完整的上手演练在
 [./quickstart.md](./quickstart.md)。
@@ -27,11 +29,12 @@
 | `--threads` | `-t` | int | `1` | 比对工作线程数（BLAST `-num_threads` / minimap2 `-t`）。 |
 | `--jobs` | `-j` | int | `1` | 并发筛查 N 个输入文件（基因 contig、基因簇 assembly 或通配符 reads 样本）。输出顺序始终是输入顺序。 |
 | `--merge-fragments` | `-m` | 开关 | 关闭 | 合并被 contig 边界拆开的基因片段（gspec 扩展；见下文）。 |
+| `--compat` | `-P` | `abricate` | 关闭 | 仅基因库 contig 筛查：恢复冻结的 abricate 15 列输出/怪癖（忽略 gspec 边车/扩展；仅 tsv/csv；见下文）。 |
 | `--fofn` | `-F` | path | 无 | 文件名列表文件；取代位置参数 FILE。 |
 | `--quiet` | `-q` | 开关 | 关闭 | 静默 stderr 诊断。 |
 | `--noheader` | `-n` | 开关 | 关闭 | 不输出 `#FILE ...` 表头行。 |
 | `--nopath` | `-p` | 开关 | 关闭 | FILE 列只保留文件名。 |
-| `--debug` | `-v` | 开关 | 关闭 | 详细的 stderr 诊断；回显每条外部命令行。 |
+| `--debug` | `-v` | 开关 | 关闭 | 详细的 stderr 诊断；回显原生归一化步骤与 gseek BLAST 参数。 |
 | `--format` | `-f` | tsv\|csv\|json\|md | `tsv` | 输出格式（tsv 在所有路径上都是默认值：reads 模式每完成一个文件或样本就流出对应的表格行/分块）。json/md 是给 agent 的显式选项；json 在结束时一次性写出（单一文档）。 |
 | `--output` | `-o` | path | stdout | 把报告写入 PATH 而不是 stdout（截断已存在的文件）。流式格式逐文件刷新；此时 stdout 不输出任何数据。 |
 | `--aligner` | `-a` | blastn\|minimap2 | 按输入决定 | 比对引擎（默认：contig 文件用 blastn，`--r1`/`--r2` reads 用 minimap2）。`--aligner minimap2` 把位置参数给出的 FASTA 装配体送进 minimap2 引擎（要求 FASTA 内容；见 [./reads.md](./reads.md)）。 |
@@ -130,8 +133,8 @@ contig。FASTA 与 FASTQ 位置参数混用是用法错误，错误信息点名 
 `~/.local/share/gspec/db`。
 
 ```console
-$ mkdir -p /tmp/gspec-demo/datadir/tinyamr
-$ cp tests/data/db/tinyamr/sequences /tmp/gspec-demo/datadir/tinyamr/sequences
+$ mkdir -p /tmp/gspec-demo/datadir
+$ cp -r tests/data/db/tinyamr /tmp/gspec-demo/datadir/
 $ gspec db setup --datadir /tmp/gspec-demo/datadir
 Indexed tinyamr (3 sequences, nucl)
 $ export GSPEC_DATADIR=/tmp/gspec-demo/datadir
@@ -253,8 +256,8 @@ tests/data/contigs/gap.fa	contig1	1	97	+	sul1	1-94/94	========/======	1/3	100.00
 基因组（megablast + mash 初筛）上实测：单流 42.5 s，`-j 3` 19.2 s，`-j 6` 11.1 s
 （线程池时分别是 22.6 s 和 25.1 s）。`GSPEC_JOBS_WORKERS=threads` 让 worker 留在同一个
 进程里，供内存放不下每个 job 一份面板的机器，或需要在进程内给 screen 打补丁的调用方使用。
-在 gseek 模式且输入全为 FASTA 时，每个基因组在一个
-worker 进程里是一次 `gseek.align_many` 调用；输出与 legacy 引擎逐字节相同。
+在 `--jobs` 大于 1 且输入全为 FASTA 时，每个基因组在一个 worker 进程里是一次
+`gseek.align_many` 调用；输出与逐文件路径逐字节相同，并仍按输入顺序流式输出。
 
 ### 长批量任务的进度条
 
@@ -353,13 +356,13 @@ tests/data/contigs/gap.fa	contig1	1	97	+	sul1	1-94/94	========/======	1/3	100.00
 
 ### `--debug`
 
-把原生归一化步骤和每条外部命令行回显到 stderr：
+把原生归一化步骤和 gseek BLAST 参数回显到 stderr：
 
 ```console
 $ gspec screen tests/data/contigs/full.fa --db tinyamr --debug 2>&1 >/dev/null
 Processing: tests/data/contigs/full.fa
 gspec: normalize: tests/data/contigs/full.fa (fasta)
-gspec: run: blastn -task blastn -dust no -perc_identity 80.0 -db /tmp/gspec-demo/datadir/tinyamr/sequences -outfmt '6 qseqid qstart qend qlen sseqid sstart send slen sstrand evalue length pident gaps gapopen stitle' -num_threads 1 -evalue 1E-20 -culling_limit 1 -max_target_seqs 10000
+gspec: gseek blast: db=tinyamr dbtype=nucl task=blastn culling_limit=1 min_identity=80.0 dust=False
 Found 1 genes in tests/data/contigs/full.fa
 ```
 
@@ -393,8 +396,8 @@ Found 1 genes in tests/data/contigs/full.fa
   段一项 `{contig, start, end, strand, identity_pct, coverage_pct}`：可选的累加字
   段，非合并行一律不出现。Markdown 会在表下为每个合并基因加一行细节。
 
-不带这个参数时整条路径都不会运行：默认输出与 abricate 逐字节一致（下文的注意事项
-仍然全部适用）。
+不带这个参数时整条路径都不会运行；与 abricate 的冻结逐字节一致由独立的
+`--compat abricate` 模式提供。
 
 ## mash 初筛（`--mash-library`） {#mash-prescreen}
 
@@ -491,9 +494,8 @@ assembly，再筛查 assembly；基因数据库仍然保留 reads 模式（对 g
 minimap2 `asm20`（`--threads` 作用于每次调用），stdout 仍按输入顺序输出（队头阻塞：
 第 i 个文件等文件 1..i）。常规的 `--jobs × --threads` 超订提示同样生效。
 
-cluster 构建会写出 `sequences.asm20.mmi` target 索引，`db setup` 会刷新它。legacy 在
-索引新鲜时直接使用，否则回退到 FASTA（每个输入重新建索引）。gseek 管理自己的内容
-寻址索引缓存。
+cluster 构建不会在数据库目录里写 minimap2 索引：gseek 管理自己的内容寻址索引缓存
+（`GSEEK_CACHE_DIR` 可改变缓存位置）。
 
 守卫（用法错误，退出码 2）：`--minid`/`--mincov`/`--merge-fragments`/`--aligner`
 是基因引擎参数，在基因簇数据库上会被拒绝；三个 `--min-gene-*`/
@@ -502,7 +504,7 @@ cluster 构建会写出 `sequences.asm20.mmi` target 索引，`db setup` 会刷�
 
 ### 表型判定（`typing.json`）
 
-基因簇数据库可以携带一份 `gspec.typing/1` 评分规范（用 `gspec db build --typing
+基因簇数据库可以携带一份 `gspec.typing/2` 或 `/3` 评分规范（用 `gspec db build --typing
 FILE` 安装）。有它时，每个文件的最佳判定都会注释上一个**表型**：
 
 - 各规则独立打分：`weighted_genes`（基因存在性，带一致性下限和可选负标记）、
@@ -522,20 +524,41 @@ FILE` 安装）。有它时，每个文件的最佳判定都会注释上一个**
 目前无 typing 的基因簇数据库（各 kaptive 抓取）只报告位点判定，即 kaptive 风格的
 输出，`phenotype` 为 null。
 
+<a id="compat-abricate"></a>
+
+## abricate 兼容（`--compat abricate`）
+
+`gspec screen --compat abricate ...` 为迁移和回归比对重新启用冻结的 abricate 输出面与
+怪癖。它是可选项，仅适用于普通基因数据库的 contig 筛查且 `--format` 为 `tsv` 或 `csv`：
+
+- 忽略数据库边车与 gspec 专属命中扩展（`screen.json`、`floors.json`、`snp.json`、
+  mash 预筛/邻居、subspecies 签名、等位基因 sketch、证据模型设置），始终走经典的
+  best-HSP/query-dedup `blastn` 路径。
+- 去掉 `PRODUCT` 中的逗号，并在蛋白数据库上忽略 `--minid`（打印下面的旧提示），
+  与 abricate 逐字节一致。
+- 在该参数下，`--merge-fragments`、`--mash-library`/`--mash-neighbours`、reads
+  模式、`--aligner minimap2`、基因簇/复合数据库以及 `--format json|md` 都是用法错误。
+
+默认 gspec 路径不受这些怪癖约束：保留 product 逗号、对蛋白命中后置过滤执行
+`--minid`，并启用 gspec 边车与扩展。
+
 ## 注意事项
 
 - **覆盖度过滤基于未取整浮点。** `%COVERAGE = 100 * (length - gaps) / slen` 在取整
   前与 `--mincov` 比较，显示用 `%.2f`。79.996% 的命中会打印成 `80.00` 但过不了默认
   `--mincov 80`，从而被丢弃。这是刻意的 abricate 一致性，不是取整 bug。
 - **一致性从不过滤。** `%IDENTITY` 就是 BLAST 的 `pident`，按 `%.2f` 打印。
-  `--minid` 在 blastn 内部经 `-perc_identity` 强制执行。
+  `--minid` 在 blastn 内部经 `-perc_identity` 强制执行（蛋白 `blastx` 命中在默认 gspec
+  路径中由对 `pident` 的后置过滤执行；`--compat abricate` 恢复旧版忽略行为）。
 - **去重，不合并。** 拥有相同 `(contig, start, end)` query 跨度的 BLAST 行会折叠，
   第一行胜出。*不同*跨度的重叠命中全部报告；gspec 不合并重叠区间。这与 abricate 完
   全一致，是特性而非缺陷。（上文可选择的 `--merge-fragments` 是唯一经认可的例外；
   默认路径永不合并。）
 - **蛋白质数据库。** `dbtype prot` 的数据库（例如 `bacmet2`）经 `blastx` 筛查，而
-  blastx 不接受 `-perc_identity`。gspec 会在 stderr 打印
-  `--minid is not applied to protein databases (abricate parity)` 并继续运行。
+  blastx 不接受 `-perc_identity`。默认 gspec 在比对后丢弃低于 `--minid` 的命中。在
+  `--compat abricate` 下则改为在 stderr 打印
+  `--minid is not applied to protein databases (abricate parity)` 并保留全部命中，以
+  匹配旧 abricate 怪癖。
 - **排序。** 单个文件内，行按 SEQUENCE 再按 START 稳定排序。一个文件的行在该文件完
   成后输出（或刷新到 `--output`）；即使 `--jobs > 1`，文件仍按输入顺序输出（队头
   阻塞：第 i 个文件等文件 1..i）。

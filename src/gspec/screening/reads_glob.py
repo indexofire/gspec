@@ -2,11 +2,11 @@
 
 ``gspec screen -d db *.fastq.gz``: when every positional file is FASTQ (by
 extension, or content sniff for ambiguous names — the classification lives
-in cmd_screen_reads_args.reads_positional), the command enters reads mode
+in :func:`gspec.screening.cmd_reads_args.reads_positional`), the command enters reads mode
 without ``--r1``/``--r2`` and gspec.readpairs infers samples from filename
 conventions. The document carries ONE files[] entry per sample (the union
 over that sample's lanes) keyed by the sample name; the single-sample
-``--r1``/``--r2`` path in screening_reads.py is untouched.
+``--r1``/``--r2`` path in :mod:`gspec.screening.reads_run` is untouched.
 
 Streaming/parallel contract (the run_screen mirror): ``--jobs N`` screens
 samples concurrently — executor.map yields positionally, so results stay in
@@ -140,7 +140,7 @@ def run_screen_reads_positional(
         relative_to=relative_to,
     )
     now = datetime.now(UTC)
-    reads2 = min_identity > 0.0 or min_mapq > 0 or min_relative_depth > 0.0
+    reads2 = min_identity > 0.0 or min_mapq > 0 or min_depth > 0.0 or min_relative_depth > 0.0
     relative = min_relative_depth > 0.0
     fmt = output_format if output_format is not None else OutputFormat.tsv
     with screen_progress(samples, quiet=quiet) as (bar, task_id):

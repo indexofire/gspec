@@ -6,7 +6,7 @@
 database (records, provenance, licence, optional sidecars); one versioned scheme
 document decides the phenotype; BLAST, minimap2 or k-mer containment supplies the
 evidence. AMR, virulence, serotype, antigen-locus and custom panels all speak the
-same language. Contig screening emits abricate-compatible TSV; JSON and Markdown are
+same language. Contig screening emits the 15-column abricate-shaped TSV (with `--compat abricate` for legacy byte-compatibility); JSON and Markdown are
 first-class outputs. Python 3.12.
 
 ## Install
@@ -35,7 +35,7 @@ Bundled databases work offline on first use; every other database is fetched wit
 `gspec db fetch`.
 
 ```bash
-# contigs -> abricate-compatible TSV on stdout
+# contigs -> 15-column abricate-shaped TSV on stdout (--compat abricate for legacy quirks)
 gspec screen contigs.fa --db eco_dec
 
 # JSON / Markdown for agents and humans
@@ -78,7 +78,7 @@ breadth. Full flags and examples: [contigs](docs/screen.md), [reads](docs/reads.
 | Datadir, sharing, Docker | [datadir](docs/datadir.md) |
 | Custom databases | [custom-db](docs/custom-db.md) |
 | Agents and MCP server | [agents](docs/agents.md), [mcp](docs/mcp.md) |
-| Optional gseek engine | [gseek](docs/gseek-engine.md) |
+| Alignment engine (gseek) | [gseek](docs/gseek-engine.md) |
 
 Full manual: <https://indexofire.github.io/gspec/>.
 

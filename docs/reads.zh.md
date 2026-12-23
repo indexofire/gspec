@@ -129,7 +129,7 @@ reads 模式走同一条 `gspec screen` 命令；以下是适用的参数（转�
 | `--min-breadth` | float | `90.0` | 判定存在的最小广度百分比。 |
 | `--min-identity` | float | `0.0`（关闭） | 单条比对的最小一致性百分比（0-100）；任意非零值开启 gspec.reads/2 过滤（见下文）。 |
 | `--min-mapq` | int | `0`（关闭） | 单条比对的最小 MAPQ；任意非零值开启 gspec.reads/2 过滤。 |
-| `--min-depth` | float | `0.0`（关闭） | 判定存在的最小平均深度。 |
+| `--min-depth` | float | `0.0`（关闭） | 判定存在的最小平均深度；任意非零值开启 gspec.reads/2 过滤。 |
 | `--min-relative-depth` | float | `0.0`（关闭） | 基因:对照基因平均深度比的最小值（0..1）；见[相对深度门控](#relative-depth)。 |
 | `--relative-to` | str | `lpxA` | `--min-relative-depth` 的对照基因。 |
 | `--db` | str | 必填 | 用于筛查的数据库（数据目录的子目录）。没有默认值 —— 请显式选择（`gspec db list`）。 |
@@ -137,7 +137,7 @@ reads 模式走同一条 `gspec screen` 命令；以下是适用的参数（转�
 | `--threads` | int | `1` | minimap2 工作线程数。 |
 | `--jobs` | int | `1` | 仅通配符路径：并发筛查 N 个样本（`--r1`/`--r2` 拒绝它）。输出顺序始终是样本顺序。 |
 | `--quiet` | 开关 | 关闭 | 静默 stderr 诊断（包括 assembly-FASTA 提示）。 |
-| `--debug` | 开关 | 关闭 | 详细的 stderr 诊断；回显 minimap2 命令行。 |
+| `--debug` | 开关 | 关闭 | 详细的 stderr 诊断；回显 gseek minimap2 参数（preset、cs、配对）。 |
 | `--format` | tsv\|csv\|json\|md | `tsv` | 输出格式。所有路径的 reads 默认输出流式 tsv 表格（csv = 逗号拼写）；`--format json` 是给 agent 的单个 `gspec.reads/1`(+`/2`) 文档，`--format md` 是 Markdown 形式。 |
 
 `--minid` 和 `--mincov` 不适用于 reads 模式。未开启深度门控时，存在与否由广度
@@ -161,9 +161,9 @@ assembly FASTA 要求 `map-ont`（退出码 2）。FASTQ 接受任何显式预�
 
 ## 比对器
 
-reads 默认用 minimap2 比对。`GSPEC_READS_ALIGNER=bwa-mem2` 或 `bowtie2` 可改选短读段
-比对器；两者都经可选的 gseek 引擎（`GSPEC_ENGINE=gseek`）运行，并忽略 `--read-type`。
-基因判定、指标与输出不变；见 [gseek 引擎](./gseek-engine.zh.md#short-read-aligners)。
+reads 默认经 gseek 用 minimap2 比对。`GSPEC_READS_ALIGNER=bwa-mem2` 或 `bowtie2` 可
+改选短读段比对器；它走同一个 gseek 引擎，并忽略 `--read-type`。基因判定、指标与输出
+不变；见 [gseek 引擎](./gseek-engine.zh.md#short-read-aligners)。
 
 ## 指标
 
@@ -232,11 +232,12 @@ reads 模式的存在判定默认只看广度，这会对同源基因家族过�
   重复基因拷贝上的多比对 reads。
 - 两个过滤器都在 primary-only 规则之后、聚合之前运行；广度、深度和 `reads_mapped`
   只在幸存比对上计算。丢失全部比对的基因完全不进输出。
-- 两个阈值都关闭时一切照旧：运行保持 `gspec.reads/1`，逐字节一致，minimap2 调用也
-  不变。任何非零值会把输出切换成 **`gspec.reads/2`** 文档：形状相同，外加
-  `params.min_identity` / `params.min_mapq` 和逐基因的 `mean_identity_pct`（幸存比
-  对按比对长度加权的一致性均值）。用 `gspec schema reads2` 自省。`--format md` 下
-  frontmatter 多出这两个阈值，每个基因行多出 `Identity%` 列。
+- 所有过滤阈值都关闭时一切照旧：运行保持 `gspec.reads/1`，逐字节一致，minimap2 调用也
+  不变。任何非零的 `--min-identity`、`--min-mapq`、`--min-depth` 或
+  `--min-relative-depth` 会把输出切换成 **`gspec.reads/2`** 文档：形状相同，外加过滤
+  参数和逐基因的 `mean_identity_pct`（幸存比对按比对长度加权的一致性均值）。用
+  `gspec schema reads2` 自省。`--format md` 下 frontmatter 多出生效的阈值，每个基因行
+  多出 `Identity%` 列。
 - 一个细节：`/2` 调用会给 minimap2 传 `--cs`（唯一会发出 `NM:i:` 的 PAF 侧参数），
   两种几何下 minimap2 发出的跨度可能略有差异：同一条 reads 的未过滤 `/1` 与过滤
   `/2` 运行之间，广度会有小幅出入。

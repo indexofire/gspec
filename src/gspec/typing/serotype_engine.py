@@ -1,4 +1,4 @@
-"""Evaluate gspec.serotype/1 rules over one file's gene calls."""
+"""Evaluate ``gspec.serotype/1`` marker rules and ``/2`` antigen/formula panels."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from typing import Literal, NamedTuple, Protocol
 from gspec.align.sketch import SKETCH_MARGIN
 from gspec.cluster.core import GeneCall
 from gspec.typing.results import PhenotypeScore, SchemeCall, ScoreComponent
+from gspec.typing.serotype_index import serotype_index
 from gspec.typing.serotype_models import (
     FALLBACK_PHASE,
     AntigenEntry,
@@ -888,11 +889,7 @@ def _lookup_formula(
     A single serovar is a call; several are genuine ambiguity (the upstream tools
     pipe-join them, gspec reports candidates); none is a partial formula.
     """
-    index: dict[tuple[str, str, str], list[str]] = {}
-    for row in document.formulas:
-        if row.subspecies != subspecies:
-            continue
-        index.setdefault((row.o, row.h1, row.h2), []).append(row.serovar)
+    tables = serotype_index(document)
 
     # An undecided O group widens to every serogroup the panel declares, which is
     # the upstream behaviour (SISTR replaces an unknown serogroup with the table's
@@ -915,7 +912,7 @@ def _lookup_formula(
         """
         if not names:
             if missing_all:
-                return o_names or (FALLBACK_PHASE,)
+                return o_names or tables.o_names or (FALLBACK_PHASE,)
             return (FALLBACK_PHASE,)
         members: list[str] = []
         for name in names:
@@ -927,10 +924,7 @@ def _lookup_formula(
                 # resolved (A/D1/D2 share one class, so a decided D2 would reach
                 # every D1 row again).
                 continue
-            for group in document.similarity_groups.get(family, ()):
-                if name in group:
-                    members.extend(member for member in group if member not in members)
-                    break
+            members.extend(member for member in tables.widen(family, name) if member not in members)
         return tuple(members)
 
     def search(keys_alias: bool) -> set[str]:
@@ -940,7 +934,7 @@ def _lookup_formula(
                 for h2_token in tokens("h2", h2, missing_all=False):
                     keys = _formula_keys(o_token, h1_token, h2_token, alias_h2_absent=keys_alias)
                     for key in keys:
-                        found.update(index.get(key, ()))
+                        found.update(tables.exact_rows.get((subspecies, *key), ()))
         return found
 
     found = search(keys_alias=False)
@@ -970,11 +964,7 @@ def _exact_serovars(
     o, h1, h2 = observed
     if o is None:
         return []
-    return [
-        row.serovar
-        for row in document.formulas
-        if (row.o, row.h1, row.h2) == (o, h1, h2) and row.subspecies == subspecies
-    ]
+    return list(serotype_index(document).exact_rows.get((subspecies, o, h1, h2), ()))
 
 
 def _formula_rows(
@@ -986,17 +976,12 @@ def _formula_rows(
 ) -> tuple[str, ...]:
     """Serovars whose (O, H1, H2) key sits in the three token sets, declaration
     order — a pure key lookup with no similarity widening."""
+    rows = serotype_index(document).rows_by_subspecies.get(subspecies, ())
     found: list[str] = []
-    for row in document.formulas:
-        if (
-            row.o in o_tokens
-            and row.h1 in h1_tokens
-            and row.h2 in h2_tokens
-            and row.subspecies == subspecies
-            and row.serovar not in found
-        ):
+    for row in rows:
+        if row.o in o_tokens and row.h1 in h1_tokens and row.h2 in h2_tokens:
             found.append(row.serovar)
-    return tuple(found)
+    return tuple(dict.fromkeys(found))
 
 
 def _lookup_subspecies_serovar(
@@ -1015,17 +1000,9 @@ def _lookup_subspecies_serovar(
     """
     h1_key = h1 or FALLBACK_PHASE
     h2_key = h2 or FALLBACK_PHASE
-    found: list[str] = []
-    for row in document.formulas:
-        if (
-            row.subspecies == subspecies
-            and row.h1 == h1_key
-            and row.h2 == h2_key
-            and (o_group is None or row.o == o_group)
-            and row.serovar not in found
-        ):
-            found.append(row.serovar)
-    return tuple(found)
+    rows = serotype_index(document).rows_by_subspecies_h.get((subspecies, h1_key, h2_key), ())
+    found = [row.serovar for row in rows if o_group is None or row.o == o_group]
+    return tuple(dict.fromkeys(found))
 
 
 #: Two hits on one contig whose intervals overlap by more than this fraction of
@@ -1716,30 +1693,20 @@ def _class_exact_serovars(
     if not o_tokens:
         return ()
 
+    tables = serotype_index(document)
+
     def names(family: Literal["o", "h1", "h2"], call: _FamilyCall) -> tuple[str, ...]:
         if call.name is None:
             return (FALLBACK_PHASE,)
-        members = [call.name]
-        for group in document.similarity_groups.get(family, ()):
-            if call.name in group:
-                members.extend(member for member in group if member not in members)
-                break
-        return tuple(members)
+        return tables.widen(family, call.name)
 
     h1_tokens = names("h1", h1)
     h2_tokens = names("h2", h2)
     found: list[str] = []
-    for row in document.formulas:
-        if row.subspecies != subspecies:
-            continue
-        if (
-            row.o in o_tokens
-            and row.h1 in h1_tokens
-            and row.h2 in h2_tokens
-            and row.serovar not in found
-        ):
+    for row in tables.rows_by_subspecies.get(subspecies, ()):
+        if row.o in o_tokens and row.h1 in h1_tokens and row.h2 in h2_tokens:
             found.append(row.serovar)
-    return tuple(found)
+    return tuple(dict.fromkeys(found))
 
 
 _PHASE_PIECE = re.compile(r"\[[^\]]*\]|[^,\[\]]+")
@@ -1802,12 +1769,12 @@ def _factor_serovars(
     if h2.name is not None and _phase_factors(h2.name) is None:
         return ()
     found: list[str] = []
-    for row in document.formulas:
-        if row.subspecies != subspecies or row.o not in o_tokens or row.serovar in found:
+    for row in serotype_index(document).rows_by_subspecies.get(subspecies, ()):
+        if row.o not in o_tokens:
             continue
         if detected_is(h1.name, row.h1) and detected_is(h2.name, row.h2):
             found.append(row.serovar)
-    return tuple(found)
+    return tuple(dict.fromkeys(found))
 
 
 def _with_demoted(call: _FamilyCall, extra: tuple[str, ...]) -> _FamilyCall:
@@ -1982,11 +1949,11 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
     # The numeric O for a serogroup the WHO table pins to one formula: the bridge
     # to SeqSero2's notation (`P` is what it prints as `38`). Ambiguous serogroups
     # get no note — there is no single answer to print.
-    numeric_group = _numeric_o(document, o.name)
+    numeric_group = _numeric_o(document, o.name, subspecies or "enterica")
     if numeric_group is not None:
         notes.append(f"O group {o.name} = O:{numeric_group}")
 
-    def final_formula(phenotype: str | None, *, confirmed: bool) -> str:
+    def final_formula(phenotype: str | None) -> str:
         """The ``O:H1:H2`` to report, using the serovar's WHO O whenever a
         serovar is named.
 
@@ -2026,7 +1993,7 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
             variant_name, variant_note, variant_score, variant_other = variant
             notes.append(variant_note)
             if variant_name is not None:
-                final = final_formula(variant_name, confirmed=False)
+                final = final_formula(variant_name)
                 return SchemeCall(
                     phenotype=variant_name,
                     antigenic_formula=final,
@@ -2068,9 +2035,7 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
             components=components,
             notes=(*notes, note),
         )
-    o_names = tuple(
-        entry.name for family in document.antigens if family.key == "o" for entry in family.entries
-    )
+    o_names = serotype_index(document).o_names
     decided = len(o.equal_ties) <= 1 and len(h1.equal_ties) <= 1 and len(h2.equal_ties) <= 1
     exact_serovars = _exact_serovars(document, observed) if decided else []
     class_exact = False
@@ -2096,7 +2061,7 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
             # them all, with nothing singled out as a runner-up.
             report, joint_note = joint
             notes.append(joint_note)
-            final = final_formula(report, confirmed=False)
+            final = final_formula(report)
             return SchemeCall(
                 phenotype=report,
                 antigenic_formula=final,
@@ -2116,7 +2081,7 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
                 if by_factors
                 else "formula matched several serovars after widening"
             )
-            final = final_formula(None, confirmed=False)
+            final = final_formula(None)
             return SchemeCall(
                 phenotype=None,
                 antigenic_formula=final,
@@ -2137,7 +2102,7 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
                 notes.append(priority_note or "")
                 notes.append(f"formula shared with {', '.join(rest)}")
                 notes.extend(_special_notes(chosen, calls, document))
-                final = final_formula(chosen, confirmed=False)
+                final = final_formula(chosen)
                 return SchemeCall(
                     phenotype=chosen,
                     antigenic_formula=final,
@@ -2155,7 +2120,7 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
                 if winner is not None:
                     notes.append(discriminator_note)
                     notes.extend(_special_notes(winner, calls, document))
-                    final = final_formula(winner, confirmed=True)
+                    final = final_formula(winner)
                     return SchemeCall(
                         phenotype=winner,
                         antigenic_formula=final,
@@ -2181,8 +2146,7 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
         if merge_note is not None:
             notes.append(merge_note)
         notes.extend(_special_notes(merged_name or exact_serovars[0], calls, document))
-        confirmed = len(exact_serovars) == 1 and merge_note is None
-        final = final_formula(merged_name or exact_serovars[0], confirmed=confirmed)
+        final = final_formula(merged_name or exact_serovars[0])
         return SchemeCall(
             phenotype=merged_name or exact_serovars[0],
             antigenic_formula=final,
@@ -2223,7 +2187,7 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
             if len(tied_serovars) == 1:
                 # Both tied names key the same row: the tie cannot change the
                 # serovar, so the call stands (with the tie on record).
-                final = final_formula(tied_serovars[0], confirmed=True)
+                final = final_formula(tied_serovars[0])
                 return SchemeCall(
                     phenotype=tied_serovars[0],
                     antigenic_formula=final,
@@ -2232,7 +2196,7 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
                     components=components,
                     notes=tuple(notes),
                 )
-            final = final_formula(None, confirmed=False)
+            final = final_formula(None)
             return SchemeCall(
                 phenotype=None,
                 antigenic_formula=final,
@@ -2255,7 +2219,7 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
             "neither the O antigen nor phase 1 was read: no serovar is named on"
             " antigens that were not read"
         )
-        final = final_formula(None, confirmed=False)
+        final = final_formula(None)
         return SchemeCall(
             phenotype=None,
             antigenic_formula=final,
@@ -2287,7 +2251,7 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
         if merge_note is not None:
             notes.append(merge_note)
         notes.extend(_special_notes(merged_name or serovars[0], calls, document))
-        final = final_formula(merged_name or serovars[0], confirmed=merge_note is None)
+        final = final_formula(merged_name or serovars[0])
         return SchemeCall(
             phenotype=merged_name or serovars[0],
             antigenic_formula=final,
@@ -2306,7 +2270,7 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
         if chosen is not None:
             notes.append(priority_note or "")
             notes.extend(_special_notes(chosen, calls, document))
-            final = final_formula(chosen, confirmed=False)
+            final = final_formula(chosen)
             return SchemeCall(
                 phenotype=chosen,
                 antigenic_formula=final,
@@ -2324,7 +2288,7 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
             if winner is not None:
                 notes.append(discriminator_note)
                 notes.extend(_special_notes(winner, calls, document))
-                final = final_formula(winner, confirmed=True)
+                final = final_formula(winner)
                 return SchemeCall(
                     phenotype=winner,
                     antigenic_formula=final,
@@ -2334,7 +2298,7 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
                     notes=tuple(notes),
                 )
             notes.append(discriminator_note)
-        final = final_formula(None, confirmed=False)
+        final = final_formula(None)
         return SchemeCall(
             phenotype=None,
             antigenic_formula=final,
@@ -2347,7 +2311,7 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
             notes=(*notes, "formula matched several serovars after widening"),
         )
     if o.name is None:
-        final = final_formula(None, confirmed=False)
+        final = final_formula(None)
         return SchemeCall(
             phenotype=document.unresolved,
             antigenic_formula=final,
@@ -2356,7 +2320,7 @@ def _evaluate_v2(calls: Mapping[str, GeneCall], document: SerotypeDocumentV2) ->
             components=components,
             notes=tuple(notes),
         )
-    final = final_formula(None, confirmed=False)
+    final = final_formula(None)
     return SchemeCall(
         phenotype=document.partial.format(formula=final),
         antigenic_formula=final,

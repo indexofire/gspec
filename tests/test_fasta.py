@@ -41,9 +41,9 @@ def test_iter_fasta_reads_the_committed_fixture() -> None:
     and ACGT-only sequences come out."""
     records = list(iter_fasta(FIXTURE))
     assert [r.id for r in records] == [
-        "tinyamr~~~tetA~~~NC_000913.3:100-900~~~TETRACYCLINE",
-        "tinyamr~~~blaTEM-1~~~J01749.1:1-861~~~BETA-LACTAM",
-        "tinyamr~~~sul1~~~U12338.4:1-940~~~SULFONAMIDE",
+        "gspec|db=tinyamr|gene=tetA|acc=NC_000913.3:100-900|func=TETRACYCLINE",
+        "gspec|db=tinyamr|gene=blaTEM-1|acc=J01749.1:1-861|func=BETA-LACTAM",
+        "gspec|db=tinyamr|gene=sul1|acc=U12338.4:1-940|func=SULFONAMIDE",
     ]
     assert records[0].description == "tetracycline efflux pump TetA"
     assert all(set(r.sequence) <= set("ACGT") for r in records)

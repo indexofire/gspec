@@ -24,7 +24,6 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from gspec.align.paf import parse_paf_row
 from gspec.typing.models import TypingDocument
 from gspec.typing.rules import ClusterMatchRule, KeyGenesComponent
 
@@ -61,6 +60,35 @@ def gene_feature_names(*gbks: Path) -> dict[tuple[str, str], str]:
     return names
 
 
+@dataclass(frozen=True, slots=True)
+class PafHit:
+    """The minimap2 PAF columns this script needs."""
+
+    qname: str
+    qlen: int
+    qstart: int
+    qend: int
+    tname: str
+    nmatch: int
+    alen: int
+
+
+def parse_paf_line(line: str) -> PafHit:
+    """Parse the first 11 BWA/minimap2 PAF columns into a local ``PafHit``."""
+    fields = line.split("\t")
+    if len(fields) < 11:
+        raise ValueError(f"malformed PAF line: {line!r}")
+    return PafHit(
+        qname=fields[0],
+        qlen=int(fields[1]),
+        qstart=int(fields[2]),
+        qend=int(fields[3]),
+        tname=fields[5],
+        nmatch=int(fields[9]),
+        alen=int(fields[10]),
+    )
+
+
 def non_unique_genes(genes: list[Gene], workdir: Path) -> set[str]:
     """Resolved ids with a >=95%-identity, >=95%-coverage cross-locus
     homolog (the deterministic all-vs-all minimap2 asm20 pass)."""
@@ -79,7 +107,7 @@ def non_unique_genes(genes: list[Gene], workdir: Path) -> set[str]:
     for line in result.stdout.splitlines():
         if not line:
             continue
-        row = parse_paf_row(line)
+        row = parse_paf_line(line)
         if row.qname == row.tname or locus_of[row.qname] == locus_of[row.tname]:
             continue
         identity = row.nmatch / row.alen if row.alen else 0.0

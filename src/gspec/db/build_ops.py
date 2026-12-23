@@ -10,11 +10,11 @@ CLI command (:mod:`gspec.db.cmd_build`) and the MCP tool
 (:mod:`gspec.mcp.tools`) are thin callers.
 
 Header kind is detected PER RECORD (mixed files allowed): a ``gspec|``
-prefix decodes through the strict tagged codec, anything else through the
-abricate ``~~~`` rules (a plain id carries no ``~~~`` and decodes to itself).
-``db`` is always the TARGET name and ``source_id`` keeps the original id
-token; record order is input order. Sequences are stored verbatim — no
-provider-style normalization, this is the user's curated truth.
+prefix decodes through the strict tagged codec, anything else is a plain gene
+id (the custom-FASTA convenience). Legacy abricate ``~~~`` headers are
+rejected. ``db`` is always the TARGET name and ``source_id`` keeps the
+original id token; record order is input order. Sequences are stored
+verbatim — no provider-style normalization, this is the user's curated truth.
 """
 
 import shutil
@@ -36,7 +36,7 @@ from gspec.db.build import (
 from gspec.db.build_meta import merge_metadata, read_metadata, split_function
 from gspec.db.core import mol_type, validate_database_name
 from gspec.db.txn import staged_database
-from gspec.dbcodec import decode_seqid
+from gspec.dbcodec import decode_build_header
 from gspec.errors import DatabaseError, InputError, UsageError
 from gspec.fasta import FastaRecord, iter_fasta
 from gspec.formats.json import utc_timestamp
@@ -124,12 +124,13 @@ def _reproject_installed(
 def _to_record(fasta: FastaRecord, name: str, default_product: str) -> Record:
     """One FASTA record -> one Record.
 
-    decode_seqid routes by header kind; the product prefers the FASTA
+    decode_build_header accepts native ``gspec|`` headers and plain gene ids,
+    rejecting legacy ``~~~`` headers; the product prefers the FASTA
     description, then --description, then the gene (the provider-side
     ``description or gene`` pattern). Malformed ``gspec|`` headers raise
     their native HEADER_MALFORMED DatabaseError.
     """
-    header = decode_seqid(fasta.id, default_db=name)
+    header = decode_build_header(fasta.id, default_db=name)
     return Record(
         db=name,
         gene=header.gene,
@@ -142,8 +143,8 @@ def _to_record(fasta: FastaRecord, name: str, default_product: str) -> Record:
 
 
 def _resolve_dbtype(flag: Dbtype | None, records: list[Record]) -> Dbtype:
-    """Explicit --dbtype wins; else the abricate mol_type heuristic over the
-    concatenated input sequences (db.mol_type, SPEC.md §2)."""
+    """Explicit --dbtype wins; else the letter-composition heuristic over the
+    concatenated input sequences (db.mol_type)."""
     if flag is not None:
         return flag
     return mol_type("".join(record.sequence for record in records))
@@ -182,7 +183,7 @@ def perform_build(
 
     The input kind is detected by suffix (GBK/GFF -> cluster, else gene);
     an explicit ``kind`` must agree with the detection or the call fails as
-    a usage error. Both branches take ``typing`` (a gspec.typing/1 or /2
+    a usage error. Both branches take ``typing`` (a gspec.typing/2 or /3
     spec, validated — gene references against the FASTA records on the gene
     branch — then copied into the database); the gene branch also takes
     ``floors`` (a gspec.floors/1 per-gene identity-floor document, validated
@@ -211,6 +212,7 @@ def perform_build(
                 "--typing": typing is not None,
                 "--floors": floors is not None,
                 "--screen": screen is not None,
+                "--kmerdb": kmer_db is not None,
             },
         )
     if not fasta.is_file():
@@ -234,6 +236,11 @@ def perform_build(
     if detected == "cluster" and floors is not None:
         raise UsageError(
             "--floors apply to FASTA (gene) builds only",
+            code="USAGE_ERROR",
+        )
+    if detected == "gene" and kmer_db is not None:
+        raise UsageError(
+            "--kmerdb applies to cluster (GBK/GFF) builds only",
             code="USAGE_ERROR",
         )
     db_dir = paths.ensure_datadir(datadir) / name

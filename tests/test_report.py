@@ -4,6 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from gspec.align.blast import BlastRow
+from gspec.dbcodec import encode_seqid
 from gspec.report import Hit, Report, ScreeningParams, process_rows
 
 
@@ -44,7 +45,7 @@ def test_report_wraps_hits_as_tuple() -> None:
         qstart=1,
         qend=100,
         qlen=100,
-        sseqid="db~~~g~~~a~~~r",
+        sseqid=encode_seqid("db", "g", "a", ["r"]),
         sstart=1,
         send=100,
         slen=100,
@@ -54,7 +55,7 @@ def test_report_wraps_hits_as_tuple() -> None:
         pident=100.0,
         gaps=0,
         gapopen=0,
-        stitle="db~~~g~~~a~~~r product",
+        stitle=encode_seqid("db", "g", "a", ["r"]) + " product",
     )
     (hit,) = process_rows([row], mincov=80.0, default_db="db")
     report = Report(file="x.fa", hits=(hit,))

@@ -285,6 +285,7 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/f2/58/bc8954bda5fcda97bd7c19be11b85f91973d67a706ed4a3aec33e7de22db/jaraco_context-6.1.2-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/f4/89/6631d0982353da1bb7bc00bb1988f702822c62b42634f57999ee53b5c337/nodejs_wheel_binaries-24.19.0-py2.py3-none-manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/f7/ec/67fbef5d497f86283db54c22eec6f6140243aae73265799baaaa19cd17fb/ghp_import-2.1.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/fb/24/6527fbf90c041730fdf10fe5af45c8df427314953a5e467036049a280876/gseek-0.10.8-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ff/9a/9afaade874b2fa6c752c36f1548f718b5b83af81ed9b76628329dab81c1b/rfc3986-2.0.0-py2.py3-none-any.whl
   parity:
     channels:
@@ -3873,9 +3874,9 @@ packages:
   name: gspec
   requires_dist:
   - click>=8.2
+  - gseek>=0.10.6
   - pydantic>=2.7
   - rich>=13
-  - gseek>=0.10.6 ; extra == 'gseek'
   requires_python: '>=3.12,<3.13'
 - pypi: https://files.pythonhosted.org/packages/02/36/ecc85bc96c273dc8a11273ed4782272975e6338d4a3e9228621175edf0e3/jaraco_functools-4.6.0-py3-none-any.whl
   name: jaraco-functools
@@ -4538,6 +4539,24 @@ packages:
   - markdown ; extra == 'dev'
   - flake8 ; extra == 'dev'
   - wheel ; extra == 'dev'
+- pypi: https://files.pythonhosted.org/packages/fb/24/6527fbf90c041730fdf10fe5af45c8df427314953a5e467036049a280876/gseek-0.10.8-py3-none-any.whl
+  name: gseek
+  version: 0.10.8
+  sha256: 821d1d900f7a7f6917190a14f4f06e85ed2861b4ad1be2d516cd19003d6d3744
+  requires_dist:
+  - hypothesis>=6.100 ; extra == 'dev'
+  - mkdocs-material>=9.5 ; extra == 'dev'
+  - mkdocs-static-i18n>=1.2 ; extra == 'dev'
+  - mkdocs>=1.6 ; extra == 'dev'
+  - pre-commit>=3.7 ; extra == 'dev'
+  - pyright>=1.1 ; extra == 'dev'
+  - pytest-cov>=5.0 ; extra == 'dev'
+  - pytest>=8.0 ; extra == 'dev'
+  - ruff>=0.6 ; extra == 'dev'
+  - mkdocs-material>=9.5 ; extra == 'docs'
+  - mkdocs-static-i18n>=1.2 ; extra == 'docs'
+  - mkdocs>=1.6 ; extra == 'docs'
+  requires_python: '>=3.12'
 - pypi: https://files.pythonhosted.org/packages/ff/9a/9afaade874b2fa6c752c36f1548f718b5b83af81ed9b76628329dab81c1b/rfc3986-2.0.0-py2.py3-none-any.whl
   name: rfc3986
   version: 2.0.0

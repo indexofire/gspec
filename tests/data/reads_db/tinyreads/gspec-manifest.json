@@ -1,0 +1,18 @@
+{
+  "schema": "gspec.manifest/1",
+  "name": "tinyreads",
+  "source_urls": [],
+  "fetched_at": "2026-01-01T00:00:00Z",
+  "sha256": "6ec7c4ed6dfd63828b1bb39f1dfa9e88fa25f0941bd8486f28beab3952ee82aa",
+  "n_records": 2,
+  "dbtype": "nucl",
+  "kind": "gene",
+  "header_format": "gspec/v1",
+  "upstream_version": "",
+  "tool": {
+    "name": "gspec",
+    "version": "0.11.2"
+  },
+  "makeblastdb_version": "",
+  "minimap2_version": ""
+}

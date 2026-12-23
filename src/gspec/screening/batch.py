@@ -11,13 +11,13 @@ split into chunks of ``CHUNK_GENOMES``; each chunk is one aligner invocation,
 and chunk results are reassembled in input order.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
 from gspec.align.blast import report_from_rows
-from gspec.align.gseek import batch_supported, engine_mode, run_blast_many_gseek
+from gspec.align.gseek import batch_supported, run_blast_many_gseek
 from gspec.align.mash import SketchLibrary
 from gspec.db import core as db
 from gspec.errors import GspecError, InputError
@@ -58,6 +58,7 @@ class ChunkTask:
     library: SketchLibrary | None
     neighbours: int
     threads: int
+    compat_abricate: bool = False
 
 
 def screen_chunk(task: ChunkTask) -> list[Report]:
@@ -77,10 +78,17 @@ def screen_chunk(task: ChunkTask) -> list[Report]:
         )
     reports = [
         report_from_rows(
-            rows, path, task.database, task.params, merge_fragments=task.merge_fragments
+            rows,
+            path,
+            task.database,
+            task.params,
+            merge_fragments=task.merge_fragments,
+            compat_abricate=task.compat_abricate,
         )
         for path, rows in zip(task.chunk, groups, strict=True)
     ]
+    if task.compat_abricate:
+        return reports
     return [
         whole_genome.annotate(
             report, task.database, task.library, neighbours=task.neighbours, threads=task.threads
@@ -101,15 +109,20 @@ def screen_batch(
     library: SketchLibrary | None,
     neighbours: int,
     threads: int,
-) -> list[Report] | None:
-    """Return reports for a gseek batch, or None when batching is unavailable.
+    compat_abricate: bool = False,
+) -> Iterator[Report] | None:
+    """Yield reports for a gseek batch, or None when batching is unavailable.
 
-    Chunks run in worker processes under ``--jobs`` (``map_processes``): the
-    whole-genome annotations are applied inside the chunk, so they overlap
-    with the other chunks' alignments rather than running one after another
-    in the main thread at the end.
+    Batching is the multi-file parallel path: it is used only when ``--jobs``
+    asks for more than one worker and every input is FASTA (a single worker
+    keeps the streaming per-file path). Chunks run in worker processes under
+    ``--jobs`` (``map_processes``): the whole-genome annotations are applied
+    inside the chunk, so they overlap with the other chunks' alignments rather
+    than running one after another in the main thread at the end. Results
+    stream in input order, so earlier files are emitted before a later
+    failure like the per-file path.
     """
-    if engine_mode() != "gseek" or not batch_supported() or not _all_fasta(paths):
+    if jobs <= 1 or len(paths) <= 1 or not batch_supported() or not _all_fasta(paths):
         return None
     tasks = [
         ChunkTask(
@@ -122,11 +135,11 @@ def screen_batch(
             library=library,
             neighbours=neighbours,
             threads=threads,
+            compat_abricate=compat_abricate,
         )
         for start in range(0, len(paths), CHUNK_GENOMES)
     ]
-    results = list(map_processes(tasks, screen_chunk, jobs=jobs))
-    return [report for result in results for report in result]
+    return (report for result in map_processes(tasks, screen_chunk, jobs=jobs) for report in result)
 
 
 __all__ = ["CHUNK_GENOMES", "screen_batch"]

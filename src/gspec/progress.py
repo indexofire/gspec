@@ -170,6 +170,14 @@ class ChunkSink:
         return "".join(self._chunks)
 
 
+def _tracked[R](results: Iterable[R], on_done: Callable[[], None] | None) -> Iterator[R]:
+    """Yield results in order, firing ``on_done`` as each one arrives."""
+    for result in results:
+        if on_done is not None:
+            on_done()
+        yield result
+
+
 def map_inputs[T, R](
     items: Sequence[T],
     worker: Callable[[T], R],
@@ -186,17 +194,11 @@ def map_inputs[T, R](
     batch call site.
     """
 
-    def tracked(results: Iterable[R]) -> Iterator[R]:
-        for result in results:
-            if on_done is not None:
-                on_done()
-            yield result
-
     if jobs == 1:
-        yield from tracked(worker(item) for item in items)
+        yield from _tracked((worker(item) for item in items), on_done)
         return
     with ThreadPoolExecutor(max_workers=jobs) as executor:
-        yield from tracked(executor.map(worker, items))
+        yield from _tracked(executor.map(worker, items), on_done)
 
 
 #: Set to ``threads`` to keep ``--jobs`` in one process (``map_inputs``): where
@@ -238,10 +240,7 @@ def map_processes[T, R](
         return
     context = multiprocessing.get_context("spawn")
     with ProcessPoolExecutor(max_workers=min(jobs, len(items)), mp_context=context) as executor:
-        for result in executor.map(worker, items):
-            if on_done is not None:
-                on_done()
-            yield result
+        yield from _tracked(executor.map(worker, items), on_done)
 
 
 def warn_oversubscription(jobs: int, threads: int, *, quiet: bool) -> None:

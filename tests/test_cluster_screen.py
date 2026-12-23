@@ -235,20 +235,23 @@ class TestEngineSamples:
         assert entry["best"] is None
         assert entry["loci"] and entry["loci"][0]["locus"] == "locusA"
 
-    def test_debug_echoes_asm20_argv(self, cluster_db: Path, tmp_path: Path) -> None:
-        """Given --debug, When screening, Then the minimap2 argv line on
-        stderr carries -x asm20 and --cs (engine telemetry), and stdout is
-        unchanged from the plain run."""
+    def test_debug_echoes_asm20_params(self, cluster_db: Path, tmp_path: Path) -> None:
+        """Given --debug, When screening, Then the gseek minimap2 line on
+        stderr carries preset=asm20 and cs=on, and stdout is unchanged from
+        the plain run."""
         sample = _write_samples(cluster_db, tmp_path)["exact"]
         args = ["screen", str(sample), "--db", DB, "--datadir", str(cluster_db), "--format", "json"]
         debug_run = runner.invoke(app, [*args, "--debug", "--quiet"])
         plain_run = runner.invoke(app, [*args, "--quiet"])
         assert debug_run.exit_code == 0, debug_run.stderr
-        argv_lines = [
-            line for line in debug_run.stderr.splitlines() if line.startswith("gspec: run:")
+        debug_lines = [
+            line
+            for line in debug_run.stderr.splitlines()
+            if line.startswith("gspec: gseek minimap2:")
         ]
-        assert argv_lines and "-x asm20" in argv_lines[0] and "--cs" in argv_lines[0]
-        assert "sequences.asm20.mmi" in argv_lines[0]
+        assert debug_lines
+        assert "preset=asm20" in debug_lines[0]
+        assert "cs=on" in debug_lines[0]
         # JSON carries created_at; two invocations may cross a second boundary.
         debug_doc = json.loads(debug_run.stdout)
         plain_doc = json.loads(plain_run.stdout)

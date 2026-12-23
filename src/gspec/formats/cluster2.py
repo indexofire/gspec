@@ -37,7 +37,7 @@ from gspec.cluster.core import BestCall, ClusterParams, ClusterReport
 from gspec.formats.cluster import (
     ClusterLocusDocument,
     ClusterParamsDocument,
-    best_document,
+    cluster_params_document,
     locus_document,
 )
 from gspec.formats.csvutil import delimited_line
@@ -87,9 +87,18 @@ class Cluster2Document(BaseModel, frozen=True):
 
 
 def _best_document(best: BestCall) -> Cluster2BestDocument:
-    """The /1 block without its phenotype fields (one field mapping, two
-    documents: /2 moves every call into the file-level phenotypes map)."""
-    return Cluster2BestDocument.model_validate(best_document(best), from_attributes=True)
+    """The /1 block without its phenotype fields (/2 moves every call into
+    the file-level phenotypes map)."""
+    return Cluster2BestDocument(
+        locus=best.locus,
+        label=best.label,
+        type=best.type,
+        coverage_pct=round(best.coverage_pct, 2),
+        identity_pct=round(best.identity_pct, 2),
+        genes_present=best.genes_present,
+        genes_partial=best.genes_partial,
+        genes_absent=best.genes_absent,
+    )
 
 
 def render_cluster2_json(
@@ -100,20 +109,7 @@ def render_cluster2_json(
     phenotypes map still carries every scheme's call)."""
     document = Cluster2Document(
         created_at=utc_timestamp(now),
-        params=ClusterParamsDocument(
-            **params.model_dump(
-                exclude={
-                    "coverage_mode",
-                    "fallback_evidence",
-                    "locus_typeable_coverage",
-                    "locus_typeable_identity",
-                    "locus_quality_min_coverage",
-                    "locus_quality_min_identity",
-                    "locus_quality_max_missing_genes",
-                    "locus_quality_max_extra_panel_genes",
-                }
-            )
-        ),
+        params=cluster_params_document(params),
         files=[
             Cluster2FileDocument(
                 file=report.file,

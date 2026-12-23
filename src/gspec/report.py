@@ -8,24 +8,21 @@ lives in :mod:`gspec.align.fragments`.
 
 No interval merging of any kind — upstream reports overlapping genes at
 different query spans, and so do we. Subject ids decode through
-:mod:`gspec.dbcodec`: legacy ``~~~`` ids parse by the frozen db.py rules,
-``gspec|``-tagged ids by the strict native codec — a malformed native header
-raises DatabaseError ``HEADER_MALFORMED`` (exit 4), never a silent fallback.
+:mod:`gspec.dbcodec` (native ``gspec|`` headers only) — a malformed or
+non-native header raises DatabaseError ``HEADER_MALFORMED`` (exit 4), never a
+silent fallback.
 """
 
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, Field
 
-from gspec.db.core import IDSEP
-from gspec.dbcodec import decode_seqid, is_gspec_header
+from gspec.dbcodec import decode_seqid
 
-# Perl: $product =~ s/^\S+\s+// if $product =~ m/~~~/  — strips the leading
-# makeblastdb id token only when followed by whitespace; a bare ~~~id stays.
-# Native gspec| ids get the same substitution: makeblastdb prefixes stitle
-# with the id, and there the prefix is the whitespace-free tagged seqid.
+# makeblastdb/gseek prefix stitle with the subject id; strip that leading id
+# token only when followed by whitespace (a bare id stays as the product).
 _LEADING_TOKEN_RE = re.compile(r"^\S+\s+")
 
 if TYPE_CHECKING:
@@ -36,9 +33,10 @@ if TYPE_CHECKING:
 class ScreeningParams(BaseModel, frozen=True):
     """Parameters for one screening run (SPEC.md §3 defaults and bounds).
 
-    ``coverage``/``dedup``/``min_aligned_len`` are the gspec extension that
-    makes the blastn path's *evidence model* configurable (``gspec.screen/2``);
-    their defaults reproduce the abricate-parity behaviour byte for byte.
+    ``coverage``/``dedup``/``min_aligned_len`` make the blastn path's
+    *evidence model* configurable (``gspec.screen/2``); their defaults keep
+    the frozen table arithmetic, while abricate byte-parity is opt-in via
+    ``--compat abricate``.
 
     - ``coverage="best_hsp"`` — one row per dedup survivor, coverage is that
       single HSP's span (parity). ``coverage="union"`` — all of a subject's
@@ -63,9 +61,9 @@ class ScreeningParams(BaseModel, frozen=True):
     mincov: float = Field(default=80.0, ge=0.0, le=100.0)
     threads: int = Field(default=1, ge=1)
     # Additive opt-in flag; serialized only when true so default reports stay
-    # byte-identical to the pre-merge-fragments contract.
+    # byte-identical to the pre-merge-fragments shape.
     merge_fragments: bool = False
-    # Evidence model (gspec.screen/2). Defaults = SPEC.md §4 parity.
+    # Evidence model (gspec.screen/2). Defaults = SPEC.md §4 arithmetic.
     coverage: Literal["best_hsp", "union"] = "best_hsp"
     dedup: Literal["query", "subject"] = "query"
     min_aligned_len: int | None = Field(default=None, ge=1)
@@ -124,6 +122,14 @@ class Hit(BaseModel, frozen=True):
     phase_pct: float | None = None
 
 
+def _scored_rows(
+    rows: Iterable["BlastRow"], *, dedup: Literal["query", "subject"] = "query"
+) -> Iterator[tuple["BlastRow", int, int, float]]:
+    """Dedup survivors with their unrounded coverage percentage."""
+    for row, s_start, s_end in swap_dedup(rows, dedup=dedup):
+        yield row, s_start, s_end, 100.0 * (row.length - row.gaps) / row.slen
+
+
 def swap_dedup(
     rows: Iterable["BlastRow"], *, dedup: Literal["query", "subject"] = "query"
 ) -> Iterator[tuple["BlastRow", int, int]]:
@@ -131,7 +137,7 @@ def swap_dedup(
     first row wins, the key ignores strand, and the key is claimed even if the
     row is later coverage-filtered.
 
-    ``dedup="query"`` (the abricate-parity default) keys on
+    ``dedup="query"`` (the default) keys on
     ``(qseqid, qstart, qend)``: one survival per query interval, so when
     homologous references share a query block only the first subject keeps it.
     ``dedup="subject"`` keys on ``(sseqid, qseqid, qstart, qend)`` instead, so
@@ -156,15 +162,26 @@ def swap_dedup(
 
 
 def hit_from_row(
-    row: "BlastRow", s_start: int, s_end: int, coverage_pct: float, default_db: str
+    row: "BlastRow",
+    s_start: int,
+    s_end: int,
+    coverage_pct: float,
+    default_db: str,
+    *,
+    compat_abricate: bool = False,
 ) -> Hit:
-    """SPEC.md §4 steps 4-5: subject-id decode (native ``gspec|`` codec or
-    legacy ``~~~`` rules) and product cleanup, assembled into a Hit."""
+    """SPEC.md §4 steps 4-5: native subject-id decode and product cleanup,
+    assembled into a Hit.
+
+    ``compat_abricate`` restores abricate's comma-stripping product mutation;
+    the default gspec path keeps product punctuation verbatim.
+    """
     header = decode_seqid(row.sseqid, default_db)
     product = row.stitle or "n/a"
-    product = product.replace(",", "").replace("\t", "")
-    if IDSEP in product or is_gspec_header(row.sseqid):
-        product = _LEADING_TOKEN_RE.sub("", product, count=1)
+    product = product.replace("\t", "")
+    if compat_abricate:
+        product = product.replace(",", "")
+    product = _LEADING_TOKEN_RE.sub("", product, count=1)
     return Hit(
         sequence=row.qseqid,
         start=row.qstart,
@@ -193,26 +210,35 @@ def process_rows(
     mincov: float,
     default_db: str,
     dedup: Literal["query", "subject"] = "query",
+    compat_abricate: bool = False,
 ) -> list[Hit]:
     """Turn BLAST rows into hits, strictly in SPEC.md §4 order:
 
     1. minus-strand swap (subject coords only), 2. dedup on
     (qseqid, qstart, qend) — first row wins, key ignores strand, and the key
     is claimed even if the row is later coverage-filtered, 3. coverage filter
-    on the unrounded float, 4. header decode (native ``gspec|`` codec or
-    legacy ``~~~`` rules), 5. product cleanup.
+    on the unrounded float, 4. header decode (native ``gspec|`` codec),
+    5. product cleanup.
 
     ``dedup="subject"`` widens the dedup key to include the subject id; see
     :func:`swap_dedup`.
     """
     hits: list[Hit] = []
-    for row, s_start, s_end in swap_dedup(rows, dedup=dedup):
+    for row, s_start, s_end, coverage_pct in _scored_rows(rows, dedup=dedup):
         # 3. coverage filter on the unrounded float (decode stays after the
         # filter: a malformed native header on a filtered row never raises)
-        coverage_pct = 100.0 * (row.length - row.gaps) / row.slen
         if coverage_pct < mincov:
             continue
-        hits.append(hit_from_row(row, s_start, s_end, coverage_pct, default_db))
+        hits.append(
+            hit_from_row(
+                row,
+                s_start,
+                s_end,
+                coverage_pct,
+                default_db,
+                compat_abricate=compat_abricate,
+            )
+        )
     return hits
 
 
@@ -228,13 +254,12 @@ def process_rows_with_partials(
     fragment-merge pass (:mod:`gspec.align.fragments`) can reason about them.
 
     Opt-in ``--merge-fragments`` path only — every dedup survivor is decoded
-    (step 4 runs before the split), unlike the parity path. ``process_rows``
-    stays the default and byte-identical to abricate.
+    (step 4 runs before the split), unlike the default path. ``process_rows``
+    stays the default single-survivor fold.
     """
     hits: list[Hit] = []
     partials: list[Hit] = []
-    for row, s_start, s_end in swap_dedup(rows, dedup=dedup):
-        coverage_pct = 100.0 * (row.length - row.gaps) / row.slen
+    for row, s_start, s_end, coverage_pct in _scored_rows(rows, dedup=dedup):
         hit = hit_from_row(row, s_start, s_end, coverage_pct, default_db)
         (hits if coverage_pct >= mincov else partials).append(hit)
     return hits, partials
@@ -253,6 +278,17 @@ class Report(BaseModel, frozen=True):
     hits: tuple[Hit, ...]
 
 
+def coverage_bar(width: int, covered: Callable[[int], bool], *, broken: bool) -> str:
+    """Render ``width`` coverage cells, inserting ``/`` after the middle cell
+    when ``broken`` — the shared bar shape of normal and union hits."""
+    chars: list[str] = []
+    for i in range(width):
+        chars.append("=" if covered(i) else ".")
+        if broken and i == width // 2:
+            chars.append("/")
+    return "".join(chars)
+
+
 def minimap(x: int, y: int, length: int, broken: int) -> str:
     """15-char coverage bar: '=' over [x, y] scaled onto the map width.
 
@@ -264,9 +300,4 @@ def minimap(x: int, y: int, length: int, broken: int) -> str:
     scale = length / width
     xi = int(x / scale)
     yi = int(y / scale)
-    chars: list[str] = []
-    for i in range(width):
-        chars.append("=" if xi <= i <= yi else ".")
-        if broken > 0 and i == width // 2:
-            chars.append("/")
-    return "".join(chars)
+    return coverage_bar(width, lambda i: xi <= i <= yi, broken=broken > 0)

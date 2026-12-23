@@ -26,6 +26,7 @@ from click.testing import CliRunner
 from gspec.align.blast import ensure_blast, screen_file
 from gspec.cli import app
 from gspec.db.core import discover_databases
+from gspec.dbcodec import decode_build_header
 from gspec.fasta import iter_fasta
 from gspec.formats.json import render_json
 from gspec.formats.md import render_markdown
@@ -398,7 +399,7 @@ class TestDec:
         screen's best-hit-per-gene fold."""
         panel: dict[str, str] = {}
         for record in iter_fasta(SCHEMES / "dec.fa"):
-            gene = record.id.split("~~~")[1] if "~~~" in record.id else record.id
+            gene = decode_build_header(record.id, "dec").gene
             panel.setdefault(gene, record.sequence)
         return panel
 

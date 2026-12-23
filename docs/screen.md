@@ -1,8 +1,11 @@
 # Screening contigs
 
 `gspec screen` aligns contig files against a gene database with BLAST and reports which genes
-are present, using the same pipeline and hit rules as abricate. Output is abricate-compatible
-TSV by default; JSON and Markdown are first-class alternatives (see [./outputs.md](./outputs.md)).
+are present. Default contig TSV keeps the 15-column abricate table shape while gspec carries
+its own behavior (full product punctuation, protein `--minid` enforcement, database sidecars,
+and complex-database outputs). JSON and Markdown are first-class alternatives (see
+[./outputs.md](./outputs.md)); use `--compat abricate` for strict legacy byte-compatibility
+(see below).
 
 Database setup is covered in [./databases.md](./databases.md); a full walk-through lives in
 [./quickstart.md](./quickstart.md).
@@ -29,11 +32,12 @@ targeted usage error pointing at `--db`.
 | `--threads` | `-t` | int | `1` | Alignment worker threads (BLAST `-num_threads` / minimap2 `-t`). |
 | `--jobs` | `-j` | int | `1` | Screen N input files concurrently (gene contigs, cluster assemblies, or wildcard reads samples). Output order is always input order. |
 | `--merge-fragments` | `-m` | flag | off | Merge gene fragments split across contigs (gspec extension; see below). |
+| `--compat` | `-P` | `abricate` | off | Gene-DB contig screens only: restore the frozen abricate 15-column output/quirks (ignores gspec sidecars/extensions; tsv/csv only; see below). |
 | `--fofn` | `-F` | path | none | File of filenames; replaces the positional FILEs. |
 | `--quiet` | `-q` | flag | off | Silence stderr diagnostics. |
 | `--noheader` | `-n` | flag | off | Suppress the `#FILE ...` header row. |
 | `--nopath` | `-p` | flag | off | Basename the FILE column. |
-| `--debug` | `-v` | flag | off | Verbose stderr diagnostics; echoes each external command line. |
+| `--debug` | `-v` | flag | off | Verbose stderr diagnostics; echoes the native normalization step and gseek BLAST parameters. |
 | `--format` | `-f` | tsv\|csv\|json\|md | `tsv` | Output format (tsv is the default everywhere: reads mode streams the table per completed file or sample). json/md are the explicit agent opt-ins; json is written once at the end (single document). |
 | `--output` | `-o` | path | stdout | Write the report to PATH instead of stdout (truncates any existing file). Streaming formats flush per file; stdout then carries no data. |
 | `--aligner` | `-a` | blastn\|minimap2 | input-based | Alignment engine (default: blastn for contig files, minimap2 for `--r1`/`--r2` reads). `--aligner minimap2` routes positional FASTA assemblies through the minimap2 engine (FASTA content required; see [./reads.md](./reads.md)). |
@@ -81,8 +85,8 @@ temp datadir, index it, and point `$GSPEC_DATADIR` at it. Never write into
 `~/.local/share/gspec/db` for experiments.
 
 ```console
-$ mkdir -p /tmp/gspec-demo/datadir/tinyamr
-$ cp tests/data/db/tinyamr/sequences /tmp/gspec-demo/datadir/tinyamr/sequences
+$ mkdir -p /tmp/gspec-demo/datadir
+$ cp -r tests/data/db/tinyamr /tmp/gspec-demo/datadir/
 $ gspec db setup --datadir /tmp/gspec-demo/datadir
 Indexed tinyamr (3 sequences, nucl)
 $ export GSPEC_DATADIR=/tmp/gspec-demo/datadir
@@ -205,9 +209,10 @@ locus assignment, the allele-sketch annotation, the subspecies scan), which thre
 serialize on the GIL. Measured on 48 genomes of `sen_sero` with megablast and the mash
 prescreen: 42.5 s single-stream, 19.2 s with `-j 3`, 11.1 s with `-j 6` (threads gave 22.6 s
 and 25.1 s). `GSPEC_JOBS_WORKERS=threads` keeps the workers in one process, for a box too
-small for a copy of the panel per job or a caller that patches the screen in-process. In
-gseek mode with all-FASTA inputs each genome is one `gseek.align_many` call
-in a worker process; the output is byte-identical to the legacy engine's.
+small for a copy of the panel per job or a caller that patches the screen in-process. With
+`--jobs` greater than 1 and multiple all-FASTA inputs, each genome is one
+`gseek.align_many` call in a worker process; the output is byte-identical to the per-file
+path and still streams in input order.
 
 ### Progress bar on long batch runs
 
@@ -315,13 +320,13 @@ bytes the same run would print.
 
 ### `--debug`
 
-Echoes the native normalization step and every external command line to stderr:
+Echoes the native normalization step and the gseek BLAST parameters to stderr:
 
 ```console
 $ gspec screen tests/data/contigs/full.fa --db tinyamr --debug 2>&1 >/dev/null
 Processing: tests/data/contigs/full.fa
 gspec: normalize: tests/data/contigs/full.fa (fasta)
-gspec: run: blastn -task blastn -dust no -perc_identity 80.0 -db /tmp/gspec-demo/datadir/tinyamr/sequences -outfmt '6 qseqid qstart qend qlen sseqid sstart send slen sstrand evalue length pident gaps gapopen stitle' -num_threads 1 -evalue 1E-20 -culling_limit 1 -max_target_seqs 10000
+gspec: gseek blast: db=tinyamr dbtype=nucl task=blastn culling_limit=1 min_identity=80.0 dust=False
 Found 1 genes in tests/data/contigs/full.fa
 ```
 
@@ -357,8 +362,8 @@ Merged-row semantics:
   optional fields, absent from every non-merged row. Markdown adds one detail line per
   merged gene under the table.
 
-Without the flag nothing about this path runs: default output stays byte-identical to
-abricate (the Notes below still apply in full).
+Without the flag none of this path runs; frozen abricate byte-parity is the separate
+`--compat abricate` mode.
 
 ## Coverage model (`gspec.screen/2`)
 
@@ -382,8 +387,8 @@ own `screen.json` (`gspec.screen/2`):
 | `blast_task` | `blastn` | The BLAST search itself: `megablast` or `dc-megablast` instead of SPEC.md §3's `blastn`. `megablast` is about five times faster (0.45 s against 2.5 s for a 4.8 Mb genome on one thread) but returns a different alignment shape — a cross-reaction comes back trimmed to its conserved core at 99–100 % identity instead of extended through the mismatches at ~95 % — so every later threshold reads different numbers. Switch a panel to it only with a typing corpus behind the decision, and expect the *screen table* to change even when the serotype calls do not |
 | `blast_word_size` | BLAST's per-task default | `-word_size`. With `blast_task: blastn`, 15 gave the same rows as the default 11 on every genome of a 472-genome corpus at 1.7× the speed; 20 still typed every genome the same but dropped divergent cross-reactive rows on 36 of them |
 
-Defaults reproduce the SPEC.md §4 (abricate) behaviour byte for byte, and the JSON report
-carries the non-default keys under `params`. `coverage: "union"` also drops blastn's
+Defaults follow the SPEC.md §4 arithmetic and table shape (abricate byte-parity is
+`--compat abricate`), and the JSON report carries the non-default keys under `params`. `coverage: "union"` also drops blastn's
 `-culling_limit 1`, without which BLAST returns only one HSP per subject.
 
 A union sums a reference's blocks, so first every block has to belong to the gene it is
@@ -581,9 +586,8 @@ against the shared locus FASTA (`--threads` applies per invocation), and stdout 
 input order (head-of-line — file i waits for files 1..i). The usual `--jobs × --threads`
 oversubscription note applies.
 
-A cluster build writes a `sequences.asm20.mmi` target index; `db setup` refreshes it.
-Legacy uses that index when it is fresh and falls back to the FASTA (reindexing per input)
-otherwise. gseek manages its own content-addressed index cache.
+Cluster builds do not write a minimap2 index into the database directory: gseek manages
+its own content-addressed index cache (`GSEEK_CACHE_DIR` relocates it).
 
 Guards (usage errors, exit 2): `--minid`/`--mincov`/`--merge-fragments`/`--aligner`
 are gene-engine options and are rejected on cluster databases; the three `--min-gene-*`/
@@ -592,7 +596,7 @@ are gene-engine options and are rejected on cluster databases; the three `--min-
 
 ### Phenotype calls (`typing.json`)
 
-A cluster database may carry a `gspec.typing/1` scoring spec (installed with
+A cluster database may carry a `gspec.typing/2` or `/3` scoring spec (installed with
 `gspec db build --typing FILE`). When it does, each file's best call is annotated with a
 **phenotype**:
 
@@ -614,6 +618,27 @@ A cluster database may carry a `gspec.typing/1` scoring spec (installed with
 Untyped cluster databases (the kaptive fetches, for now) report locus calls only — the
 kaptive-style output — with `phenotype` null.
 
+<a id="compat-abricate"></a>
+
+## abricate compatibility (`--compat abricate`)
+
+`gspec screen --compat abricate ...` re-enables the frozen abricate output surface and its
+quirks for migration and regression comparisons. It is opt-in and restricted to plain
+gene-database contig screening with `--format tsv` or `csv`:
+
+- It ignores database sidecars and gspec-only hit extensions (`screen.json`,
+  `floors.json`, `snp.json`, mash prescreen/neighbours, subspecies signatures, allele
+  sketches, evidence-model settings) and always runs the classic best-HSP/query-dedup
+  `blastn` path.
+- It strips commas from `PRODUCT` and ignores `--minid` on protein databases (printing
+  the legacy note below), matching abricate byte-for-byte.
+- `--merge-fragments`, `--mash-library`/`--mash-neighbours`, reads mode,
+  `--aligner minimap2`, cluster/composite databases, and `--format json|md` are usage
+  errors under this flag.
+
+The default gspec path is not constrained to these quirks: it preserves product commas,
+applies `--minid` to protein hits as a post-filter, and honors gspec sidecars and extensions.
+
 ## Notes
 
 - **Coverage filter on the unrounded float.** `%COVERAGE = 100 * (length - gaps) / slen` is
@@ -621,15 +646,19 @@ kaptive-style output — with `phenotype` null.
   `80.00` but fails the default `--mincov 80` and is dropped. This is deliberate abricate
   parity, not a rounding bug.
 - **Identity is never re-filtered.** `%IDENTITY` is the BLAST `pident`, printed as `%.2f`.
-  `--minid` is enforced inside blastn via `-perc_identity`.
+  `--minid` is enforced inside blastn via `-perc_identity` (and for protein `blastx` hits
+  by a post-filter on `pident` in the default gspec path; `--compat abricate` restores the
+  legacy ignore).
 - **Dedup, no merging.** BLAST rows with an identical `(contig, start, end)` query span are
   collapsed and the first row wins. Overlapping hits at *different* spans are all reported;
   gspec does not merge overlapping intervals. This matches abricate exactly and is a feature.
   (The opt-in `--merge-fragments` mode above is the one sanctioned exception; the default
   path never merges.)
 - **Protein databases.** Databases with `dbtype prot` (for example `bacmet2`) screen through
-  `blastx`, which accepts no `-perc_identity`. gspec then prints
-  `--minid is not applied to protein databases (abricate parity)` on stderr and keeps going.
+  `blastx`, which accepts no `-perc_identity`. By default gspec drops hits below `--minid`
+  after alignment. Under `--compat abricate`, it prints
+  `--minid is not applied to protein databases (abricate parity)` on stderr and keeps all
+  hits instead, matching the old abricate quirk.
 - **Ordering.** Within a file, rows sort by SEQUENCE then START, stable. Rows for one file are
   printed (or flushed to `--output`) once that file finishes; files emit in input order even
   with `--jobs > 1` (head-of-line: file i waits for files 1..i).

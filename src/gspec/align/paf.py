@@ -1,16 +1,14 @@
-"""PAF row parsing and interval arithmetic (minimap2 output boundary).
+"""PAF alignment model and interval arithmetic (minimap2 output boundary).
 
-Typed parsing of minimap2's PAF rows (12 required fields + tags), the
-half-open interval math used to aggregate alignment spans into coverage, and
-the per-alignment identity rule behind gspec.reads/2 filtering.
+The typed PAF record, the half-open interval math used to aggregate alignment
+spans into coverage, and the per-alignment identity rule behind gspec.reads/2
+filtering. Rows arrive through gseek's alignment records (``align/gseek.py``).
 """
 
 from collections.abc import Iterable, Iterator
 from typing import Literal
 
 from pydantic import BaseModel
-
-from gspec.errors import GspecError
 
 ReadType = Literal["sr", "map-ont", "map-hifi"]
 
@@ -42,59 +40,6 @@ class PafRecord(BaseModel, frozen=True):
     is_primary: bool = True
     nm: int | None = None
     cs: str | None = None
-
-
-def parse_paf_row(line: str) -> PafRecord:
-    """Parse one tab-delimited PAF line; <12 fields is a hard error. Records
-    without a tp tag count as primary; NM:i: and cs:Z: are extracted when
-    present."""
-    fields = line.split("\t")
-    if len(fields) < 12:
-        raise GspecError(
-            f"can not parse PAF row (expected >= 12 fields): {line!r}",
-            code="PAF_PARSE_FAILED",
-        )
-    is_primary = True
-    nm: int | None = None
-    cs: str | None = None
-    try:
-        for tag in fields[12:]:
-            if tag.startswith("tp:A:"):
-                is_primary = tag == "tp:A:P"
-            elif tag.startswith("NM:i:"):
-                nm = int(tag[len("NM:i:") :])
-            elif tag.startswith("cs:Z:"):
-                cs = tag[len("cs:Z:") :]
-        strand = fields[4]
-        if strand not in ("+", "-"):
-            raise GspecError(
-                f"can not parse PAF strand (expected + or -): {strand!r}",
-                code="PAF_PARSE_FAILED",
-            )
-        # model_construct: the manual int()/strand checks above already guarantee
-        # the field types; re-validating per PAF row would be redundant.
-        return PafRecord.model_construct(
-            qname=fields[0],
-            qlen=int(fields[1]),
-            qstart=int(fields[2]),
-            qend=int(fields[3]),
-            strand=strand,
-            tname=fields[5],
-            tlen=int(fields[6]),
-            tstart=int(fields[7]),
-            tend=int(fields[8]),
-            nmatch=int(fields[9]),
-            alen=int(fields[10]),
-            mapq=int(fields[11]),
-            is_primary=is_primary,
-            nm=nm,
-            cs=cs,
-        )
-    except (TypeError, ValueError) as exc:
-        raise GspecError(
-            f"can not parse PAF row (numeric field): {line!r}",
-            code="PAF_PARSE_FAILED",
-        ) from exc
 
 
 def alignment_identity(record: PafRecord) -> float:

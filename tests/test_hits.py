@@ -5,12 +5,13 @@ from collections.abc import Callable
 import pytest
 
 from gspec.align.blast import BlastRow
+from gspec.dbcodec import encode_seqid
 from gspec.errors import DatabaseError
 from gspec.report import Hit, process_rows
 
-TET_A_ID = "tinyamr~~~tetA~~~NC_000913.3:100-900~~~TETRACYCLINE"
+TET_A_ID = encode_seqid("tinyamr", "tetA", "NC_000913.3:100-900", ["TETRACYCLINE"])
 TET_A_TITLE = TET_A_ID + " tetracycline efflux pump TetA"
-SUL1_ID = "tinyamr~~~sul1~~~U12338.4:1-940~~~SULFONAMIDE"
+SUL1_ID = encode_seqid("tinyamr", "sul1", "U12338.4:1-940", ["SULFONAMIDE"])
 # A native gspec/v1 seqid (dbcodec encoding of gene "de|mo%A=1" and function
 # classes ampicillin;gentamicin) plus its makeblastdb-style stitle.
 TAGGED_ID = "gspec|db=tinyamr|gene=de%7Cmo%25A%3D1|acc=SYN-DEMO-001|func=ampicillin%3Bgentamicin"
@@ -163,15 +164,24 @@ def test_identity_is_never_filtered() -> None:
     assert hit.identity_pct == 10.0
 
 
-def test_product_strips_commas_and_tabs() -> None:
-    """Given a stitle containing ',' and tab, When processed, Then both are
-    stripped (no ~~~ present, so no token drop)."""
-    hit = process([row(stitle="foo, bar\tbaz qux")])[0]
-    assert hit.product == "foo barbaz qux"
+def test_product_keeps_commas_and_strips_tabs() -> None:
+    """Given a stitle containing ',' and a tab, When processed normally, Then
+    the comma stays and the tab is removed."""
+    (hit,) = process([row(stitle="foo,bar\tbaz")])
+    assert hit.product == "foo,barbaz"
 
 
-def test_product_drops_leading_token_when_idsep_present() -> None:
-    """Given a makeblastdb-style stitle prefixed with the ~~~ id, When
+def test_product_compat_strips_commas() -> None:
+    """Given a stitle containing ',', When processed with compat_abricate,
+    Then abricate's comma stripping is restored."""
+    hit = process_rows(
+        [row(stitle="foo,bar\tbaz")], mincov=80.0, default_db="tinyamr", compat_abricate=True
+    )[0]
+    assert hit.product == "foobarbaz"
+
+
+def test_product_drops_leading_token_when_native_header() -> None:
+    """Given a makeblastdb-style stitle prefixed with the gspec/v1 id, When
     processed, Then the leading whitespace-delimited token is dropped."""
     assert process([row()])[0].product == "tetracycline efflux pump TetA"
 
@@ -181,10 +191,10 @@ def test_product_empty_stitle_becomes_na() -> None:
     assert process([row(stitle="")])[0].product == "n/a"
 
 
-def test_product_bare_idsep_token_without_description_stays() -> None:
-    """Given a stitle that is only the ~~~ id (no trailing description), When
-    processed, Then it is kept verbatim — the Perl leading-token regex requires
-    trailing whitespace, so a bare id is not stripped (parity)."""
+def test_product_bare_id_token_without_description_stays() -> None:
+    """Given a stitle that is only the gspec/v1 id (no trailing description),
+    When processed, Then it is kept verbatim — the leading-token regex requires
+    trailing whitespace, so a bare id is not stripped."""
     assert process([row(stitle=TET_A_ID)])[0].product == TET_A_ID
 
 
@@ -193,14 +203,13 @@ def test_empty_sstrand_counts_as_plus() -> None:
     assert process([row(sstrand="")])[0].strand == "+"
 
 
-def test_partial_header_falls_back_to_default_db() -> None:
-    """Given a plain sseqid with no ~~~, When processed, Then gene is the whole
-    id and database/accession/function come from the default_db fallback."""
-    hit = process([row(sseqid="tetA(1)")], default_db="resfinder")[0]
-    assert hit.gene == "tetA(1)"
-    assert hit.database == "resfinder"
-    assert hit.accession == ""
-    assert hit.function == ""
+def test_plain_seqid_is_rejected() -> None:
+    """Given a seqid without the gspec| prefix, When processed, Then
+    HEADER_MALFORMED surfaces instead of the removed legacy fallback."""
+    with pytest.raises(DatabaseError) as excinfo:
+        process([row(sseqid="tetA(1)")], default_db="resfinder")
+    assert excinfo.value.code == "HEADER_MALFORMED"
+    assert excinfo.value.context["reason"] == "missing_gspec_prefix"
 
 
 def test_empty_rows_yield_no_hits() -> None:
@@ -212,8 +221,8 @@ def test_stable_order_on_equal_sequence_start_keys() -> None:
     """Given two hits sharing (sequence, start), When Report-sorted, Then
     process order is preserved — the sort key must not extend to end/gene."""
     rows = [
-        row(sseqid="db~~~geneA~~~acc~~~RES", qstart=5, qend=99),
-        row(sseqid="db~~~geneB~~~acc~~~RES", qstart=5, qend=10),
+        row(sseqid=encode_seqid("db", "geneA", "acc", ["RES"]), qstart=5, qend=99),
+        row(sseqid=encode_seqid("db", "geneB", "acc", ["RES"]), qstart=5, qend=10),
     ]
     first, second = process(rows, mincov=0.0, default_db="db")
 
@@ -237,10 +246,10 @@ def test_gspec_seqid_decodes_tagged_fields() -> None:
 
 def test_gspec_stitle_strips_leading_tagged_seqid() -> None:
     """Given a makeblastdb-style stitle prefixed with the tagged seqid, When
-    processed, Then the leading token is dropped and commas/tabs are stripped
-    (same cleanup as the ~~~ rule, minus the comma in the fixture)."""
+    processed, Then the leading token is dropped (tabs stripped; commas are
+    kept by default and stripped only under abricate compatibility)."""
     (hit,) = process([row(sseqid=TAGGED_ID, stitle=TAGGED_TITLE)])
-    assert hit.product == "demo beta-lactamase variant A"
+    assert hit.product == "demo beta-lactamase, variant A"
 
 
 def test_gspec_bare_seqid_stitle_stays() -> None:
@@ -251,21 +260,21 @@ def test_gspec_bare_seqid_stitle_stays() -> None:
     assert hit.product == TAGGED_ID
 
 
-def test_gspec_and_legacy_rows_decode_side_by_side() -> None:
-    """Given one legacy ~~~ row and one native gspec| row in the same batch,
-    When processed, Then each decodes through its own branch with its own
-    product cleanup (distinct query spans, so dedup keeps both)."""
+def test_native_rows_decode_side_by_side() -> None:
+    """Given two native gspec| rows in the same batch, When processed, Then
+    each decodes its own gene fields (distinct query spans, so dedup keeps
+    both) and both strip the leading seqid from stitle."""
     rows = [
         row(),
         row(sseqid=TAGGED_ID, stitle=TAGGED_TITLE, qstart=200, qend=439, qlen=439),
     ]
-    legacy, native = process(rows)
-    assert legacy.gene == "tetA"
-    assert legacy.accession == "NC_000913.3:100-900"
-    assert legacy.product == "tetracycline efflux pump TetA"
+    tet_a, native = process(rows)
+    assert tet_a.gene == "tetA"
+    assert tet_a.accession == "NC_000913.3:100-900"
+    assert tet_a.product == "tetracycline efflux pump TetA"
     assert native.gene == "de|mo%A=1"
     assert native.function == "ampicillin;gentamicin"
-    assert native.product == "demo beta-lactamase variant A"
+    assert native.product == "demo beta-lactamase, variant A"
 
 
 def test_malformed_header_raises_database_error() -> None:

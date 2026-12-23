@@ -137,6 +137,8 @@ def test_rename_cluster_database_copies_artifacts_and_restamps_manifest(
     manifest and its record count move, and screening still works."""
     materialize_bundled("vpa_ok", datadir, quiet=True)
     sequences_bytes = (datadir / "vpa_ok" / "sequences").read_bytes()
+    before = read_manifest(datadir / "vpa_ok" / "gspec-manifest.json")
+    (datadir / "vpa_ok" / "snp.json").write_text('{"genes": {}}', encoding="utf-8")
 
     result = runner.invoke(
         app, ["db", "rename", "vpa_ok", "vpa_renamed", "--datadir", str(datadir)]
@@ -160,6 +162,8 @@ def test_rename_cluster_database_copies_artifacts_and_restamps_manifest(
         "cluster",
         "plain",
     )
+    assert manifest.tool == before.tool
+    assert (datadir / "vpa_renamed" / "snp.json").is_file()
     assert (datadir / "vpa_renamed" / "sequences.nin").is_file()
 
 

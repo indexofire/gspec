@@ -38,7 +38,7 @@ $ gspec schema dbinfo          # gspec.dbinfo/1 (provenance + caveats of one dat
 $ gspec schema dboutdated      # gspec.dboutdated/1 (staleness report)
 $ gspec schema datadir         # gspec.datadir/1 (resolved path/source)
 $ gspec schema features        # gspec.features/1 (cluster db feature table)
-$ gspec schema typing          # gspec.typing/2 (db scoring spec; /1 still reads)
+$ gspec schema typing          # gspec.typing/2 or /3 (db scoring spec; /1 rejected)
 $ gspec schema floors          # gspec.floors/1 (per-gene identity floors, reads mode)
 $ gspec schema screen          # gspec.screen/1 (per-database screening defaults)
 ```

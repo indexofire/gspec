@@ -11,6 +11,7 @@ from pydantic import TypeAdapter
 
 from gspec.cli import app
 from gspec.db.core import make_blast_db
+from gspec.dbcodec import decode_seqid
 from gspec.fasta import iter_fasta
 from gspec.formats.reads_json import ReadsDocument
 
@@ -246,7 +247,7 @@ def test_minimap2_positional_all_genes_lists_partial_calls(
     assert result.exit_code == 0, result.stderr
     rows = [line.split("\t") for line in result.stdout.splitlines()[1:]]
     gene_rows = {row[1]: row for row in rows if len(row) >= 6}
-    assert gene_rows[record.id.split("~~~")[1]][5] == "no"
+    assert gene_rows[decode_seqid(record.id, "tinyreads").gene][5] == "no"
 
 
 def test_minimap2_positional_default_is_streaming_tsv(reads_datadir: Path) -> None:

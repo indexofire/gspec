@@ -17,10 +17,12 @@ is exactly what this sidecar exists to avoid.
 from __future__ import annotations
 
 import json
+from functools import lru_cache
 from pathlib import Path
 from typing import TypedDict, cast
 
 from gspec.fasta import iter_fasta
+from gspec.filecache import path_stamp
 from gspec.report import Hit
 
 SIDECAR = "snp.json"
@@ -36,11 +38,20 @@ class SnpRule(TypedDict):
 
 
 def load_snp_spec(db_dir: Path) -> dict[str, SnpRule] | None:
-    """The sidecar's ``genes`` table, or None when the database ships none."""
+    """The sidecar's ``genes`` table, or None when the database ships none.
+    Cached on the sidecar's freshness stamps."""
     path = db_dir / SIDECAR
-    if not path.is_file():
+    stamp = path_stamp(path)
+    if stamp is None:
         return None
-    document = cast(dict[str, object], json.loads(path.read_text(encoding="utf-8")))
+    return _load_snp_spec_cached(*stamp)
+
+
+@lru_cache(maxsize=16)
+def _load_snp_spec_cached(
+    path: str, _mtime_ns: int, _size: int, _ctime_ns: int
+) -> dict[str, SnpRule] | None:
+    document = cast(dict[str, object], json.loads(Path(path).read_text(encoding="utf-8")))
     genes = document.get("genes")
     if not isinstance(genes, dict):
         return None

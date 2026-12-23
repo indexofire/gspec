@@ -88,7 +88,7 @@ def evaluate_cluster2(
     for scheme in document.schemes:
         if scheme.compose is not None:
             continue
-        phenotype, detail = decide_scheme(scheme, score_rules(report, scheme), genes)
+        phenotype, detail = decide_scheme(scheme, score_rules(report, scheme, genes), genes)
         fallback = (
             _fallback_locus(report, scheme.name)
             if fallback_evidence and detail.confidence == "low" and detail.winner is None

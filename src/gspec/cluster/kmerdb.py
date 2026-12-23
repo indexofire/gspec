@@ -33,15 +33,21 @@ from __future__ import annotations
 
 import struct
 from collections.abc import Iterator, Mapping
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
 from gspec.errors import DatabaseError
+from gspec.filecache import path_stamp
 from gspec.jsonio import read_json_optional
 
 _BASE_INDEX = {"A": 0, "C": 1, "G": 2, "T": 3}
+_BASE_CODES = {
+    **_BASE_INDEX,
+    **{base.lower(): code for base, code in _BASE_INDEX.items()},
+}
 
 #: Public read-only view of the two-bit base codes, for hot loops that inline
 #: the rolling hash instead of calling ``iter_canonical_kmer_codes``.
@@ -61,7 +67,7 @@ def iter_canonical_kmer_codes(sequence: str, k: int) -> Iterator[int]:
     rev = 0
     seen = 0
     for char in sequence:
-        code = _BASE_INDEX.get(char.upper())
+        code = _BASE_CODES.get(char)
         if code is None:
             fwd = rev = seen = 0
             continue
@@ -158,9 +164,21 @@ class KmerDbDocument(BaseModel, frozen=True):
 
 def read_kmerdb(db_dir: Path) -> KmerDbDocument | None:
     """Load ``<db_dir>/kmer.json``; None when the database carries no
-    k-mer substrate."""
+    k-mer substrate. Cached on the sidecar's freshness stamps."""
     path = db_dir / "kmer.json"
-    return read_json_optional(KmerDbDocument, path, code="KMERDB_MALFORMED", noun="kmer sidecar")
+    stamp = path_stamp(path)
+    if stamp is None:
+        return None
+    return _read_kmerdb_cached(*stamp)
+
+
+@lru_cache(maxsize=32)
+def _read_kmerdb_cached(
+    path: str, _mtime_ns: int, _size: int, _ctime_ns: int
+) -> KmerDbDocument | None:
+    return read_json_optional(
+        KmerDbDocument, Path(path), code="KMERDB_MALFORMED", noun="kmer sidecar"
+    )
 
 
 def _pack(codes: set[int]) -> bytes:
@@ -212,15 +230,22 @@ def materialize_kmer_sets(db_dir: Path, document: KmerDbDocument, sequences: Pat
 
 
 def load_kmer_set(db_dir: Path, name: str) -> frozenset[int]:
-    """Read one materialized set back (differential or ``.full``)."""
+    """Read one materialized set back (differential or ``.full``), cached on
+    the array's freshness stamps."""
     path = db_dir / "kmers" / f"{name}.u64"
-    if not path.is_file():
+    stamp = path_stamp(path)
+    if stamp is None:
         raise DatabaseError(
             f"kmer set not materialized: {name}",
             code="KMERDB_SET_MISSING",
             context={"set": name},
         )
-    raw = path.read_bytes()
+    return _load_kmer_set_cached(*stamp)
+
+
+@lru_cache(maxsize=256)
+def _load_kmer_set_cached(path: str, _mtime_ns: int, _size: int, _ctime_ns: int) -> frozenset[int]:
+    raw = Path(path).read_bytes()
     return frozenset(struct.unpack(f"<{len(raw) // 8}Q", raw))
 
 

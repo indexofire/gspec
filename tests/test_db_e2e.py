@@ -113,7 +113,7 @@ def test_screen_json_decodes_native_headers(datadir: Path, tmp_path: Path) -> No
     assert hit.database == DB
     assert hit.accession == "SYN-DEMO-001"
     assert hit.resistance == "ampicillin;gentamicin"
-    assert hit.product == "demo beta-lactamase variant A"
+    assert hit.product == "demo beta-lactamase, variant A"
     assert hit.identity_pct == 100.0
     assert hit.coverage_pct == 100.0
 

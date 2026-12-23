@@ -3,11 +3,15 @@
 All breadth/depth expectations are computed BY HAND from interval unions.
 """
 
+import pytest
+
 from gspec.align.paf import PafRecord
+from gspec.dbcodec import encode_seqid
+from gspec.errors import DatabaseError
 from gspec.screening.reads import GeneCoverage, aggregate_coverage
 
-GENE_A = "db~~~geneA~~~ACC~~~RES"
-GENE_B = "db~~~geneB~~~ACC~~~RES"
+GENE_A = encode_seqid("db", "geneA", "ACC", ["RES"])
+GENE_B = encode_seqid("db", "geneB", "ACC", ["RES"])
 
 
 def paf(
@@ -120,10 +124,9 @@ def test_zero_rows_yield_no_genes() -> None:
     assert aggregate([]) == []
 
 
-def test_plain_tname_falls_back_to_default_db() -> None:
-    """Given a tname without ~~~, When aggregated, Then gene is the whole id
-    and database is the default."""
-    (entry,) = aggregate([paf(tname="tetA(1)")])
-    assert entry.gene == "tetA(1)"
-    assert entry.database == "db"
-    assert entry.accession == ""
+def test_plain_tname_is_rejected() -> None:
+    """Given a target name without the gspec| tag, When aggregated, Then
+    HEADER_MALFORMED surfaces instead of a silent legacy fallback."""
+    with pytest.raises(DatabaseError) as excinfo:
+        aggregate([paf(tname="tetA(1)")])
+    assert excinfo.value.code == "HEADER_MALFORMED"

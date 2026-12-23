@@ -165,7 +165,7 @@ def render_reads2_json(
             threads=params.threads,
             min_identity=params.min_identity,
             min_mapq=params.min_mapq,
-            min_depth=params.min_depth if params.min_relative_depth > 0.0 else None,
+            min_depth=params.min_depth if params.min_depth > 0.0 else None,
             min_relative_depth=(
                 params.min_relative_depth if params.min_relative_depth > 0.0 else None
             ),

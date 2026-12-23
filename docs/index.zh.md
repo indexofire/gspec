@@ -2,7 +2,7 @@
 
 gspec 筛查 contig 文件和 FASTQ reads 中的已知基因：AMR（抗微生物药物耐药性）、毒力、
 血清型、质粒复制子、物种靶点，或任意自定义数据库。它是 [abricate](https://github.com/tseemann/abricate)
-的 agent 优先 Python 重实现：stdout 输出 abricate 兼容的 TSV，同时提供带版本号 schema
+的 agent 优先 Python 重实现：stdout 输出 15 列 abricate 形状的 TSV（并用 `--compat abricate` 提供旧版逐字节兼容），同时提供带版本号 schema
 的一等 JSON 与 Markdown 输出。
 
 ## 页面
@@ -49,7 +49,7 @@ gspec 筛查 contig 文件和 FASTQ reads 中的已知基因：AMR（抗微生�
 | 文件 | 内容 |
 |---|---|
 | [README](https://github.com/indexofire/gspec/blob/main/README.md) | 项目概览、安装、快速上手、文档索引 |
-| [SPEC.md](https://github.com/indexofire/gspec/blob/main/SPEC.md) | abricate 表格/表头互操作契约；parity 仅作回归参考 |
+| [SPEC.md](https://github.com/indexofire/gspec/blob/main/SPEC.md) | 冻结表格与 `--compat abricate` 契约；parity 仅作回归参考 |
 | [PLAN.md](https://github.com/indexofire/gspec/blob/main/PLAN.md) | 按阶段划分的开发路线图 |
 | [AGENTS.md](https://github.com/indexofire/gspec/blob/main/AGENTS.md) | 贡献者与 agent 指南：目录结构、约定、验证 |
 | [CHANGELOG.md](https://github.com/indexofire/gspec/blob/main/CHANGELOG.md) | 变更历史 |

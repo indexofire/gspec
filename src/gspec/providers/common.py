@@ -21,9 +21,10 @@ import urllib.request
 import zipfile
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
+from http.client import HTTPMessage
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Literal
+from typing import IO, Literal, Protocol
 from urllib.parse import urlparse
 
 from gspec import __version__
@@ -33,6 +34,7 @@ from gspec.db.txn import staged_database
 from gspec.errors import DatabaseError
 from gspec.paths import manifest_path
 from gspec.proctools import note
+from gspec.providers.challenge import solve_challenge
 from gspec.records import Manifest, Record, write_records
 
 _NUCL_JUNK = re.compile(r"[^AGCT]")
@@ -45,6 +47,9 @@ _MAX_DOWNLOAD_BYTES = 1 << 30
 _MAX_EXTRACTED_BYTES = 2 << 30
 # Bounded fetch: socket.timeout (an OSError) already maps to DOWNLOAD_FAILED below.
 _DOWNLOAD_TIMEOUT_SECONDS = 60
+# Small enough to read quickly when a host answers with a WAF challenge page;
+# the VFDB interstitial is ~48 KiB. A larger HTML body is not buffered further.
+_CHALLENGE_BODY_LIMIT = 512 * 1024
 
 # mgc.ac.cn (vfdb) 403s "Python-urllib" UAs specifically while serving
 # browser-ish clients (Wave E diagnosis): the Mozilla compatibility token
@@ -157,30 +162,83 @@ def insecure_source_urls(urls: Sequence[str]) -> tuple[str, ...]:
     return tuple(url for url in urls if urlparse(url).scheme == "http")
 
 
+class _Readable(Protocol):
+    """The part of a urlopen() response the download loop consumes."""
+
+    def read(self, size: int = -1) -> bytes: ...
+
+
+def _too_large(url: str) -> DatabaseError:
+    return DatabaseError(
+        f"download exceeds {_MAX_DOWNLOAD_BYTES} bytes: {url}",
+        code="DOWNLOAD_TOO_LARGE",
+        context={"url": url, "limit": str(_MAX_DOWNLOAD_BYTES)},
+    )
+
+
+def _copy_response(response: _Readable, out: IO[bytes], url: str, prefix: bytes = b"") -> None:
+    """Stream ``response`` (after an optional already-read ``prefix``) to
+    ``out``, enforcing the 1 GiB cap across both parts."""
+    total = len(prefix)
+    if total > _MAX_DOWNLOAD_BYTES:
+        raise _too_large(url)
+    if prefix:
+        out.write(prefix)
+    while chunk := response.read(_CHUNK_BYTES):
+        total += len(chunk)
+        if total > _MAX_DOWNLOAD_BYTES:
+            raise _too_large(url)
+        out.write(chunk)
+
+
+def _fetch_to(url: str, temp: Path, headers: dict[str, str]) -> dict[str, str] | None:
+    """Download ``url`` into ``temp``; return retry headers when the body is
+    a WAF proof-of-work challenge page instead of the requested file."""
+    request = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(request, timeout=_DOWNLOAD_TIMEOUT_SECONDS) as response:
+        response_headers = getattr(response, "headers", None)
+        content_type = (
+            response_headers.get("Content-Type", "")
+            if isinstance(response_headers, HTTPMessage)
+            else ""
+        )
+        with temp.open("wb") as out:
+            if "html" in content_type.lower():
+                body = response.read(_CHALLENGE_BODY_LIMIT)
+                retry = solve_challenge(
+                    url,
+                    body,
+                    user_agent=_USER_AGENT,
+                    timeout=_DOWNLOAD_TIMEOUT_SECONDS,
+                )
+                if retry is not None:
+                    return retry
+                _copy_response(response, out, url, prefix=body)
+            else:
+                _copy_response(response, out, url)
+    return None
+
+
 def download_file(url: str, dest: Path) -> None:
     """Fetch ``url`` into ``dest`` atomically: urlopen a Request carrying
     the module User-Agent, stream the body into a hidden .part file beside
     ``dest`` in chunks, then os.replace. file:// URLs work (tests depend on
-    it). Any URLError/OSError/ValueError becomes DatabaseError
-    ``DOWNLOAD_FAILED`` with the URL in context. No shell, ever.
+    it). A WAF proof-of-work challenge page (mgc.ac.cn/VFDB) is answered
+    once and the download retried with the issued session cookie. Any
+    URLError/OSError/ValueError becomes DatabaseError ``DOWNLOAD_FAILED``
+    with the URL in context. No shell, ever.
     """
     temp = dest.with_name(f".{dest.name}.part")
-    request = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
     try:
-        with (
-            urllib.request.urlopen(request, timeout=_DOWNLOAD_TIMEOUT_SECONDS) as response,
-            temp.open("wb") as out,
-        ):
-            total = 0
-            while chunk := response.read(_CHUNK_BYTES):
-                total += len(chunk)
-                if total > _MAX_DOWNLOAD_BYTES:
-                    raise DatabaseError(
-                        f"download exceeds {_MAX_DOWNLOAD_BYTES} bytes: {url}",
-                        code="DOWNLOAD_TOO_LARGE",
-                        context={"url": url, "limit": str(_MAX_DOWNLOAD_BYTES)},
-                    )
-                out.write(chunk)
+        retry = _fetch_to(url, temp, {"User-Agent": _USER_AGENT})
+        if retry is not None:
+            retry = _fetch_to(url, temp, {"User-Agent": _USER_AGENT, **retry})
+            if retry is not None:
+                raise DatabaseError(
+                    f"download still blocked by the anti-bot challenge after proof-of-work: {url}",
+                    code="DOWNLOAD_FAILED",
+                    context={"url": url, "challenge": "waf"},
+                )
         os.replace(temp, dest)
     except (OSError, ValueError) as exc:
         raise DatabaseError(

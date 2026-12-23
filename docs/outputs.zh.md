@@ -20,8 +20,8 @@
 
 ## TSV（默认格式）
 
-`gspec screen` 打印 abricate 兼容的 TSV：一行表头，随后每个幸存命中一行。来自三基
-因夹具数据库的真实输出：
+`gspec screen` 默认打印 15 列 abricate 形状的 TSV（gspec 行为；加 `--compat abricate`
+获得冻结的旧版怪癖）：一行表头，随后每个幸存命中一行。来自三基因夹具数据库的真实输出：
 
 ```console
 $ gspec screen --datadir /tmp/opencode/gspec-own-db/db --db tinyamr /tmp/opencode/gspec-own-db/gap.fa
@@ -91,6 +91,8 @@ minimap 用 15 个字符格勾画比对落在基因的什么位置：
 ### 变体
 
 - `--format csv` 使用 RFC 4180 引号规则（字段内的逗号/引号/换行可正确回读）。
+- 默认 gspec 路径保留 product 文本中的逗号；`--compat abricate` 恢复 abricate 的去逗号
+  及其他旧怪癖（见 [screen.zh.md](./screen.zh.md#compat-abricate)）。
 - `--noheader` 去掉 `#FILE ...` 表头行。
 - `--nopath` 把 `FILE` 列文件名化。
 - 不同 query 跨度上的重叠基因都报告。共享同一 `(contig, start, end)` 的命中去重，
@@ -331,9 +333,9 @@ reads 的基因省略。字段来自 `gspec schema reads`：
 
 ### gspec.reads/2（带一致性/MAPQ 过滤的 reads 筛查）
 
-reads/1 的可选变体，仅在 `--min-identity` 或 `--min-mapq` 非零时输出：低于阈值的
-PAF 比对在聚合前被丢弃，消除只看广度的存在判定在同源基因上的家族拆分型过量判定。
-两个阈值都关闭时输出保持 `gspec.reads/1`，逐字节一致。字段来自
+reads/1 的可选变体，在任一过滤阈值（`--min-identity`、`--min-mapq`、`--min-depth`、
+`--min-relative-depth`）非零时输出：低于阈值的 PAF 比对在聚合前被丢弃，深度门控在聚合
+后生效。所有阈值关闭时输出保持 `gspec.reads/1`，逐字节一致。字段来自
 `gspec schema reads2`，除以下各项外与 reads/1 相同：
 
 | 字段 | 类型 | 含义 |
@@ -341,7 +343,7 @@ PAF 比对在聚合前被丢弃，消除只看广度的存在判定在同源基�
 | `schema` | string | 恒为 `gspec.reads/2` |
 | `params.min_identity` | number | 生效的单比对一致性下限，0 = 关闭 |
 | `params.min_mapq` | integer | 生效的单比对 MAPQ 下限，0 = 关闭 |
-| `params.min_depth` | number | 相对深度门控开启时的绝对平均深度下限；关闭时省略 |
+| `params.min_depth` | number | `--min-depth` 开启时的绝对平均深度下限；关闭时省略 |
 | `params.min_relative_depth` | number | 基因:对照基因平均深度比下限（0..1）；关闭时省略 |
 | `params.relative_to` | string | 相对深度门控的对照基因；关闭时省略 |
 | `files[].genes[].mean_identity_pct` | number | 幸存比对上按比对长度加权的单比对一致性均值，保留 2 位 |
@@ -399,7 +401,7 @@ IDENTITY PRESENT PARTIAL MISSING_IDS`（歧义或未判定时 `PHENOTYPE` 为 `-
 typing 的数据库是同一个表头去掉 `PHENOTYPE`。没有位点判定的文件渲染成
 `- - - 0.00 0.00 0 0 -` 形状的横线。
 
-### gspec.features/1 与 gspec.typing/1（数据库侧文档）
+### gspec.features/1 与 gspec.typing/2 或 /3（数据库侧文档）
 
 两份基因簇数据库产物是可用 `gspec schema` 自省的带版本文档，但绝不出现在 stdout：
 `features`（`db build` 写出的 `features.json` 位点/基因特征表）和 `typing`（用
@@ -575,8 +577,8 @@ $ gspec --version --json
 `gspec schema <name>` 打印每个文档的 JSON Schema。十八个名字：`report`、
 `typing_result`、`reads`、`reads2`、`cluster`、`cluster2`、`summary`、`error`、
 `version`、`dblist`、`dbsetup`、`dboutdated`、`datadir`、`dbinfo`，外加数据库侧文档
-`features`（gspec.features/1，基因簇数据库的特征表）、`typing`（gspec.typing/2，
-基因簇数据库的声明式评分规范；/1 仍可读取）、`floors`（gspec.floors/1，reads/contig
+`features`（gspec.features/1，基因簇数据库的特征表）、`typing`（gspec.typing/2 或 /3，
+数据库的声明式评分规范）、`floors`（gspec.floors/1，reads/contig
 模式存在判定的逐基因一致性下限）和 `screen`（gspec.screen/1，每数据库筛查默认值）。
 `gspec schema report` 的裁剪片段：
 

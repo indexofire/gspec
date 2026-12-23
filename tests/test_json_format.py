@@ -9,6 +9,7 @@ from pydantic import TypeAdapter
 
 from gspec.align.blast import BlastRow, screen_file
 from gspec.db.core import make_blast_db
+from gspec.dbcodec import encode_seqid
 from gspec.formats.json import HitDocument, ReportDocument, render_json
 from gspec.report import Report, ScreeningParams, process_rows
 
@@ -112,7 +113,7 @@ def test_pct_fields_are_rounded_numbers() -> None:
         qstart=1,
         qend=20000,
         qlen=20000,
-        sseqid="db~~~g~~~a~~~r",
+        sseqid=encode_seqid("db", "g", "a", ["r"]),
         sstart=1,
         send=25000,
         slen=25000,
@@ -122,7 +123,7 @@ def test_pct_fields_are_rounded_numbers() -> None:
         pident=96.907,
         gaps=1,
         gapopen=1,
-        stitle="db~~~g~~~a~~~r product",
+        stitle=encode_seqid("db", "g", "a", ["r"]) + " product",
     )
     (hit,) = process_rows([row], mincov=0.0, default_db="db")
     document = report_adapter.validate_json(

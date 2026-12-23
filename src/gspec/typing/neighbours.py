@@ -28,6 +28,7 @@ from collections.abc import Callable, Mapping
 from gspec.align.mash import neighbours as neighbour_labels
 from gspec.cluster.core import GeneCall
 from gspec.typing.results import SchemeCall
+from gspec.typing.serotype_index import serotype_index
 from gspec.typing.serotype_models import (
     FALLBACK_PHASE,
     FamilyKey,
@@ -67,24 +68,9 @@ def _distance(identity_pct: float) -> float:
     return 1.0 - identity_pct / 100.0
 
 
-def _variant_formula_labels(document: SerotypeDocumentV2) -> dict[str, VariantCheck]:
-    """Library labels that name a formula a variant rule owns.
-
-    A sketch library labels its references with the serovar when the table has
-    one and with the antigenic formula otherwise (``I 1,4,[5],12:b:-``). A
-    formula the panel no longer carries as a row — because a biotype marker,
-    not an antigen row, decides its name — must still steer the neighbour
-    policy: its label is a candidate for the O-group supply and for the
-    candidate-antigen cut, exactly like a serovar label.
-    """
-    numeric = document.o_numeric.get("enterica", {})
-    labels: dict[str, VariantCheck] = {}
-    for rule in document.variant_checks:
-        o = numeric.get(rule.o)
-        if o:
-            labels[f"I {o}:{rule.h1}:{rule.h2}"] = rule
-            labels[f"{o}:{rule.h1}:{rule.h2}"] = rule
-    return labels
+def _variant_formula_labels(document: SerotypeDocumentV2) -> Mapping[str, VariantCheck]:
+    """Library labels that name a formula a variant rule owns (cached index)."""
+    return serotype_index(document).variant_labels
 
 
 def _forward(
@@ -96,8 +82,9 @@ def _forward(
     (the neighbours are ranked without regard to the panel), and none beyond
     ``max_distance`` is a candidate however highly it ranks.
     """
-    known = {row.serovar for row in document.formulas}
-    variant = _variant_formula_labels(document)
+    tables = serotype_index(document)
+    known = tables.known_serovars
+    variant = tables.variant_labels
     forward: list[str] = []
     for rank, (label, identity) in enumerate(near, 1):
         if rank > rules.candidates or _distance(identity) > rules.max_distance:
@@ -107,13 +94,8 @@ def _forward(
     return forward
 
 
-def _antigen_of(document: SerotypeDocumentV2) -> dict[str, tuple[FamilyKey, str]]:
-    return {
-        gene: (family.key, entry.name)
-        for family in document.antigens
-        for entry in family.entries
-        for gene in entry.genes
-    }
+def _antigen_of(document: SerotypeDocumentV2) -> Mapping[str, tuple[FamilyKey, str]]:
+    return serotype_index(document).antigen_of
 
 
 def _candidate_antigens(
@@ -121,24 +103,21 @@ def _candidate_antigens(
 ) -> frozenset[tuple[FamilyKey, str]]:
     """The antigens the candidates' formulas name, each with its similarity class
     (the lookup widens a token to its class, so the cut must keep the class)."""
+    tables = serotype_index(document)
     wanted = set(forward)
-    variant = _variant_formula_labels(document)
+    variant = tables.variant_labels
     antigens: set[tuple[FamilyKey, str]] = set()
 
     def add(family: FamilyKey, token: str) -> None:
         if token == FALLBACK_PHASE:
             return
-        antigens.add((family, token))
-        for group in document.similarity_groups.get(family, ()):
-            if token in group:
-                antigens.update((family, member) for member in group)
+        antigens.update((family, member) for member in tables.widen(family, token))
 
-    for row in document.formulas:
-        if row.serovar not in wanted:
-            continue
-        add("o", row.o)
-        add("h1", row.h1)
-        add("h2", row.h2)
+    for label in wanted:
+        for row in tables.rows_by_serovar.get(label, ()):
+            add("o", row.o)
+            add("h1", row.h1)
+            add("h2", row.h2)
     for label in wanted & set(variant):
         rule = variant[label]
         add("o", rule.o)
@@ -165,9 +144,10 @@ def _cut(
 
 def _shares_a_formula(document: SerotypeDocumentV2, first: str, second: str) -> bool:
     """Whether two serovars have a formula row in common (twins, a phase-off alias)."""
+    tables = serotype_index(document)
 
     def keys(serovar: str) -> set[tuple[str, str, str]]:
-        return {(row.o, row.h1, row.h2) for row in document.formulas if row.serovar == serovar}
+        return {(row.o, row.h1, row.h2) for row in tables.rows_by_serovar.get(serovar, ())}
 
     return bool(keys(first) & keys(second))
 
@@ -240,25 +220,17 @@ def _agreed_group(
     ]
     if not close:
         return None
+    tables = serotype_index(document)
     labels = {label for label, _ in close}
-    variant = _variant_formula_labels(document)
-    groups = {row.o for row in document.formulas if row.serovar in labels}
+    variant = tables.variant_labels
+    groups = {row.o for label in labels for row in tables.rows_by_serovar.get(label, ())}
     groups.update(variant[label].o for label in labels & set(variant))
     if len(groups) != 1:
         return None
     group = next(iter(groups))
-    declared = {
-        entry.name for family in document.antigens if family.key == "o" for entry in family.entries
-    }
-    if group not in declared:
+    if group not in tables.o_declared:
         members = sorted(
-            {
-                member
-                for classes in document.similarity_groups.get("o", ())
-                if group in classes
-                for member in classes
-                if member in declared
-            }
+            member for member in tables.widen("o", group) if member in tables.o_declared
         )
         if not members:
             return None
@@ -269,14 +241,7 @@ def _agreed_group(
 def _o_genes(document: SerotypeDocumentV2, group: str) -> tuple[str, ...]:
     """Every reference of one O group, both loci: the family reconciles ``wzx``
     with ``wzy``, and one locus alone would read as half the evidence."""
-    return tuple(
-        gene
-        for family in document.antigens
-        if family.key == "o"
-        for entry in family.entries
-        if entry.name == group
-        for gene in entry.genes
-    )
+    return serotype_index(document).o_genes.get(group, ())
 
 
 def _supplied(gene: str) -> GeneCall:

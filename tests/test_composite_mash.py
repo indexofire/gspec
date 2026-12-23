@@ -505,7 +505,7 @@ def test_gene_stage_caches_know_whether_the_database_prescreens(
         database = stage_database(read_composite(probe), "sen_sero", datadir)
         params = gene_params(database, screen_defaults(database), 1)
         return screen_gene_table(
-            database, [genome], params, datadir=datadir, jobs=1, quiet=True, cache_dir=cache
+            database, [genome], params, datadir=datadir, jobs=1, cache_dir=cache
         )
 
     def gene_rows(text: str) -> list[str]:

@@ -28,24 +28,22 @@ gspec 刻意把**工具环境**和**数据库状态**分开。本页说明数据
 ├── gspec-manifest.json        # 来源与认证信息（gspec.manifest/1）
 ├── records.jsonl              # 基因 truth store（gspec 构建的 gene 库）
 ├── features.json              # 位点/基因表（cluster 库）
-├── typing.json                # 可选：gspec.typing/1 或 /2 规则
+├── typing.json                # 可选：gspec.typing/2 或 /3 规则
 ├── floors.json                # 可选：按基因的 reads 一致性下限
-├── sequences.asm20.mmi        # cluster 库：预建的 minimap2 asm20 索引
 └── sequences.n* / sequences.p* / sequences.nhr ...   # BLAST 索引
 ```
 
-`sequences` 是筛查输入。它的 header 携带基因元数据：gspec 原生库使用带标签的 `gspec/v1`
-形式（`gspec|db=...|gene=...|acc=...|func=...`，空格后是 product）；旧式 abricate 库使用
-`~~~` 分隔的 header。gspec 两种都能读。
+`sequences` 是筛查输入。它的 header 以原生 `gspec/v1` 形式携带基因元数据
+（`gspec|db=...|gene=...|acc=...|func=...`，空格后是 product）。gspec 不再读取旧的
+abricate `~~~` 表头；旧 FASTA 输入请先用 `gspec db build` 转换。
 
 BLAST 索引（核酸 `.nin/.nsq/.nhr`，蛋白 `.pin/.psq/.phr`）是生成物，不是源数据。索引缺失或
-过期时，`gspec db setup` 或正常构建流程会重建。cluster 数据库还会携带
-`sequences.asm20.mmi` minimap2 target 索引，`db setup` 同样会刷新它；legacy cluster
-筛查在索引新鲜时使用它。
+过期时，`gspec db setup` 或正常构建流程会重建。minimap2 cluster 索引由 gseek 在其位于数据
+目录之外的内容寻址缓存中管理（`GSEEK_CACHE_DIR`）。
 
 `gspec-manifest.json` 最后写入，用于认证产物（`sha256`、`n_records`、`dbtype`、`kind`、
-`source`、`typing_schema`、许可证、工具版本）。发现和列表会使用它，但为了兼容 abricate，
-没有 manifest 的旧式目录仍然可以读取。
+`source`、`typing_schema`、许可证、工具版本）。发现和列表**要求**它：没有 manifest 的
+目录不被视为数据库（无 manifest 的旧库/abricate 目录会被忽略）。
 
 ### Gene 数据库
 
@@ -69,8 +67,7 @@ cluster 数据库（`kind: cluster`）每个**位点**一条 FASTA 记录，另�
 | `db fetch` | Provider 目录：抓取时从上游下载 |
 | Bundled | 随 wheel 发布的内容，首次使用时物化 |
 | `db build` | 自定义 FASTA、GBK 或 GFF/GBK cluster 数据 |
-| `db install` | 经 SHA256 校验的本地字节，原子安装 |
-| abricate 数据目录 | 旧式 `~~~` header，无需 manifest |
+| `db install` | 经 SHA256 校验的原始本地文件复制（本身不会成为可发现的数据库） |
 
 内置库物化后也是用户数据：它们被复制并建索引到 datadir，而不是直接从 wheel 执行。
 

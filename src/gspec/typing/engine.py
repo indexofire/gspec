@@ -1,8 +1,8 @@
 """The gspec.typing evaluation engine — the cluster path (stage 3).
 
 Pure functions: one typing SCHEME (:class:`gspec.typing.models.TypingScheme`
-— a gspec.typing/2 scheme, or the single scheme a gspec.typing/1 document
-degrades to) plus one file's cluster results (stage 2's ClusterReport)
+from a gspec.typing/2 or /3 document) plus one file's cluster results
+(ClusterReport)
 become a phenotype call with an explainable score breakdown. The three rule
 models score independently —
 ``weighted_genes`` normalizes gene-presence weights to [0, 1],
@@ -15,11 +15,12 @@ ambiguity_margin calls the phenotype with ``high`` confidence; top >= cutoff
 with a thinner separation is ``ambiguous`` (phenotype null, the top two
 listed); otherwise the scheme's fallback with ``low`` confidence.
 
-The gene-kind pathway (gspec.typing_result/1 calls over weighted_genes
-rules) lives in gspec.typing.gene and reuses this module's scorers verbatim.
-Reference validation (TYPING_UNKNOWN_GENE) lives in typing_models beside the
-schema; loading (typing.json beside sequences) in gspec.cluster beside
-load_features. Reports without a best call pass through unannotated.
+The gene-kind pathway (gspec.typing_result/1 calls) lives in
+:mod:`gspec.typing.gene` and reuses this module's scorers verbatim. Reference
+validation (TYPING_UNKNOWN_GENE) lives in :mod:`gspec.typing.models` beside
+the schema; loading (typing.json beside sequences) lives in
+:mod:`gspec.cluster.core` beside ``load_features``. Reports without a best
+call pass through unannotated.
 """
 
 import math
@@ -303,11 +304,17 @@ def gene_calls(report: ClusterReport) -> dict[str, GeneCall]:
     return genes
 
 
-def score_rules(report: ClusterReport, scheme: TypingScheme) -> list[ScoredRule]:
+def score_rules(
+    report: ClusterReport,
+    scheme: TypingScheme,
+    genes: dict[str, GeneCall] | None = None,
+) -> list[ScoredRule]:
     """Every rule of one scheme scored against one report (the shared
     dispatch behind evaluate_typing; the calibration harness consumes it to
-    read the score of ANY phenotype's rule, not just the winner)."""
-    genes = gene_calls(report)
+    read the score of ANY phenotype's rule, not just the winner). ``genes``
+    may be a precomputed gene index from :func:`gene_calls`."""
+    if genes is None:
+        genes = gene_calls(report)
     scored: list[ScoredRule] = []
     for rule in scheme.rules:
         exact = False
@@ -335,7 +342,8 @@ def evaluate_typing(report: ClusterReport, scheme: TypingScheme) -> ClusterRepor
     (reports without a best call pass through untouched)."""
     if report.best is None:
         return report
-    phenotype, detail = decide_scheme(scheme, score_rules(report, scheme), gene_calls(report))
+    genes = gene_calls(report)
+    phenotype, detail = decide_scheme(scheme, score_rules(report, scheme, genes), genes)
     return report.model_copy(
         update={
             "best": report.best.model_copy(

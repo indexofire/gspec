@@ -1,8 +1,8 @@
 """`gspec db list` visibility for databases the registry does not know.
 
 Databases installed into the datadir outside the provider catalog — `db
-build` products (gene + cluster kinds) and manifest-less abricate-style
-directories — must appear as ``local`` rows in the NAME-sorted listing.
+build` / composite products carrying a gspec manifest — appear as ``local``
+rows in the NAME-sorted listing; manifest-less legacy directories are ignored.
 With no extras the output carries no trace of the extension (additive
 proof). Real binaries through the CLI surface (test_cli_db_build.py
 conventions).
@@ -189,12 +189,10 @@ def test_db_list_table_renders_local_rows(tmp_path: Path) -> None:
     assert "\x1b" not in text
 
 
-def test_db_list_manifestless_dir_counts_fasta_and_detects_dbtype(tmp_path: Path) -> None:
-    """Given a datadir with manifest-less directories (abricate-style /
-    checksum-installed sequences files), When `db list`, Then each renders
-    with the FASTA record count and the dbtype detected from the BLAST index
-    suffix — or the mol_type heuristic when no index exists (protein-looking
-    letters → prot)."""
+def test_db_list_ignores_manifestless_dirs(tmp_path: Path) -> None:
+    """Given a datadir with manifest-less directories (legacy abricate-style /
+    raw sequence files), When `db list`, Then they do not appear as local
+    databases — only manifest-backed databases are discovered."""
     datadir = tmp_path / "datadir"
     datadir.mkdir()
     legacy = datadir / "alegacy"
@@ -208,8 +206,8 @@ def test_db_list_manifestless_dir_counts_fasta_and_detects_dbtype(tmp_path: Path
     lines = list_rows(datadir)
     rows = {line.split("\t")[0]: line for line in lines[1:]}
 
-    assert rows["alegacy"] == "alegacy\t\tinstalled (2)\tnucl\tgene\t-\tlocal"
-    assert rows["zproto"] == "zproto\t\tinstalled (1)\tprot\tgene\t-\tlocal"
+    assert "alegacy" not in rows
+    assert "zproto" not in rows
     names = [line.split("\t")[0] for line in lines[1:]]
     assert names == sorted(names)
 

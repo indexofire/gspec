@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from gspec.dbcodec import decode_seqid
+from gspec.dbcodec import decode_seqid, is_gspec_header
 from gspec.fasta import iter_fasta
 
 REPO = Path(__file__).resolve().parents[1]
@@ -113,7 +113,12 @@ def _panel_genes() -> dict[str, frozenset[str]]:
             continue
         genes: set[str] = set()
         for record in iter_fasta(sequences):
-            genes.add(decode_seqid(record.id, bundled.name).gene)
+            gene = (
+                decode_seqid(record.id, bundled.name).gene
+                if is_gspec_header(record.id)
+                else record.id
+            )
+            genes.add(gene)
         out[bundled.name] = frozenset(genes)
     return out
 

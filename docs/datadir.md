@@ -29,27 +29,25 @@ A database is a **directory under the datadir**, one subdirectory per database n
 ├── gspec-manifest.json        # provenance + certification (gspec.manifest/1)
 ├── records.jsonl              # gene truth store (gspec-built gene databases)
 ├── features.json              # locus/gene table (cluster databases)
-├── typing.json                # optional gspec.typing/1 or /2 rules
+├── typing.json                # optional gspec.typing/2 or /3 rules
 ├── floors.json                # optional per-gene identity floors
-├── sequences.asm20.mmi        # cluster DBs: prebuilt minimap2 asm20 index
 └── sequences.n* / sequences.p* / sequences.nhr ...   # BLAST index
 ```
 
-`sequences` is the screening input. Its headers carry the gene metadata: native gspec
-databases use the tagged `gspec/v1` form (`gspec|db=...|gene=...|acc=...|func=...` with
-the product after a space); legacy abricate databases use `~~~`-separated headers.
-gspec can read both.
+`sequences` is the screening input. Its headers carry the gene metadata in the native
+`gspec/v1` form (`gspec|db=...|gene=...|acc=...|func=...` with the product after a
+space). Legacy abricate `~~~` headers are not read by gspec; convert old FASTA inputs
+with `gspec db build`.
 
 The BLAST index (`.nin/.nsq/.nhr` for nucleotide, `.pin/.psq/.phr` for protein) is a
 generated artifact, not source data. A missing or stale index is rebuilt by
-`gspec db setup` or by the normal build pipeline. Cluster databases additionally carry a
-`sequences.asm20.mmi` minimap2 target index, which `db setup` also refreshes; legacy
-cluster screening uses it when fresh.
+`gspec db setup` or by the normal build pipeline. minimap2 cluster indexes are managed by
+gseek in its own content-addressed cache outside the datadir (`GSEEK_CACHE_DIR`).
 
 `gspec-manifest.json` is written **last**. It certifies the artifacts (`sha256`,
 `n_records`, `dbtype`, `kind`, `source`, `typing_schema`, licenses, tool versions).
-Discovery and listing use it, but a database directory remains readable without one for
-legacy abricate compatibility.
+Discovery and listing require it: a directory without a manifest is not a database
+(manifest-less legacy/abricate directories are ignored).
 
 ### Gene databases
 
@@ -75,8 +73,7 @@ minimap2 cluster engine and scores genes/loci from the `cs` walk. A multi-scheme
 | `db fetch` | Provider catalog: downloads from upstream at fetch time |
 | Bundled | Content shipped inside the wheel, materialized on first use |
 | `db build` | Custom FASTA, GBK, or GFF/GBK cluster database |
-| `db install` | SHA256-verified local bytes, atomically installed |
-| abricate datadir | Legacy `~~~` headers, no manifest required |
+| `db install` | SHA256-verified raw local file copy (not a discoverable database by itself) |
 
 Bundled databases are still user data after materialization: they are copied and indexed
 under the datadir, not executed from the wheel.

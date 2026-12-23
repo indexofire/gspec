@@ -321,11 +321,18 @@ def test_output_md_persists_streamed_prefix_on_midbatch_failure(
         dbtype: Literal["nucl", "prot"],
         debug: bool = False,
         merge_fragments: bool = False,
+        compat_abricate: bool = False,
     ) -> Report:
         if query.name == "gap.fa":
             raise InputError(f"boom in {query}", code="INVALID_INPUT", context={})
         return real(
-            query, database, params, dbtype=dbtype, debug=debug, merge_fragments=merge_fragments
+            query,
+            database,
+            params,
+            dbtype=dbtype,
+            debug=debug,
+            merge_fragments=merge_fragments,
+            compat_abricate=compat_abricate,
         )
 
     monkeypatch.setattr(gspec_screening, "screen_file", fail_on_second)
@@ -396,11 +403,18 @@ def test_output_persists_streamed_prefix_on_midbatch_failure(
         dbtype: Literal["nucl", "prot"],
         debug: bool = False,
         merge_fragments: bool = False,
+        compat_abricate: bool = False,
     ) -> Report:
         if query.name == "gap.fa":
             raise InputError(f"boom in {query}", code="INVALID_INPUT", context={})
         return real(
-            query, database, params, dbtype=dbtype, debug=debug, merge_fragments=merge_fragments
+            query,
+            database,
+            params,
+            dbtype=dbtype,
+            debug=debug,
+            merge_fragments=merge_fragments,
+            compat_abricate=compat_abricate,
         )
 
     monkeypatch.setattr(gspec_screening, "screen_file", fail_on_second)
@@ -427,29 +441,30 @@ def test_output_persists_streamed_prefix_on_midbatch_failure(
     assert partial.splitlines()[1].startswith("full.fa\t")
 
 
-def test_debug_echoes_normalize_and_blast_argv(datadir: Path) -> None:
+def test_debug_echoes_normalize_and_gseek_params(datadir: Path) -> None:
     """Given --debug, When screening, Then the native normalize step and the
-    blastn argv are echoed to stderr (abricate --debug parity; the retired
-    any2fasta pipe echo is gone)."""
+    gseek BLAST parameters are echoed to stderr; stdout stays unchanged."""
     result = screen(datadir, "--debug", str(CONTIGS / "full.fa"))
     assert result.exit_code == 0
     normalize_lines = [ln for ln in result.stderr.splitlines() if ln.startswith("gspec: normalize")]
-    run_lines = [ln for ln in result.stderr.splitlines() if ln.startswith("gspec: run:")]
+    gseek_lines = [ln for ln in result.stderr.splitlines() if ln.startswith("gspec: gseek blast:")]
     assert normalize_lines == [f"gspec: normalize: {CONTIGS / 'full.fa'} (fasta)"]
-    assert len(run_lines) == 1
-    assert run_lines[0].startswith("gspec: run: blastn ")
-    assert "-perc_identity" in run_lines[0]
+    assert len(gseek_lines) == 1
+    assert gseek_lines[0].startswith("gspec: gseek blast: db=tinyamr dbtype=nucl task=blastn ")
+    assert "min_identity=80.0" in gseek_lines[0]
+    assert "gspec: run:" not in result.stderr
 
 
 def test_screen_json_selects_the_blast_task_and_word_size(datadir: Path) -> None:
     """Given a panel whose screen.json sets ``blast_task``/``blast_word_size``,
-    When screening, Then the blastn argv carries them; a panel without them
-    keeps the SPEC.md §3 invocation (``-task blastn``, BLAST's own word size)."""
+    When screening, Then the gseek BLAST parameters carry them; a panel
+    without them keeps the SPEC.md §3 default (``task=blastn``, BLAST's own
+    word size)."""
     plain = screen(datadir, "--debug", str(CONTIGS / "full.fa"))
     assert plain.exit_code == 0
-    (run,) = [ln for ln in plain.stderr.splitlines() if ln.startswith("gspec: run:")]
-    assert run.startswith("gspec: run: blastn -task blastn -dust no")
-    assert "-word_size" not in run
+    (run,) = [ln for ln in plain.stderr.splitlines() if ln.startswith("gspec: gseek blast:")]
+    assert "task=blastn" in run
+    assert "word_size=" not in run
 
     (datadir / "tinyamr" / SCREEN_FILENAME).write_text(
         '{"schema": "gspec.screen/2", "contigs": '
@@ -458,8 +473,9 @@ def test_screen_json_selects_the_blast_task_and_word_size(datadir: Path) -> None
     )
     tuned = screen(datadir, "--debug", str(CONTIGS / "full.fa"))
     assert tuned.exit_code == 0
-    (run,) = [ln for ln in tuned.stderr.splitlines() if ln.startswith("gspec: run:")]
-    assert run.startswith("gspec: run: blastn -task megablast -word_size 20 -dust no")
+    (run,) = [ln for ln in tuned.stderr.splitlines() if ln.startswith("gspec: gseek blast:")]
+    assert "task=megablast" in run
+    assert "word_size=20" in run
 
 
 def test_debug_stdout_identical_to_plain_run(datadir: Path) -> None:
@@ -472,12 +488,12 @@ def test_debug_stdout_identical_to_plain_run(datadir: Path) -> None:
     assert debug_run.stdout == plain_run.stdout
 
 
-def test_default_run_emits_no_argv_lines(datadir: Path) -> None:
+def test_default_run_emits_no_debug_lines(datadir: Path) -> None:
     """Given a default (no --debug) run, When inspected, Then stderr carries
-    no `gspec: run:` argv echo or `gspec: normalize:` lines."""
+    no `gspec: gseek` diagnostics or `gspec: normalize:` lines."""
     result = screen(datadir, str(CONTIGS / "full.fa"))
     assert result.exit_code == 0
-    assert "gspec: run:" not in result.stderr
+    assert "gspec: gseek" not in result.stderr
     assert "gspec: normalize:" not in result.stderr
 
 

@@ -1,9 +1,8 @@
-"""Rich cluster locus-map JSON (prototype ``gspec.locus_map/1``).
+"""Rich cluster locus-map JSON (``gspec.locus_map/1``).
 
 This document is intentionally separate from gspec.cluster/1-2: compact
 screen output stays byte-frozen, while callers that opt into detail get the
-full LocusMap evidence.  A later cluster/3 can fold this into the screen
-contract once the shape stabilizes.
+full LocusMap evidence.
 """
 
 from __future__ import annotations
@@ -16,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from gspec.cluster.core import BestCall, ClusterParams, ClusterReport
 from gspec.cluster.locus_map_models import LocusMap
-from gspec.formats.cluster import ClusterParamsDocument
+from gspec.formats.cluster import ClusterParamsDocument, cluster_params_document
 from gspec.formats.json import ToolDocument, utc_timestamp
 from gspec.typing.results import SchemeCall
 
@@ -26,7 +25,7 @@ class LocusMapFileDocument(BaseModel, frozen=True):
 
     file: str
     locus_maps: dict[str, LocusMap]
-    phenotypes: dict[str, SchemeCall] = {}
+    phenotypes: dict[str, SchemeCall] = Field(default_factory=dict)
     best: BestCall | None = None
 
 
@@ -48,20 +47,7 @@ def render_locus_map_json(
     """Serialize the opt-in rich evidence (indented, schema first)."""
     document = LocusMapDocument(
         created_at=utc_timestamp(now),
-        params=ClusterParamsDocument(
-            **params.model_dump(
-                exclude={
-                    "coverage_mode",
-                    "fallback_evidence",
-                    "locus_typeable_coverage",
-                    "locus_typeable_identity",
-                    "locus_quality_min_coverage",
-                    "locus_quality_min_identity",
-                    "locus_quality_max_missing_genes",
-                    "locus_quality_max_extra_panel_genes",
-                }
-            )
-        ),
+        params=cluster_params_document(params),
         files=[
             LocusMapFileDocument(
                 file=report.file,

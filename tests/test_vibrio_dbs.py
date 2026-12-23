@@ -8,7 +8,7 @@ from click.testing import CliRunner
 
 from gspec.cli import app
 from gspec.db.bundled import find_bundled
-from gspec.dbcodec import decode_seqid
+from gspec.dbcodec import decode_seqid, is_gspec_header
 from gspec.fasta import iter_fasta
 
 runner = CliRunner()
@@ -25,7 +25,8 @@ def _sample(name: str, genes: set[str], destination: Path) -> Path:
     assert bundled is not None
     with destination.open("w", encoding="utf-8") as handle:
         for record in iter_fasta(bundled.sequences_path):
-            if decode_seqid(record.id, name).gene in genes:
+            gene = decode_seqid(record.id, name).gene if is_gspec_header(record.id) else record.id
+            if gene in genes:
                 handle.write(f">{record.id} sampled\n{record.sequence}\n")
     return destination
 

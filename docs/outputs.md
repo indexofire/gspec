@@ -22,8 +22,9 @@ reading this page. See also [screen.md](./screen.md), [reads.md](./reads.md), an
 
 ## TSV (default format)
 
-`gspec screen` prints abricate-compatible TSV, one header row then one row per surviving
-hit. Real output from a three-gene fixture database:
+`gspec screen` prints the 15-column abricate-shaped TSV by default (gspec behavior; add
+`--compat abricate` for the frozen legacy quirks), one header row then one row per
+surviving hit. Real output from a three-gene fixture database:
 
 ```console
 $ gspec screen --datadir /tmp/opencode/gspec-own-db/db --db tinyamr /tmp/opencode/gspec-own-db/gap.fa
@@ -98,6 +99,8 @@ alignment is gapped. An ungapped full-length alignment prints 15 `=` characters,
 ### Variations
 
 - `--format csv` uses RFC 4180 quoting (commas/quotes/newlines in fields round-trip).
+- Product text keeps commas in the default gspec path; `--compat abricate` restores
+  abricate's comma stripping and other legacy quirks ([screen.md](./screen.md#compat-abricate)).
 - `--noheader` drops the `#FILE ...` header row.
 - `--nopath` basenames the `FILE` column.
 - Overlapping genes at different query spans are both reported. Hits sharing one
@@ -347,10 +350,10 @@ Each gene entry:
 
 ### gspec.reads/2 (reads screening with identity/MAPQ filtering)
 
-Opt-in variant of reads/1, emitted only when `--min-identity` or `--min-mapq` is nonzero: PAF
-alignments below the thresholds are dropped before aggregation, which removes the
-family-splitting over-calls breadth-only presence suffers on homologous genes. With both
-thresholds off the output stays `gspec.reads/1`, byte-identical. Fields from
+Opt-in variant of reads/1, emitted when any alignment/depth filter is nonzero
+(`--min-identity`, `--min-mapq`, `--min-depth`, `--min-relative-depth`): PAF alignments
+below the thresholds are dropped before aggregation and depth gates apply after it. With
+all thresholds off the output stays `gspec.reads/1`, byte-identical. Fields from
 `gspec schema reads2` — identical to reads/1 except:
 
 | Field | Type | Meaning |
@@ -358,7 +361,7 @@ thresholds off the output stays `gspec.reads/1`, byte-identical. Fields from
 | `schema` | string | Always `gspec.reads/2` |
 | `params.min_identity` | number | Per-alignment identity floor in effect, 0 = off |
 | `params.min_mapq` | integer | Per-alignment MAPQ floor in effect, 0 = off |
-| `params.min_depth` | number | Absolute mean-depth floor when relative gating is active; omitted when off |
+| `params.min_depth` | number | Absolute mean-depth floor when `--min-depth` is active; omitted when off |
 | `params.min_relative_depth` | number | Gene:control mean-depth ratio floor (0..1); omitted when off |
 | `params.relative_to` | string | Control gene for the relative gate; omitted when off |
 | `files[].genes[].mean_identity_pct` | number | Alignment-length-weighted mean per-alignment identity over the kept alignments, rounded to 2 |
@@ -417,14 +420,16 @@ IDENTITY PRESENT PARTIAL MISSING_IDS` on typed databases (`PHENOTYPE` is `-` whe
 ambiguous or uncalled) and the same header without `PHENOTYPE` on untyped ones. A file with
 no locus call renders `- - - 0.00 0.00 0 0 -`-shaped dashes.
 
-### gspec.features/1 and gspec.typing/1 (database-side documents)
+### gspec.features/1 and gspec.typing/2 or /3 (database-side documents)
 
 Two cluster-database artifacts are versioned documents you can introspect with `gspec
 schema` but that never appear on stdout: `features` (the `features.json` locus/gene feature
 table written by `db build`) and `typing` (the declarative scoring spec installed with
-`db build --typing FILE` — rules of kind `weighted_genes` / `cluster_match` /
-`learned_linear`, plus `cutoff`, `ambiguity_margin`, and `fallback`). The typing document is
-the contract the phenotype evaluator implements; see [databases.md](./databases.md#cluster-databases-gbkgff).
+`db build --typing FILE` — named schemes carrying `weighted_genes` / `cluster_match` /
+`learned_linear` / `exact_set` rules and `cutoff`, `ambiguity_margin`, and `fallback`;
+`gspec.typing/2` or `/3`). Legacy `gspec.typing/1` documents are rejected. The typing
+document is the contract the phenotype evaluator implements; see
+[databases.md](./databases.md#cluster-databases-gbkgff).
 
 ### gspec.dbsetup/1 (db setup receipt)
 
@@ -596,7 +601,7 @@ $ gspec --version --json
 `report`, `typing_result`, `reads`, `reads2`, `cluster`, `cluster2`, `summary`, `error`,
 `version`, `dblist`, `dbsetup`, `dboutdated`, `datadir`, `dbinfo`, plus the database-side
 documents `features` (gspec.features/1, a cluster db's feature table), `typing`
-(gspec.typing/2, a cluster db's declarative scoring spec; /1 still reads), `floors`
+(gspec.typing/2 or /3, a db's declarative scoring spec), `floors`
 (gspec.floors/1, per-gene identity floors for reads + contigs), and `screen`
 (gspec.screen/1, per-database screening defaults). A trimmed fragment of
 `gspec schema report`:

@@ -7,8 +7,8 @@ then ``gspec typing result.tsv``.
 Covers the gspec.typing_result/1 calls (JSON + MD + TSV), the
 identity-floor gating over the folded best rows, the multi-scheme
 independence (one scheme ambiguous while another calls), fallback calls
-on no-hit files, the v1-document degradation to the ``default`` scheme
-key, the typed/untyped screen byte-identity (the purification pin: gene
+on no-hit files, the single-scheme document keying on its declared name,
+the typed/untyped screen byte-identity (the purification pin: gene
 screening is pure detection), the reads-mode availability of typed gene
 dbs, the build-time TYPING_UNKNOWN_GENE and rule-kind validation, and
 goldens at a pinned timestamp. The cluster-side typing suites live in
@@ -318,13 +318,13 @@ class TestTypingOutput:
             f" ambiguous: Toxin1 (1.0000), Toxin2 (1.0000) |"
         ) in output
 
-    def test_v1_document_types_under_the_default_scheme_key(
+    def test_single_scheme_document_types_under_its_name(
         self, tmp_path_factory: pytest.TempPathFactory, tmp_path: Path
     ) -> None:
-        """Given the same FASTA built with a typing/1 document, When typed,
-        Then the single scheme evaluates identically and the phenotypes
-        object keys on ``default``."""
-        datadir = tmp_path_factory.mktemp("v1")
+        """Given the same FASTA built with a single-scheme typing/2 document,
+        When typed, Then the scheme evaluates identically and the phenotypes
+        object keys on its declared name."""
+        datadir = tmp_path_factory.mktemp("single")
         result = runner.invoke(
             app,
             [
@@ -335,7 +335,7 @@ class TestTypingOutput:
                 "--datadir",
                 str(datadir),
                 "--typing",
-                str(DATA / "typing_markers_v1.json"),
+                str(DATA / "typing_markers.json"),
             ],
         )
         assert result.exit_code == 0, result.stderr

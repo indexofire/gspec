@@ -1,8 +1,8 @@
 """The minimap2 screening use-cases (docs/reads.md): ``--r1``/``--r2`` reads and
 positional assemblies via ``--aligner minimap2``.
 
-Split from screening.py so each use-case module stays under the 250 pure-LOC
-ceiling; screening.py keeps the blastn contig pipeline and shared helpers.
+Split from contigs.py so each use-case module stays under the 250 pure-LOC
+ceiling; contigs.py keeps the blastn contig pipeline and shared helpers.
 """
 
 from datetime import UTC, datetime
@@ -12,12 +12,14 @@ import click
 
 from gspec.cluster.kmerdb import read_kmerdb
 from gspec.db.bundled import resolve_screen_datadir
+from gspec.dbcodec import decode_seqid
 from gspec.errors import ensure_input_file, usage_fail
 from gspec.formats.md import render_reads2_markdown, render_reads_markdown
 from gspec.formats.reads_json import render_reads2_json, render_reads_json
 from gspec.formats.reads_tsv import reads_tsv_chunk, reads_tsv_preamble
 from gspec.screening.contigs import AlignerEnum, OutputFormat, find_database
 from gspec.screening.reads import (
+    GeneCoverage,
     ReadFileKind,
     ReadsParams,
     ReadsReport,
@@ -126,8 +128,6 @@ def _screen_lanes(
             " (use gspec screen -d NAME with positional FASTA)"
         )
     if database.kind == "cluster":
-        from gspec.cluster.kmerdb import read_kmerdb
-
         if read_kmerdb(database.path) is None:
             usage_fail(
                 "cluster databases are assembly-contig screening only;"
@@ -180,7 +180,7 @@ def _screen_lanes(
         relative_to=relative_to,
     )
     now = datetime.now(UTC)
-    reads2 = min_identity > 0.0 or min_mapq > 0 or min_relative_depth > 0.0
+    reads2 = min_identity > 0.0 or min_mapq > 0 or min_depth > 0.0 or min_relative_depth > 0.0
     relative = min_relative_depth > 0.0
     fmt = output_format if output_format is not None else OutputFormat.tsv
     if fmt is OutputFormat.tsv or fmt is OutputFormat.csv:
@@ -210,7 +210,6 @@ def _render_one_report(
     report: ReadsReport,
     db_name: str,
     min_breadth: float,
-    label: str,
     output_format: OutputFormat | None,
 ) -> str:
     """One sample's report in the requested format (the k-mer path's renderer)."""
@@ -253,13 +252,8 @@ def screen_reads_kmer(
         containment_to_identity,
         count_fastq_kmers,
         load_kmer_set,
-        read_kmerdb,
         set_hit_fraction,
     )
-    from gspec.db.bundled import resolve_screen_datadir
-    from gspec.dbcodec import decode_seqid
-    from gspec.screening.contigs import find_database
-    from gspec.screening.reads import GeneCoverage, ReadsReport
 
     db = find_database(resolve_screen_datadir(datadir, database), database, quiet=quiet)
     document = read_kmerdb(db.path)
@@ -343,7 +337,7 @@ def run_screen_reads(
             datadir,
             quiet=quiet,
         )
-        return _render_one_report(report, db_name, min_breadth, db_name, output_format)
+        return _render_one_report(report, db_name, min_breadth, output_format)
     lanes = _pair_read_lanes(r1, r2)
     for path in [r1_path for r1_path, _ in lanes] + [
         r2_path for _, r2_path in lanes if r2_path is not None

@@ -16,8 +16,8 @@ pixi run test
 ```
 
 External BLAST+, minimap2 and mash binaries arrive through the pixi environment.
-The optional `gseek` engine is covered by the default environment; legacy
-(`GSPEC_ENGINE=legacy`) is always available.
+The gseek alignment engine is a required Python dependency and is installed with
+the package and the pixi environment.
 
 ## Every change
 

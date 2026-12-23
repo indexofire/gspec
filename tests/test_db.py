@@ -1,5 +1,6 @@
 """Unit tests for database discovery and blastdbcmd output parsing (gspec.db.core)."""
 
+import hashlib
 from pathlib import Path
 
 import pytest
@@ -7,10 +8,10 @@ import pytest
 from gspec.db.core import (
     discover_databases,
     list_databases,
-    minimap2_target_names_safe,
     parse_blastdbcmd_info,
 )
 from gspec.errors import DatabaseError
+from gspec.records import Manifest, write_manifest
 
 # Captured verbatim from `blastdbcmd -info -db <fixture>/sequences` (BLAST+ 2.17,
 # tab-indented, "Longest sequence" sharing the Date line is authentic).
@@ -57,21 +58,22 @@ def test_parse_prot_sample() -> None:
     assert info.date == "2026-Jan-05"
 
 
-def test_minimap2_target_names_safe_respects_the_index_limit(tmp_path: Path) -> None:
-    """Given target names at/below and above minimap2's 255-character .mmi
-    limit, When checked, Then only the short-name FASTA is index-safe (the
-    long-name DB must keep using the FASTA target to preserve PAF ids)."""
-    short = tmp_path / "short.fa"
-    short.write_text(f">{'a' * 255}\nACGT\n", encoding="utf-8")
-    long = tmp_path / "long.fa"
-    long.write_text(f">{'a' * 256}\nACGT\n", encoding="utf-8")
-    assert minimap2_target_names_safe(short) is True
-    assert minimap2_target_names_safe(long) is False
-
-
-def write_sequences(db_dir: Path, content: str = ">s\nACGT\n") -> Path:
+def write_sequences(db_dir: Path, content: str = ">s\nACGT\n", *, manifest: bool = True) -> Path:
     db_dir.mkdir(parents=True)
-    (db_dir / "sequences").write_text(content, encoding="utf-8")
+    sequences = db_dir / "sequences"
+    sequences.write_text(content, encoding="utf-8")
+    if manifest:
+        write_manifest(
+            Manifest(
+                name=db_dir.name,
+                source_urls=(),
+                fetched_at="2026-01-01T00:00:00Z",
+                sha256=hashlib.sha256(sequences.read_bytes()).hexdigest(),
+                n_records=sum(1 for line in content.splitlines() if line.startswith(">")),
+                dbtype="nucl",
+            ),
+            db_dir / "gspec-manifest.json",
+        )
     return db_dir
 
 
@@ -87,6 +89,14 @@ def test_discover_databases_finds_only_dirs_with_sequences_file(tmp_path: Path) 
     assert [db.name for db in dbs] == ["aaa"]
     assert dbs[0].path == aaa
     assert dbs[0].sequences_path == aaa / "sequences"
+
+
+def test_discover_databases_ignores_manifestless_dirs(tmp_path: Path) -> None:
+    """Given a directory holding only sequences (no gspec manifest), When
+    discovered, Then it is ignored."""
+    write_sequences(tmp_path / "legacy", manifest=False)
+    write_sequences(tmp_path / "current")
+    assert [db.name for db in discover_databases(tmp_path)] == ["current"]
 
 
 def test_discover_databases_sorted_by_name(tmp_path: Path) -> None:

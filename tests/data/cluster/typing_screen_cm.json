@@ -1,22 +1,50 @@
 {
-  "schema": "gspec.typing/1",
-  "rules": [
+  "schema": "gspec.typing/2",
+  "schemes": [
     {
-      "model": "cluster_match",
-      "phenotype": "KL101-like",
-      "coverage": {"weight": 0.5, "floor": 90.0},
-      "identity": {"weight": 0.3, "floor": 95.0},
-      "key_genes": {"weight": 0.2, "genes": ["wzx", "manC"]}
-    },
-    {
-      "model": "cluster_match",
-      "phenotype": "KL102-like",
-      "coverage": {"weight": 0.5, "floor": 90.0},
-      "identity": {"weight": 0.3, "floor": 95.0},
-      "key_genes": {"weight": 0.2, "genes": ["orfX"]}
+      "name": "default",
+      "rules": [
+        {
+          "model": "cluster_match",
+          "phenotype": "KL101-like",
+          "coverage": {
+            "weight": 0.5,
+            "floor": 90.0
+          },
+          "identity": {
+            "weight": 0.3,
+            "floor": 95.0
+          },
+          "key_genes": {
+            "weight": 0.2,
+            "genes": [
+              "wzx",
+              "manC"
+            ]
+          }
+        },
+        {
+          "model": "cluster_match",
+          "phenotype": "KL102-like",
+          "coverage": {
+            "weight": 0.5,
+            "floor": 90.0
+          },
+          "identity": {
+            "weight": 0.3,
+            "floor": 95.0
+          },
+          "key_genes": {
+            "weight": 0.2,
+            "genes": [
+              "orfX"
+            ]
+          }
+        }
+      ],
+      "cutoff": 0.9,
+      "ambiguity_margin": 0.05,
+      "fallback": "unknown"
     }
-  ],
-  "cutoff": 0.9,
-  "ambiguity_margin": 0.05,
-  "fallback": "unknown"
+  ]
 }

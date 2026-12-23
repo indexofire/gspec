@@ -1,11 +1,11 @@
 """The blastn contig-screening use-case plus helpers shared by both engines.
 
 The minimap2 engine use-cases (--r1/--r2 reads, --aligner minimap2 assemblies)
-live in screening_reads.py; the cluster engine's orchestration and db-kind
-guards live in screening_cluster.py (stage-3 split, both under the LOC
-ceiling); this module keeps the abricate-parity contig pipeline, the shared
-database lookup, and the run_screen dispatcher. OutputFormat/AlignerEnum are
-imported from gspec.engines so every screening surface sees the same enums.
+live in :mod:`gspec.screening.reads_run`; the cluster engine's orchestration
+and db-kind guards live in :mod:`gspec.screening.cluster`; this module keeps
+the contig pipeline, the shared database lookup, and the ``run_screen``
+dispatcher. OutputFormat/AlignerEnum are imported from gspec.engines so every
+screening surface sees the same enums.
 """
 
 from collections.abc import Iterator
@@ -105,6 +105,7 @@ class ScreenTask:
     library: SketchLibrary | None
     neighbours: int
     threads: int
+    compat_abricate: bool = False
 
 
 def screen_task(task: ScreenTask) -> Report:
@@ -118,7 +119,10 @@ def screen_task(task: ScreenTask) -> Report:
         dbtype=task.dbtype,
         debug=task.debug,
         merge_fragments=task.merge_fragments,
+        compat_abricate=task.compat_abricate,
     )
+    if task.compat_abricate:
+        return report
     return whole_genome.annotate(
         report,
         task.database,
@@ -159,7 +163,6 @@ def _resolve_inputs(files: list[Path] | None, fofn: Path | None) -> list[Path]:
 
 def run_composite_screen(
     inputs: list[Path],
-    db_name: str,
     document_path: Path,
     *,
     datadir: Path | None,
@@ -319,6 +322,7 @@ def run_screen(
     mash_library: Path | None = None,
     no_mash: bool = False,
     mash_neighbours: int | None = None,
+    compat_abricate: bool = False,
 ) -> str:
     """Screen each input file in order and render; returns the full output
     for the caller to echo (MCP contract), and when ``emit`` is given also
@@ -333,20 +337,35 @@ def run_screen(
     ``blastdbcmd -info``) fire once up front, so MISSING_DEPENDENCY and
     DATABASE_NOT_INDEXED errors precede any "Processing:" stderr lines.
     ``merge_fragments`` is the opt-in cross-contig gene-fragment merge
-    (gspec extension; default off keeps abricate parity). ``coverage``/
-    ``dedup``/``min_aligned_len`` are the ``gspec.screen/2`` evidence-model
-    knobs (defaults reproduce the abricate-parity single-HSP fold).
+    (gspec extension; default off). ``coverage``/``dedup``/``min_aligned_len``
+    are the ``gspec.screen/2`` evidence-model knobs; ``compat_abricate``
+    opts into the frozen legacy table/quirks (gene-DB contig tsv/csv only).
 
     A cluster-kind database dispatches to the minimap2 cluster engine
     (gspec.cluster) after the kind guards: gene-engine flags on a cluster
     db and cluster flags on a gene db are usage errors; the gene path below
-    the dispatch is byte-identical to the pre-cluster behavior.
+    the dispatch keeps the gene-path behavior unchanged.
     """
     inputs = _resolve_inputs(files, fofn)
     # A caller that already resolved the database (composite stages) keeps it:
     # re-resolving by name would look for a panel under the datadir.
     if database is None:
         database = find_database(resolve_screen_datadir(datadir, db_name), db_name, quiet=quiet)
+    if compat_abricate:
+        if database.kind != "gene":
+            usage_fail("--compat abricate applies to gene databases only")
+        if output_format not in (OutputFormat.tsv, OutputFormat.csv):
+            usage_fail("--compat abricate supports --format tsv or csv only")
+        if merge_fragments:
+            usage_fail("--merge-fragments is not available with --compat abricate")
+        if mash_library is not None or mash_neighbours is not None:
+            usage_fail("--mash-library/--mash-neighbours are not available with --compat abricate")
+        coverage = "best_hsp"
+        dedup = "query"
+        min_aligned_len = None
+        allele_sketch = False
+        blast_task = "blastn"
+        blast_word_size = None
     if database.kind == "composite":
         _reject_database_flags_for_composite(
             db_name,
@@ -369,7 +388,6 @@ def run_screen(
         )
         return run_composite_screen(
             inputs,
-            db_name,
             database.document_path or (database.path / DOCUMENT_FILENAME),
             datadir=datadir,
             threads=threads,
@@ -422,16 +440,22 @@ def run_screen(
     )
     ensure_blast()
     dbtype = db.blast_db_info(database.sequences_path).dbtype
-    _warm_caches(database, params)
+    if not compat_abricate:
+        _warm_caches(database, params)
     warn_oversubscription(jobs, threads, quiet=quiet)
-    library = find_sketch_library(database, mash_library, enabled=not no_mash)
+    library = (
+        None
+        if compat_abricate
+        else find_sketch_library(database, mash_library, enabled=not no_mash)
+    )
     top = DEFAULT_NEIGHBOURS
-    if mash_neighbours is not None:
-        top = mash_neighbours
-    else:
-        declared = screen_defaults(database)
-        if declared is not None and declared.contigs.mash_neighbours is not None:
-            top = declared.contigs.mash_neighbours
+    if not compat_abricate:
+        if mash_neighbours is not None:
+            top = mash_neighbours
+        else:
+            declared = screen_defaults(database)
+            if declared is not None and declared.contigs.mash_neighbours is not None:
+                top = declared.contigs.mash_neighbours
     if library is not None and not quiet:
         click.echo(
             f"mash prescreen: {library.name} ({len(library.labels)} labelled sketches),"
@@ -441,6 +465,8 @@ def run_screen(
 
     def annotate(report: Report) -> Report:
         """The whole-genome evidence beside the gene hits: subspecies, neighbours."""
+        if compat_abricate:
+            return report
         return whole_genome.annotate(report, database, library, neighbours=top, threads=threads)
 
     def screen_one(path: Path) -> Report:
@@ -450,14 +476,20 @@ def run_screen(
         elif not quiet:
             click.echo(f"Processing: {path}", err=True)
         report = screen_file(
-            path, database, params, dbtype=dbtype, debug=debug, merge_fragments=merge_fragments
+            path,
+            database,
+            params,
+            dbtype=dbtype,
+            debug=debug,
+            merge_fragments=merge_fragments,
+            compat_abricate=compat_abricate,
         )
         report = annotate(report)
         if task_id is None and not quiet:
             click.echo(f"Found {len(report.hits)} genes in {path}", err=True)
         return report
 
-    batch_reports: list[Report] | None = None
+    batch_reports: Iterator[Report] | None = None
     batch_checked = False
 
     def iter_reports() -> Iterator[Report]:
@@ -476,10 +508,16 @@ def run_screen(
                 library=library,
                 neighbours=top,
                 threads=threads,
+                compat_abricate=compat_abricate,
             )
         if batch_reports is not None:
-            # the batch workers annotated as they folded
-            for report in batch_reports:
+            # the batch workers annotated as they folded; notes stay in input
+            # order once their reports arrive
+            notes = task_id is None and not quiet
+            for path, report in zip(inputs, batch_reports, strict=True):
+                if notes:
+                    click.echo(f"Processing: {path}", err=True)
+                    click.echo(f"Found {len(report.hits)} genes in {path}", err=True)
                 bar.advance()
                 yield report
             return
@@ -495,6 +533,7 @@ def run_screen(
                     library=library,
                     neighbours=top,
                     threads=threads,
+                    compat_abricate=compat_abricate,
                 )
                 for path in inputs
             ]

@@ -238,7 +238,7 @@ Two hard constraints by kind:
 - A **gene database** evaluates `weighted_genes`, `exact_set` and `best_hit` rules only (no
   loci exist to feed `cluster_match`/`learned_linear`).
 - A **cluster database** renders one of two contracts, picked by scheme count: a document
-  with exactly **one** scheme (a `gspec.typing/1` document included) renders the
+  with exactly **one** scheme (a single-scheme `gspec.typing/2` or `/3` document) renders the
   byte-frozen `gspec.cluster/1` — one phenotype slot per file, `best.phenotype` — while a
   document with **more than one** scheme renders `gspec.cluster/2`: every scheme is called
   (schemes evaluate even without a best-locus call, so fallbacks always render), each file

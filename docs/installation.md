@@ -72,11 +72,12 @@ $ gspec --version --json
 {"schema":"gspec.version/1","name":"gspec","version":"0.10.0"}
 ```
 
-## Optional gseek engine
+## gseek alignment engine
 
-On Python >= 3.12, `pip install "gspec[gseek]"` enables
-`GSPEC_ENGINE=gseek|shadow`; the pixi `default` environment (which enables the `py312` feature) includes
-gseek; `py312` is the 3.12 baseline feature, not a separate environment. See [gseek engine](gseek-engine.md).
+Alignment runs through [gseek](https://github.com/indexofire/gseek), a required Python
+dependency installed automatically with `pip install gspec` (and by the pixi/conda
+environments). There is no engine switch; `GSPEC_READS_ALIGNER` can still select
+`bwa-mem2` or `bowtie2` for reads mode. See [gseek engine](gseek-engine.md).
 
 ## External binaries
 

@@ -7,6 +7,8 @@ formats/json.py, is the cycle-free single home. Insertion order is part of the
 public surface (``gspec schema`` unknown-name message iterates it).
 """
 
+import json
+
 from pydantic import BaseModel
 
 from gspec.cluster.gbfeatures import FeaturesDocument
@@ -14,7 +16,7 @@ from gspec.db.info_ops import DbInfoDocument
 from gspec.db.ops import DatadirDocument, DbListDocument
 from gspec.db.query_ops import DbOutdatedDocument
 from gspec.db.setup_ops import DbSetupDocument
-from gspec.errors import ErrorEnvelope
+from gspec.errors import ErrorEnvelope, usage_fail
 from gspec.formats.cluster import ClusterDocument
 from gspec.formats.cluster2 import Cluster2Document
 from gspec.formats.composite_result import CompositeResultDocument
@@ -51,3 +53,11 @@ SCHEMA_MODELS: dict[str, type[BaseModel]] = {
     "screen": ScreenDefaults,
     "serotype": SerotypeDocument,
 }
+
+
+def schema_json(name: str) -> str:
+    """The pretty-printed JSON Schema for one registered document, or USAGE_ERROR."""
+    model = SCHEMA_MODELS.get(name)
+    if model is None:
+        usage_fail(f"unknown schema name: {name} (choose from: {', '.join(SCHEMA_MODELS)})")
+    return json.dumps(model.model_json_schema(by_alias=True), indent=2)

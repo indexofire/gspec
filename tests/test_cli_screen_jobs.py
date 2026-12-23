@@ -1,6 +1,7 @@
 """Integration tests: --jobs parallel screening (gspec extension) — input-order
 stdout, threads determinism, and validation, over the real pipeline on tinyamr."""
 
+import gzip
 import json
 import os
 import shutil
@@ -38,44 +39,62 @@ def screen(datadir: Path, *extra: str) -> Result:
 
 
 @pytest.mark.skipif(not batch_supported(), reason="gseek batch API unavailable")
-def test_gseek_batch_stdout_matches_legacy(datadir: Path) -> None:
+def test_gseek_batch_stdout_matches_per_file(
+    datadir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Given several FASTA inputs, When gseek's batch path screens them, Then
-    stdout is byte-identical to the legacy per-file path (batch only changes
+    stdout is byte-identical to the per-file gseek path (batch only changes
     execution, not the report)."""
     files = [str(path) for path in SIX_FILES]
-    legacy = runner.invoke(
-        app,
-        ["screen", "--db", "tinyamr", "--datadir", str(datadir), "--nopath", *files],
-        env={"GSPEC_ENGINE": "legacy"},
-    )
-    batch = runner.invoke(
-        app,
-        ["screen", "--db", "tinyamr", "--datadir", str(datadir), "--nopath", *files],
-        env={"GSPEC_ENGINE": "gseek"},
-    )
-    assert legacy.exit_code == 0, legacy.stderr
+    args = ["screen", "--db", "tinyamr", "--datadir", str(datadir), "--nopath", "--jobs", "2"]
+    batch = runner.invoke(app, [*args, *files])
+    monkeypatch.setattr("gspec.screening.batch.batch_supported", lambda: False)
+    per_file = runner.invoke(app, [*args, *files])
     assert batch.exit_code == 0, batch.stderr
-    assert batch.stdout == legacy.stdout
+    assert per_file.exit_code == 0, per_file.stderr
+    assert batch.stdout == per_file.stdout
 
 
 @pytest.mark.skipif(not batch_supported(), reason="gseek batch API unavailable")
-def test_gseek_batch_jobs_4_stdout_matches_legacy(datadir: Path) -> None:
+def test_gseek_batch_jobs_4_stdout_matches_per_file(
+    datadir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Given --jobs 4, When the gseek batch path splits inputs into chunks,
-    Then stdout still matches legacy in input order."""
+    Then stdout still matches the per-file gseek path in input order."""
     files = [str(path) for path in SIX_FILES]
-    legacy = runner.invoke(
-        app,
-        ["screen", "--db", "tinyamr", "--datadir", str(datadir), "--nopath", "--jobs", "4", *files],
-        env={"GSPEC_ENGINE": "legacy"},
-    )
-    batch = runner.invoke(
-        app,
-        ["screen", "--db", "tinyamr", "--datadir", str(datadir), "--nopath", "--jobs", "4", *files],
-        env={"GSPEC_ENGINE": "gseek"},
-    )
-    assert legacy.exit_code == 0, legacy.stderr
+    args = ["screen", "--db", "tinyamr", "--datadir", str(datadir), "--nopath", "--jobs", "4"]
+    batch = runner.invoke(app, [*args, *files])
+    monkeypatch.setattr("gspec.screening.batch.batch_supported", lambda: False)
+    per_file = runner.invoke(app, [*args, *files])
     assert batch.exit_code == 0, batch.stderr
-    assert batch.stdout == legacy.stdout
+    assert per_file.exit_code == 0, per_file.stderr
+    assert batch.stdout == per_file.stdout
+
+
+def test_jobs_2_corrupt_gzip_in_batch_is_invalid_input(datadir: Path, tmp_path: Path) -> None:
+    """Given --jobs 2 and a truncated .fa.gz among FASTA inputs, When the batch
+    worker rejects it, Then the typed INVALID_INPUT error survives the process
+    boundary and exits 5."""
+    blob = gzip.compress((CONTIGS / "full.fa").read_bytes())
+    truncated = tmp_path / "truncated.fa.gz"
+    truncated.write_bytes(blob[: len(blob) * 3 // 5])
+    result = runner.invoke(
+        app,
+        [
+            "screen",
+            str(CONTIGS / "full.fa"),
+            str(truncated),
+            "--db",
+            "tinyamr",
+            "--datadir",
+            str(datadir),
+            "--jobs",
+            "2",
+            "--quiet",
+        ],
+    )
+    assert result.exit_code == 5
+    assert json.loads(result.stderr.splitlines()[-1])["code"] == "INVALID_INPUT"
 
 
 def test_jobs_4_stdout_identical_to_jobs_1(datadir: Path) -> None:

@@ -10,10 +10,10 @@ alleles) — repeated on each of the FILE's scheme rows so every call is
 auditable against the hits that drove it. Ambiguous calls render ``-`` and
 carry the candidate pair in NOTES; JSON keeps the full
 :class:`gspec.typing.results.SchemeCall` objects plus the additive
-``genes`` list, the additive shape the inline engine produced before
-designation moved to the command.
+``genes`` list, matching the two-stage designation contract.
 """
 
+import re
 from collections.abc import Iterable, Sequence
 from datetime import datetime
 from typing import Literal, NamedTuple
@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from gspec.formats.csvutil import delimited_line
 from gspec.formats.json import ToolDocument, utc_timestamp
-from gspec.formats.md import frontmatter, md_row, md_table_head, yaml_scalar
+from gspec.formats.md import frontmatter, md_table, yaml_scalar
 from gspec.typing.results import PhenotypeScore, SchemeCall
 
 COLUMNS = (
@@ -94,8 +94,6 @@ _ANSI_RESET = "\x1b[24m"
 
 def _ansi_formula(formula: str) -> str:
     """Render ``_n_`` lysogenic notation as ANSI-underlined ``n`` for TTY."""
-    import re
-
     return re.sub(r"_([^_]+)_", _ANSI_UNDERLINE + r"\1" + _ANSI_RESET, formula)
 
 
@@ -182,8 +180,10 @@ def render_typing_md(
             f"files: {len(files)}",
         ),
     )
-    lines += ["# gspec typing results", "", *md_table_head(COLUMNS)]
-    for result in files:
-        for scheme, call in result.phenotypes.items():
-            lines.append(md_row(typing_row(result, scheme, call)))
+    rows = [
+        typing_row(result, scheme, call)
+        for result in files
+        for scheme, call in result.phenotypes.items()
+    ]
+    lines += ["# gspec typing results", "", *md_table(COLUMNS, rows)]
     return "\n".join(lines) + "\n"

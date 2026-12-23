@@ -212,6 +212,21 @@ _SOURCE_URL = (
     "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
     "?db=nuccore&id=" + ",".join(_ACCESSIONS) + "&rettype=gb&retmode=text"
 )
+_FETCH_FILENAME = "efetch.fcgi"
+
+
+def preprocess(workdir: Path) -> Path:
+    """Rename NCBI's ``efetch.fcgi`` response to a parser-visible ``.gbk``.
+
+    The cluster pipeline dispatches by suffix (``.gbk``/``.gff``); without
+    the rename the downloaded GenBank batch is skipped and only the committed
+    ompW control locus reaches typing validation.
+    """
+    source = workdir / _FETCH_FILENAME
+    target = workdir / "vch_oagc.gbk"
+    source.replace(target)
+    return target
+
 
 PROVIDER = ClusterProvider(
     name="vch_oagc",
@@ -229,6 +244,7 @@ PROVIDER = ClusterProvider(
     ),
     typing=_ASSETS / "typing.json",
     extra_sources=(_ASSETS / "control.gbk",),
+    preprocess=preprocess,
     guidance=DbGuidance(
         references=(
             DbReference(

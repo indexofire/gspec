@@ -24,6 +24,7 @@ from gspec.cli import app
 from gspec.cluster.core import ClusterParams, ClusterReport, load_features, screen_cluster_file
 from gspec.cluster.gbfeatures import FeaturesDocument
 from gspec.db.core import Database, make_blast_db
+from gspec.dbcodec import encode_seqid
 from gspec.fasta import iter_fasta
 from gspec.formats.cluster_md import cluster_md_file_chunk, cluster_md_head, render_cluster_md
 from gspec.formats.md import md_report_chunk, md_report_preamble, render_markdown
@@ -40,7 +41,7 @@ GOLDEN = Path(__file__).parent / "golden"
 MULTI_FILES = ("full.fa", "gap.fa", "none.fa", "sort.fa")
 PINNED_NOW = datetime(2026, 9, 17, 12, 0, 0, tzinfo=UTC)
 PARAMS = ScreeningParams(db="tinyamr")
-TET_ID = "tinyamr~~~tetA~~~NC_000913.3:100-900~~~TETRACYCLINE"
+TET_ID = encode_seqid("tinyamr", "tetA", "NC_000913.3:100-900", ["TETRACYCLINE"])
 
 runner = CliRunner()
 
@@ -246,9 +247,16 @@ def test_file1_emits_before_slow_file2_completes(
         dbtype: Literal["nucl", "prot"],
         debug: bool = False,
         merge_fragments: bool = False,
+        compat_abricate: bool = False,
     ) -> Report:
         report = real(
-            query, database, params, dbtype=dbtype, debug=debug, merge_fragments=merge_fragments
+            query,
+            database,
+            params,
+            dbtype=dbtype,
+            debug=debug,
+            merge_fragments=merge_fragments,
+            compat_abricate=compat_abricate,
         )
         if query.name == "gap.fa":
             time.sleep(0.4)
@@ -256,6 +264,7 @@ def test_file1_emits_before_slow_file2_completes(
         return report
 
     monkeypatch.setattr(screening, "screen_file", slow_then_record)
+    monkeypatch.setattr("gspec.screening.batch.batch_supported", lambda: False)
     # the slowdown is a patch of this process: keep --jobs in-process to see it
     monkeypatch.setenv("GSPEC_JOBS_WORKERS", "threads")
     stamps: list[tuple[str, float]] = []
@@ -333,9 +342,16 @@ def test_file1_emits_before_slow_file2_completes_across_formats(
         dbtype: Literal["nucl", "prot"],
         debug: bool = False,
         merge_fragments: bool = False,
+        compat_abricate: bool = False,
     ) -> Report:
         report = real(
-            query, database, params, dbtype=dbtype, debug=debug, merge_fragments=merge_fragments
+            query,
+            database,
+            params,
+            dbtype=dbtype,
+            debug=debug,
+            merge_fragments=merge_fragments,
+            compat_abricate=compat_abricate,
         )
         if query.name == "gap.fa":
             time.sleep(0.4)
@@ -343,6 +359,7 @@ def test_file1_emits_before_slow_file2_completes_across_formats(
         return report
 
     monkeypatch.setattr(screening, "screen_file", slow_then_record)
+    monkeypatch.setattr("gspec.screening.batch.batch_supported", lambda: False)
     # the slowdown is a patch of this process: keep --jobs in-process to see it
     monkeypatch.setenv("GSPEC_JOBS_WORKERS", "threads")
     stamps: list[tuple[str, float]] = []

@@ -10,6 +10,7 @@ none of them installed.
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -99,6 +100,19 @@ def test_a_composite_is_discovered_as_a_database(tmp_path: Path, datadir: Path) 
     assert kinds == {"demo": "composite", "panel_a": "gene"}
     composite = next(d for d in discover_databases(datadir) if d.name == "demo")
     assert composite.document_path == composite.document_path
+
+
+def test_composite_names_ignores_txn_and_manifestless_dirs(tmp_path: Path, datadir: Path) -> None:
+    """Transaction leftovers and manifest-less composites are not discovered."""
+    build_composite(_document(tmp_path), datadir)
+    hidden = datadir / ".gspec-txn.build.demo.dead"
+    hidden.mkdir()
+    shutil.copy2(datadir / "demo" / "composite.json", hidden / "composite.json")
+    stray = datadir / "stray"
+    stray.mkdir()
+    shutil.copy2(datadir / "demo" / "composite.json", stray / "composite.json")
+
+    assert composite_names(datadir) == ("demo",)
 
 
 def test_build_rejects_a_missing_panel(tmp_path: Path, datadir: Path) -> None:

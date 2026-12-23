@@ -140,7 +140,7 @@ to the wildcard path only.
 | `--min-breadth` | float | `90.0` | Minimum %breadth for presence. |
 | `--min-identity` | float | `0.0` (off) | Minimum %identity per alignment (0–100); any nonzero value turns on [gspec.reads/2](#filtering-alignments-by-identity-and-mapq-gspecreads2) filtering. |
 | `--min-mapq` | int | `0` (off) | Minimum MAPQ per alignment; any nonzero value turns on gspec.reads/2 filtering. |
-| `--min-depth` | float | `0.0` (off) | Minimum mean depth for presence. |
+| `--min-depth` | float | `0.0` (off) | Minimum mean depth for presence; any nonzero value turns on gspec.reads/2 filtering. |
 | `--min-relative-depth` | float | `0.0` (off) | Minimum gene:control mean-depth ratio (0..1); see [relative-depth gate](#relative-depth). |
 | `--relative-to` | str | `lpxA` | Control gene for `--min-relative-depth`. |
 | `--db` | str | required | Database to screen against (datadir subdir). No default — pick one explicitly (`gspec db list`). |
@@ -148,7 +148,7 @@ to the wildcard path only.
 | `--threads` | int | `1` | minimap2 worker threads. |
 | `--jobs` | int | `1` | Wildcard path only: screen N samples concurrently (`--r1`/`--r2` rejects it). Output order is always sample order. |
 | `--quiet` | flag | off | Silence stderr diagnostics (including the assembly-FASTA note). |
-| `--debug` | flag | off | Verbose stderr diagnostics; echoes the minimap2 command line. |
+| `--debug` | flag | off | Verbose stderr diagnostics; echoes gseek minimap2 parameters (preset, cs, pairing). |
 | `--format` | tsv\|csv\|json\|md | `tsv` | Output format. Reads default to the streaming tsv table (csv = comma spelling) on every path; `--format json` is the agent's single `gspec.reads/1`(+`/2`) document, `--format md` the Markdown form. |
 
 `--minid` and `--mincov` do NOT apply to reads mode. Without depth gating, presence is decided by breadth (and the optional identity/MAPQ/database floors); `--min-depth` and `--min-relative-depth` add the abundance gate. Database-side defaults can fill `--min-identity`, `--min-mapq`, `--min-depth`, and the relative-depth controls (see [databases.md](./databases.md#screenjson)).
@@ -169,10 +169,10 @@ FASTQ; set it for long reads or mapping quality suffers.
 
 ## Aligner
 
-Reads are aligned with minimap2. `GSPEC_READS_ALIGNER=bwa-mem2` or `bowtie2` selects a
-short-read aligner instead; both run through the optional gseek engine
-(`GSPEC_ENGINE=gseek`) and ignore `--read-type`. Gene calls, metrics and output are the
-same; see [gseek engine](./gseek-engine.md#short-read-aligners-for-reads-mode).
+Reads are aligned with minimap2 through gseek. `GSPEC_READS_ALIGNER=bwa-mem2` or
+`bowtie2` selects a short-read aligner instead; it runs through the same gseek engine and
+ignores `--read-type`. Gene calls, metrics and output are the same; see
+[gseek engine](./gseek-engine.md#short-read-aligners-for-reads-mode).
 
 ## Metrics
 
@@ -245,12 +245,13 @@ reads over-call nearly everything). `--min-identity` and `--min-mapq` are the op
 - Both filters run after the primary-only rule and before aggregation; breadth, depth and
   `reads_mapped` are computed over the surviving alignments only. Genes that lose every
   alignment drop out of the output entirely.
-- With both thresholds off, nothing changes: the run stays `gspec.reads/1`, byte-identical,
-  and the minimap2 invocation is untouched. Any nonzero value switches the output to the
-  **`gspec.reads/2`** document — same shape, plus `params.min_identity` / `params.min_mapq`
-  and a per-gene `mean_identity_pct` (alignment-length-weighted mean identity of the kept
-  alignments). Introspect it with `gspec schema reads2`. Under `--format md` the frontmatter
-  gains the two thresholds and each gene row gains an `Identity%` column.
+- With all filter thresholds off, nothing changes: the run stays `gspec.reads/1`,
+  byte-identical, and the minimap2 invocation is untouched. Any nonzero `--min-identity`,
+  `--min-mapq`, `--min-depth` or `--min-relative-depth` switches the output to the
+  **`gspec.reads/2`** document — same shape, plus the filter params and a per-gene
+  `mean_identity_pct` (alignment-length-weighted mean identity of the kept alignments).
+  Introspect it with `gspec schema reads2`. Under `--format md` the frontmatter gains the
+  active thresholds and each gene row gains an `Identity%` column.
 - One subtlety: the `/2` invocation passes minimap2 `--cs` (the only PAF-side flag that emits
   `NM:i:`), and minimap2's emitted spans can differ slightly between the two geometries —
   expect small breadth differences between an unfiltered `/1` run and a filtered `/2` run of

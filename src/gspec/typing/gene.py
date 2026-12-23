@@ -5,11 +5,11 @@ designates samples through the two-stage pipeline: ``gspec screen -o
 result.tsv`` detects the genes, then ``gspec typing result.tsv`` (the
 use-case in gspec.typing.ops) folds each FILE's rows into one present
 GeneCall per gene name and scores them here — for every scheme, each
-weighted_genes/exact_set rule scores over that gene presence, and the
-decision layer produces one :class:`SchemeCall` per scheme name, rendered
-as gspec.typing_result/1. The cluster path keeps its integrated typing
-(gspec.cluster/1's best.phenotype): a locus db has no screen TSV to
-re-read, so its designation rides the screen itself.
+supported rule (``weighted_genes``, ``exact_set``, ``best_hit``) scores over
+that gene presence, and the decision layer produces one :class:`SchemeCall`
+per scheme name, rendered as gspec.typing_result/1. The cluster path keeps
+its integrated typing (gspec.cluster/1's best.phenotype): a locus db has no
+screen TSV to re-read, so its designation rides the screen itself.
 
 Stage-2 primitives on this path: ``exact_set`` rules (Doumith/Shigella
 marker tables), the scheme-level ``control_gene`` gate and
@@ -21,8 +21,9 @@ Feature extraction: a gene counts as present for a rule when its best row
 (a hit already cleared the run's minid/mincov filters) clears the rule's
 identity_floor — the cluster path's floor semantics, reused verbatim.
 Unknown gene references fail at BUILD time (TYPING_UNKNOWN_GENE, the
-cluster precedent); gene-kind documents may hold weighted_genes and
-exact_set rules only — cluster_match and learned_linear need loci
+cluster precedent); gene-kind documents support ``weighted_genes``,
+``exact_set`` and ``best_hit`` rules — ``cluster_match`` and
+``learned_linear`` need loci
 (TYPING_MALFORMED).
 """
 

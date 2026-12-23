@@ -30,6 +30,7 @@ from gspec.align.sketch import allele_sketches, end_kmers, phase_affinity
 from gspec.cluster.core import GeneCall
 from gspec.db.core import Database
 from gspec.fasta import iter_fasta
+from gspec.tables import STDIN_LABEL
 from gspec.typing.input import FileGeneCalls
 
 _PHASE_PREFIXES = ("h1_", "h2_")
@@ -79,7 +80,7 @@ def annotate_phase_calls(entry: FileGeneCalls, database: Database) -> FileGeneCa
     if not contested or not any(_needs_phase(entry.calls[gene]) for gene in contested):
         return entry
     index = allele_sketches(database.path)
-    if index is None or entry.file in {"-", ""}:
+    if index is None or entry.file == STDIN_LABEL:
         return entry
     genome = Path(entry.file)
     if not genome.is_file():

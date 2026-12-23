@@ -1,10 +1,11 @@
-"""abricate-byte-compatible TSV/CSV rendering of Reports (SPEC.md §5).
+"""15-column abricate-shaped TSV/CSV rendering of Reports (SPEC.md §5).
 
-The 15-column abricate table is the frozen parity surface and the only
-report table: typed gene databases screen byte-identically to untyped
-ones (designation is the ``gspec typing`` command's job). The cluster
-TSV's typed-only PHENOTYPE column (formats.cluster) is the cluster-side
-exception — locus databases have no re-readable screen table.
+The 15-column table is the default report shape; byte-for-byte abricate parity
+is opt-in via ``screen --compat abricate``. Typed gene databases screen
+byte-identically to untyped ones (designation is the ``gspec typing``
+command's job). The cluster TSV's typed-only PHENOTYPE column
+(formats.cluster) is the cluster-side exception — locus databases have no
+re-readable screen table.
 """
 
 from collections.abc import Iterable

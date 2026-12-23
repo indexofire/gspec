@@ -1,155 +1,101 @@
-# gseek engine (optional)
+# gseek alignment engine
 
-gspec can route its alignment subprocesses through
-[gseek](https://github.com/indexofire/gseek), but the existing subprocess
-implementation remains the default and is always available.
+gseek is gspec's sole alignment engine. Every BLAST, minimap2 and reads-mode alignment is
+planned and parsed through [gseek](https://github.com/indexofire/gseek), a required runtime
+dependency (`gseek>=0.10.6`) installed with `pip install gspec`. The `GSPEC_ENGINE` switch
+and the former legacy/shadow paths have been removed; setting `GSPEC_ENGINE` no longer
+selects an implementation.
 
-## Switch
+External binaries — BLAST+ (`blastn`, `blastx`, `makeblastdb`, `blastdbcmd`), `minimap2`
+and `mash` — are still required on `PATH`: gseek plans and invokes them for gspec. Database
+building, typing, formats, MCP, and the CLI/output contracts remain gspec's own code.
 
-```bash
-GSPEC_ENGINE=legacy   # default: existing blastn/blastx/minimap2 calls
-GSPEC_ENGINE=gseek    # gseek plans and parses the same alignments
-GSPEC_ENGINE=shadow   # run both, log coarse differences, return legacy
-```
+## What runs through gseek
 
-`GSPEC_ENGINE` is read per call. An unknown value fails before any alignment
-runs. `shadow` is a verification mode, not a third production path: it always
-returns the legacy result.
+| Path | gseek call |
+| --- | --- |
+| Contig screening BLAST | `gseek.align(backend="blast")` |
+| Protein screening | `gseek.align(backend="blast", task="blastx-fast")` |
+| Reads screening | streaming `gseek.iter_align(backend="minimap2")`, else `gseek.align` |
+| Reads screening, short-read aligner (`GSPEC_READS_ALIGNER`) | `gseek.align(backend="bwa-mem2"\|"bowtie2")` |
+| Cluster screening | `gseek` minimap2 with `preset="asm20"` and `cs=True` |
+| Multi-file FASTA screens with `--jobs > 1` | `gseek.align_many` per genome in worker processes |
 
-## What is routed
+For gene BLAST, gspec passes the search the panel asked for in `screen.json`:
 
-| Path | legacy | gseek |
-| --- | --- | --- |
-| Contig screening BLAST | `blastn`/`blastx` + tabular parser | `gseek.align(backend="blast")` |
-| Protein screening | `blastx -task blastx-fast` | `gseek.align(backend="blast", task="blastx-fast")` |
-| Reads screening | streaming `minimap2` PAF | `gseek.align(backend="minimap2")` |
-| Reads screening, short-read aligner (`GSPEC_READS_ALIGNER`) | — (no legacy recipe) | `gseek.align(backend="bwa-mem2")` / `"bowtie2"` |
-| Cluster screening | `minimap2 -x asm20 --cs` | `gseek.align(backend="minimap2", preset="asm20", cs=True)` |
+- `blast_task` (`blastn`, `megablast`, `dc-megablast`) and `blast_word_size` when set;
+- `min_identity` from `--minid`, `dust=False`, `evalue=1e-20`, `max_target_seqs=10000`;
+- `culling_limit=1` only where the coverage model is `best_hsp` (not `coverage="union"`,
+  which needs every block of a split locus);
+- protein databases use `task="blastx-fast"`, `seg=False`, and omit `min_identity` (the
+  historical abricate parity rule prints `--minid is not applied to protein databases`).
 
-For gene BLAST the bridge hands gseek the search the panel asked for: `blast_task`
-and `blast_word_size` from its `screen.json` (`megablast`, `dc-megablast`), and
-`-culling_limit 1` only where the coverage model is `best_hsp` — the same culling
-policy the legacy argv follows, so a `coverage: union` panel (sen_sero) is screened
-uncullued through gseek too and the two engines return the same rows (byte-identical
-tables on sen_sero's 12-genome check set). Before 2026-12 the per-file bridge refused a
-non-`blastn` task and the batch bridge silently screened with `blastn` and culled, which
-lost the allele-level evidence and every block of a split locus.
+The bridge reuses one `ToolResolver`/`Executor`/`IndexStore` session per process and
+content-identity refs for the target. When gseek exposes the external-BLAST-database hook
+and the database already has a BLAST index prefix, gspec points gseek at that existing
+index instead of building a second copy.
 
-gseek mode keeps gspec's thresholds, coordinate conventions, and output
-contracts; it only changes who plans the command and parses the rows. In gseek
-mode minimap2 PAF rows are materialized per lane by gseek's API, whereas the
-legacy path streams them. gseek returns a deterministic sorted record view, so
-raw PAF emission order can differ from minimap2; gspec's reads/cluster
-consumers aggregate and sort, so the final reports are unchanged. The bridge
-also preserves two consumer-specific compatibility cases: VFDB's duplicate
-subject IDs are kept by gseek, and CARD's >255-character target names use a
-direct FASTA target (`index="none"`) because minimap2's `.mmi` index replaces
-such names with numeric sequence indices.
+Coordinate and record mapping preserves gspec's boundary models: gseek's 0-based half-open
+records become 1-based inclusive `BlastRow`s (minus/subject strand conventions, `N/A` for
+protein `sstrand`) and PAF-compatible records (`NM` and `cs` tags). Duplicate target IDs
+from VFDB are kept. CARD's over-255-character target names use a direct FASTA target
+(`index="none"`) because minimap2's `.mmi` index replaces such names with numeric sequence
+indices. gseek returns deterministic record ordering; gspec's folds sort and aggregate the
+final reports.
+
+The minimap2 cluster target is indexed by gseek in its own content-addressed cache
+(`~/.cache/gseek` by default; `GSEEK_CACHE_DIR` relocates it). No `.mmi` is written into
+the database directory.
 
 ## Short-read aligners for reads mode
 
-Reads mode normally aligns with minimap2. `GSPEC_READS_ALIGNER` selects a short-read
-aligner instead:
+Reads mode normally aligns with minimap2 through gseek. `GSPEC_READS_ALIGNER` selects a
+short-read aligner instead:
 
 ```bash
-GSPEC_READS_ALIGNER=minimap2   # default: follows GSPEC_ENGINE like every other path
-GSPEC_READS_ALIGNER=bwa-mem2   # gseek backend only
-GSPEC_READS_ALIGNER=bowtie2    # gseek backend only
+GSPEC_READS_ALIGNER=minimap2   # default
+GSPEC_READS_ALIGNER=bwa-mem2   # gseek SAM backend
+GSPEC_READS_ALIGNER=bowtie2    # gseek SAM backend
 ```
 
-`bwa-mem2` and `bowtie2` exist in gspec only as gseek backends: there is no legacy
-subprocess recipe to switch to, so they require `GSPEC_ENGINE=gseek` (the default
-`legacy` raises a typed `MISSING_DEPENDENCY` that says so) and an unknown value raises
-`INVALID_READS_ALIGNER`. gseek builds the database's index once and reuses it from its
-content-addressed cache; the aligners run their own defaults (`--read-type` is a minimap2
-preset and is ignored), and only primary alignments are produced.
-
-Their SAM rows are mapped onto gspec's PAF boundary model (`nmatch = alen - NM`), so
-aggregation, the gspec.reads/2 identity filter and the output contract are the same
-code as for minimap2. One reporting difference: SAM aligners drop the `/1` `/2` mate
-suffix, so `reads_mapped` counts read *names* — pairs, for paired input — exactly as
-minimap2 already does on Illumina 1.8 headers. The cluster engine consumes minimap2's
-`cs` walk and always uses minimap2.
+`bwa-mem2` and `bowtie2` run their own defaults and ignore `--read-type`; an unknown value
+raises typed `INVALID_READS_ALIGNER`. Each aligns primary records through gseek and maps
+SAM rows onto gspec's PAF boundary model (`nmatch = alen - NM`), so aggregation, the
+`gspec.reads/2` identity/MAPQ filters, and the output contract are shared with minimap2.
+SAM aligners drop `/1` and `/2` mate suffixes, so `reads_mapped` counts read names (pairs
+for paired input), matching minimap2's Illumina 1.8 behavior. Cluster screening always uses
+minimap2 with `asm20` and the `cs` walk.
 
 ## Install
 
-gspec requires Python >= 3.12, and every supported environment includes
-gseek:
-
 ```bash
-pip install "gspec[gseek]"
+pip install gspec
 ```
 
-The pixi `default` environment (with the `py312` feature) uses Python 3.12 and includes `gseek>=0.10.6`. Without gseek, `GSPEC_ENGINE=gseek` raises a
-typed `MISSING_DEPENDENCY` error; `legacy` and all existing commands are
-unaffected.
+`gseek>=0.10.6` is a required dependency; `pip install "gspec[gseek]"` remains accepted as
+a compatibility alias. The pixi `default` environment and the conda recipe also include
+gseek. A broken installation without gseek raises a typed `MISSING_DEPENDENCY` error when
+alignment starts.
 
-## Why legacy is retained
+## Diagnostics
 
-The switch itself uses `gseek.compat.Engine`, so the legacy/gseek/shadow
-selection and fallback are shared with the other consumers; gspec keeps only
-its own legacy implementation, gseek call, and result semantics.
+`--debug` echoes the native normalization step and a one-line summary of the gseek
+parameters to stderr (for example `gspec: gseek blast: db=tinyamr dbtype=nucl task=blastn
+culling_limit=1 min_identity=80.0 dust=False`, or `gspec: gseek minimap2: preset=sr cs=on
+paired=False reads=...`). It never changes stdout.
 
-This is a deliberate dual-path design:
+## Performance and caching
 
-- `legacy` is the default for every installation;
-- every migrated path keeps its original implementation and remains usable;
-- `shadow` compares both paths and logs coarse differences while returning the
-  legacy result;
-- legacy is the parity baseline and the fallback when gseek is unavailable;
-- database building, typing, formats, MCP, and CLI behavior are **not** routed
-  through gseek.
-
-## Performance characteristics
-
-The two engines optimize different parts of the pipeline, so the faster one depends on the
-database kind:
-
-- **Gene BLAST (contig mode).** Legacy invokes `blastn`/`blastx` against the database's
-  existing BLAST index, once per input file. gseek maintains its own content-addressed
-  BLAST index under `~/.cache/gseek` and still plans/parses each query. gseek >= 0.10.2
-  probes only the tools the task needs; the bridge additionally reuses one
-  `ToolResolver`/`Executor`/`IndexStore` per process (a `PATH` or `GSEEK_*` change
-  starts a fresh session), so neither layer re-probes every BLAST binary per file. When
-  the installed gseek exposes the precomputed-ref/external-DB hooks, the bridge hashes the
-  target once and points gseek at gspec's existing BLAST DB; older gseek versions keep
-  their own index. If gseek also exposes `align_many` and every input is FASTA, gspec
-  runs one `align_many` call per genome (`CHUNK_GENOMES`), each in a worker process under
-  `--jobs`, fold and whole-genome annotations included; on a gseek build with the newer
-  batch options gspec skips query-input hashing and gseek's canonical sort because it folds
-  and orders hits itself. Otherwise the bridge stays per-file. Measured on 48 `sen_sero`
-  genomes (megablast, allele sketch, mash) with `--jobs 6`: legacy 11.1 s, gseek 11.3 s,
-  byte-identical tables. The gap that used to separate the two engines was not the
-  aligner — both run the same BLAST — but the fold and gseek's record materialization
-  (about 0.15 s of Python per genome) serializing on the GIL of a thread pool, and the
-  batch path annotating every genome one after another in the main thread once the whole
-  batch had aligned. Chunks of 16 genomes kept one worker's fold from overlapping the
-  next worker's BLAST wait: 35.7 s against 30.9 s for one genome per call (threads, `-j 3`).
-- **Reads and cluster minimap2.** The gseek bridge uses `iter_align` when available, so
-  PAF records flow straight into gspec's breadth/cluster math instead of being
-  materialized by `gseek.align`.
-- **Cluster minimap2 (assembly mode).** A cluster build (and `db setup`) writes
-  `<db>/sequences.asm20.mmi`; legacy uses that prebuilt index when it is fresh, so it does
-  not reindex the locus FASTA per file. gseek keeps its own content-addressed `.mmi` under
-  `~/.cache/gseek`, so both paths can reuse an index across files; gseek's per-call
-  planning still costs something. Without a prebuilt index legacy falls back to the FASTA
-  target and rebuilds it in memory for every input. On a database with a fresh index legacy
-  can be competitive with, or faster than, gseek; without one, gseek usually wins
-  multi-file runs.
-- **Cache warmth.** The first gseek run pays the index build; later runs reuse the cache.
-  Index keys include target content, semantic parameters, adapter version, and tool
-  versions. `GSEEK_CACHE_DIR` relocates the cache; it is safe to delete when diagnosing
-  stale indexes.
-
-`--jobs` amplifies these effects: each worker has its own aligner process, while the
-gseek session and index cache are shared. Benchmark with warm caches and the same
-`--threads`/`--jobs` when comparing engines.
+The first gseek call builds any needed BLAST/minimap2 index in its content-addressed cache;
+later calls reuse it. Index keys include target content, semantic parameters, adapter
+version, and tool versions; deleting the cache is safe. For reads and cluster minimap2,
+gseek's `iter_align` streams PAF records when available. With `--jobs > 1` and multiple
+all-FASTA inputs, `gseek.align_many` runs one genome per worker process and streams reports
+in input order.
 
 ## Verification
 
-The bridge has unit coverage for `GSPEC_ENGINE`, coordinate/strand mapping,
-protein task selection, PAF/NM/cs tags, dispatch, and shadow fallback. Real
-parity tests build tiny nucleotide/protein BLAST databases and a minimap2
-target, then compare legacy and gseek rows exactly; they skip when gseek or the
-external binaries are missing. The short-read aligners are checked the same way
-against minimap2 on the tiled `tetx` reads (`tests/test_short_reads_integration.py`).
+Unit tests cover gseek parameter mapping, coordinate/strand conversion, PAF/NM/cs tags,
+dispatch, cache/session reuse, and typed dependency/input errors. Real-tool integration tests
+in the CLI suites and `tests/test_short_reads_integration.py` exercise BLAST, minimap2 and the
+short-read aligners end to end.

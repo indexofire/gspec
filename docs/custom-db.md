@@ -6,7 +6,8 @@
 
 - You screen for genes no provider ships: a private marker panel, lab-curated variants.
 - You want a small database with only the genes you report on, so outputs stay short.
-- You have an abricate-era `~~~` FASTA and want it as a native gspec database.
+- You have an old FASTA (plain ids or `~~~` headers) and want it as a native gspec database;
+  rename `~~~` ids or convert their headers first (legacy `~~~` parsing is removed).
 
 ## Command reference
 
@@ -17,11 +18,11 @@ gspec db build NAME FASTA [OPTIONS]
 | Option | Value | Meaning |
 |---|---|---|
 | `NAME` (argument) | text | Target database name (created under the datadir). |
-| `FASTA` (argument) | path | Input FASTA: plain, abricate `~~~`, or `gspec\|` headers, detected per record (`.gz`/`.bz2` accepted). |
+| `FASTA` (argument) | path | Input FASTA: plain ids or `gspec\|` headers, detected per record (`.gz`/`.bz2` accepted). Legacy `~~~` ids are rejected with `HEADER_MALFORMED`. |
 | `--tsv` | path | Metadata TSV: header row with `gene`/`accession`/`function` columns. |
 | `--dbtype` | `nucl` or `prot` | Force the molecule type (default: auto-detect from the sequences). |
 | `--kind` / `-k` | `gene` or `cluster` | Force the database kind (default: auto-detect from the input suffix; a disagreement is a usage error). |
-| `--typing` / `-T` | path | `gspec.typing/1` or `/2` scoring spec: validated, copied into the db as `typing.json`, recorded in its manifest. |
+| `--typing` / `-T` | path | `gspec.typing/2` or `/3` scoring spec: validated, copied into the db as `typing.json`, recorded in its manifest. |
 | `--floors` / `-F` | path | `gspec.floors/1` per-gene identity floors for reads + contigs: validated, copied into the db as `floors.json` (gene builds only). |
 | `--screen` / `-S` | path | `gspec.screen/1` per-database reads/contigs defaults: validated, copied into the db as `screen.json` (gene builds only). |
 | `--datadir` | path | Database directory (default: `$GSPEC_DATADIR`, then `$XDG_DATA_HOME/gspec/db`, then `~/.local/share/gspec/db`). |
@@ -114,25 +115,13 @@ $ gspec screen query1.fa --db labmulti --datadir ./db
 query1.fa	contigA	31	230	+	labcur1	1-200/240	=============..	0/0	83.33	100.00	labmulti	LAB-0001	synthetic tetracycline efflux pump	virulence;marker
 ```
 
-### 3. abricate-style ~~~ headers
+### 3. Legacy `~~~` headers are rejected
 
-Files exported from abricate conventions build without changes. Fields split on `~~~`, and the description after the last field becomes the product:
-
-```console
-$ grep '>' legacy.fa
->oldlab~~~tetA_lab~~~SYN-100~~~TETRACYCLINE synthetic tetracycline pump
->oldlab~~~ermX~~~SYN-101~~~MACROLIDE synthetic methylase
-$ gspec db build oldlab legacy.fa --datadir ./db
-gspec: generated /tmp/opencode/customdb-docs/db/oldlab/sequences
-gspec: self-check passed for oldlab
-gspec: BLAST index built (nucl)
-{"db":"oldlab","records":2,"dbtype":"nucl","destination":"/tmp/opencode/customdb-docs/db/oldlab"}
-$ gspec screen query_tet.fa --db oldlab --datadir ./db
-#FILE	SEQUENCE	START	END	STRAND	GENE	COVERAGE	COVERAGE_MAP	GAPS	%COVERAGE	%IDENTITY	DATABASE	ACCESSION	PRODUCT	RESISTANCE
-query_tet.fa	contigB	1	240	+	tetA_lab	1-240/240	===============	0/0	100.00	100.00	oldlab	SYN-100	synthetic tetracycline pump	TETRACYCLINE
-```
-
-The first `~~~` field is the original database name and is discarded: `db` is always the NAME you are building. Gene, accession, and resistance all flow through to the screen output.
+Old abricate `>DB~~~GENE~~~ACCESSION~~~RESISTANCE` FASTA headers are no longer parsed.
+Rename the leading id to the gene name (or convert the header to `gspec/v1`) and rebuild;
+a `~~~` id fails the build with `HEADER_MALFORMED` (`legacy_tilde_header`). If an existing
+pipeline needs abricate's output quirks, screen the rebuilt native database with
+`gspec screen --compat abricate`.
 
 ### 4. Roundtripping through gspec| headers
 
@@ -305,12 +294,11 @@ sample2.tsv	1	-	+
 
 ### Header auto-detection
 
-The header kind is detected per record, so one FASTA can mix all three formats:
+The header kind is detected per record, so one FASTA can mix both formats:
 
 | FASTA header | Gene | Accession | Function | Product |
 |---|---|---|---|---|
 | `>mixplain plain header gene` | `mixplain` | none | none | `plain header gene` |
-| `>oldlab~~~fromtilde~~~SYN-100~~~TETRACYCLINE tilde gene` | `fromtilde` | `SYN-100` | `TETRACYCLINE` | `tilde gene` |
 | `>gspec\|db=elsewhere\|gene=fromtag\|acc=SYN-200\|func=ampicillin;gentamicin tagged gene` | `fromtag` | `SYN-200` | `ampicillin`, `gentamicin` | `tagged gene` |
 | `>secondplain` (bare) | `secondplain` | none | none | `--description`, else `secondplain` |
 
@@ -346,10 +334,9 @@ The mixed file from the table above builds each record by its own rules, and the
 
 ```console
 $ gspec db build labmix mixed.fa --datadir ./db 2>/dev/null
-{"db":"labmix","records":4,"dbtype":"nucl","destination":"/tmp/opencode/customdb-docs/db/labmix"}
+{"db":"labmix","records":3,"dbtype":"nucl","destination":"/tmp/opencode/customdb-docs/db/labmix"}
 $ grep '>' db/labmix/sequences
 >gspec|db=labmix|gene=mixplain|acc=|func= plain header gene
->gspec|db=labmix|gene=fromtilde|acc=SYN-100|func=TETRACYCLINE tilde gene
 >gspec|db=labmix|gene=fromtag|acc=SYN-200|func=ampicillin%3Bgentamicin tagged gene
 >gspec|db=labmix|gene=secondplain|acc=|func= secondplain
 ```
@@ -486,7 +473,7 @@ picture of how alignment and k-mer backends combine.
 | Metadata TSV rejected | `METADATA_MALFORMED` (5) | The first row must be a header containing a `gene` column. |
 | Build fails on an empty input | `BUILD_INVALID` (4) | The FASTA parsed to zero records; check the file has `>` headers. |
 | FASTA or TSV path missing | `INPUT_NOT_FOUND` (5) | The envelope's `context.file` names the unreadable path. |
-| Build fails on a `gspec\|` header | `HEADER_MALFORMED` (4) | Fix the tagged header; plain and `~~~` headers can't use `gspec\|` syntax. |
+| Build fails on a `gspec\|` or `~~~` header | `HEADER_MALFORMED` (4) | Fix the tagged header; convert legacy `~~~` ids to plain gene ids or `gspec\|` headers. |
 | Screen against the custom db finds nothing | none, exit 0 | Empty result tables are normal output. Loosen `--minid`/`--mincov` or check the query matches the strand; see [Screening](./screen.md). |
 
 Error envelopes are documented in [Outputs](./outputs.md); the full screening flag set in [Screening](./screen.md).

@@ -21,6 +21,7 @@ from click.testing import CliRunner
 
 from gspec.cli import app
 from gspec.db.bundled import find_bundled
+from gspec.dbcodec import decode_seqid
 from gspec.fasta import iter_fasta
 from gspec.records import read_manifest
 from gspec.typing.models import read_typing_document
@@ -37,7 +38,9 @@ runner = CliRunner()
 FALLBACK = "untypeable (4a/4c, atypical profile, or non-Lm Listeria)"
 
 # gene -> sequence from the committed panel (byte-equal to the wheel copy)
-MARKERS = {record.id.split("~~~")[1]: record.sequence for record in iter_fasta(PANEL)}
+MARKERS = {
+    decode_seqid(record.id, "lmo_sero").gene: record.sequence for record in iter_fasta(PANEL)
+}
 
 # marker subset -> expected doumith_serogroup call (Doumith 2004 table 2;
 # the all-five subset matches no published pattern and falls back)

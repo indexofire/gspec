@@ -68,11 +68,12 @@ $ gspec --version --json
 {"schema":"gspec.version/1","name":"gspec","version":"0.10.0"}
 ```
 
-## 可选 gseek 引擎
+## gseek 对齐引擎
 
-Python >= 3.12 时，`pip install "gspec[gseek]"` 可启用
-`GSPEC_ENGINE=gseek|shadow`；pixi 的 `default` 环境（启用 `py312` feature）包含 gseek；
-`py312` 是 3.12 基线 feature，不是独立环境。详见 [gseek 引擎](gseek-engine.md)。
+比对经 [gseek](https://github.com/indexofire/gseek) 运行；它是必需的 Python 依赖，
+`pip install gspec`（以及 pixi/conda 环境）会自动安装。不再有引擎开关；
+reads 模式仍可用 `GSPEC_READS_ALIGNER` 选择 `bwa-mem2` 或 `bowtie2`。详见
+[gseek 引擎](gseek-engine.zh.md)。
 
 ## 外部二进制
 

@@ -3,14 +3,13 @@
 Draft assemblies split genes across contig boundaries; each partial hit fails
 mincov individually, so the gene goes unreported. This module merges the
 sub-mincov dedup survivors of one gene whose UNION subject coverage reaches
-mincov into a single reported hit. Pure functions over :class:`gspec.align.hits.Hit`
-lists; the default (flag-off) path never calls in here — abricate parity is
-untouched (SPEC.md §4 explicitly forbids merging on the default path).
+mincov into a single reported hit. Pure functions over :class:`gspec.report.Hit`
+lists; the default (flag-off) path never calls in here.
 """
 
 from collections.abc import Iterable
 
-from gspec.report import Fragment, Hit
+from gspec.report import Fragment, Hit, coverage_bar
 
 Span = tuple[int, int]
 
@@ -35,20 +34,15 @@ def union_coverage_pct(spans: Iterable[Span], slen: int) -> float:
 
 
 def union_coverage_map(spans: Iterable[Span], slen: int, *, broken: bool) -> str:
-    """15-char coverage bar over the interval union, mirroring minimap.py's
-    binning arithmetic exactly (``int(x/scale)`` truncation, 1-based quirks,
-    and the 14-box + '/' broken form when any fragment opened a gap)."""
+    """15-char coverage bar over the interval union, sharing ``report.minimap``'s
+    binning arithmetic (``int(x/scale)`` truncation, 1-based quirks, and the
+    14-box + '/' broken form when any fragment opened a gap)."""
     width = 15 - (1 if broken else 0)
     scale = slen / width
     covered: set[int] = set()
     for start, end in union_spans(spans):
         covered.update(range(int(start / scale), int(end / scale) + 1))
-    chars: list[str] = []
-    for i in range(width):
-        chars.append("=" if i in covered else ".")
-        if broken and i == width // 2:
-            chars.append("/")
-    return "".join(chars)
+    return coverage_bar(width, lambda i: i in covered, broken=broken)
 
 
 def _merged_hit(fragments: list[Hit], *, mincov: float) -> Hit | None:

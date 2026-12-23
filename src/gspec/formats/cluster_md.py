@@ -1,6 +1,6 @@
 """gspec.cluster/1 + /2 Markdown renderers.
 
-Split from formats/cluster.py at the 250-LOC ceiling (stage 3): the per-file
+Split from formats/cluster.py at the 250-LOC ceiling: the per-file
 summary row (with a ``Phenotype`` column on typed databases, the /2
 per-scheme columns — compose schemes first — on multi-scheme databases),
 the best locus's gene table, and YAML frontmatter mirroring the engine
@@ -14,13 +14,14 @@ from collections.abc import Iterable
 from datetime import datetime
 
 from gspec.cluster.core import ClusterParams, ClusterReport, LocusCall
+from gspec.formats.cluster import missing_ids
 from gspec.formats.cluster2 import (
     cluster2_columns,
     cluster2_row_cells,
     count_or_dash,
     pct_or_dash,
 )
-from gspec.formats.md import frontmatter, md_row, md_table_head, yaml_scalar
+from gspec.formats.md import frontmatter, md_table, yaml_scalar
 from gspec.typing.models import TypingDocument
 from gspec.typing.results import SchemeCall
 
@@ -48,11 +49,6 @@ _SUMMARY_COLUMNS_TYPED = (
 _GENE_COLUMNS = ("Gene", "Start", "End", "Strand", "Coverage%", "Identity%", "Verdict")
 
 
-def _md_table(columns: tuple[str, ...], rows: Iterable[tuple[str, ...]]) -> list[str]:
-    """Header + separator + one escaped row per tuple (the shared md.py shape)."""
-    return [*md_table_head(columns), *(md_row(row) for row in rows)]
-
-
 def _best_locus(report: ClusterReport) -> LocusCall | None:
     """The report's winning locus object (None when no call/coverage)."""
     return next(
@@ -69,7 +65,7 @@ def _best_locus_section(top: LocusCall | None) -> list[str]:
     return [
         f"Best locus `{top.locus}` ({top.label}, type {top.type}):",
         "",
-        *_md_table(_GENE_COLUMNS, _gene_rows(top)),
+        *md_table(_GENE_COLUMNS, _gene_rows(top)),
         "",
     ]
 
@@ -84,12 +80,7 @@ def _phenotype_cell(report: ClusterReport) -> str:
 def _missing_cell(report: ClusterReport, locus_id: str) -> str:
     """One locus's not-present gene ids, ``;``-joined (``-`` when nothing
     is missing)."""
-    return (
-        ";".join(
-            gene_id for locus in report.loci if locus.locus == locus_id for gene_id in locus.missing
-        )
-        or "-"
-    )
+    return missing_ids(report, locus_id) or "-"
 
 
 def _summary_row(report: ClusterReport, typed: bool) -> tuple[str, ...]:
@@ -157,7 +148,7 @@ def cluster_md_file_chunk(report: ClusterReport, *, typed: bool) -> str:
     locus's gene table."""
     lines: list[str] = [f"## `{report.file}`", ""]
     lines.extend(
-        _md_table(
+        md_table(
             _SUMMARY_COLUMNS_TYPED if typed else _SUMMARY_COLUMNS, [_summary_row(report, typed)]
         )
     )
@@ -236,7 +227,7 @@ def cluster2_md_file_chunk(report: ClusterReport, document: TypingDocument) -> s
     document order, then the best locus's gene table (or the no-locus
     note — the phenotypes lines still render)."""
     lines: list[str] = [f"## `{report.file}`", ""]
-    lines.extend(_md_table(cluster2_columns(document), [_summary_row_v2(report, document)]))
+    lines.extend(md_table(cluster2_columns(document), [_summary_row_v2(report, document)]))
     lines.append("")
     lines.extend(_phenotypes_lines(report))
     lines.append("")

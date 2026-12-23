@@ -23,6 +23,7 @@ surviving rows — that collapse is the point.
 """
 
 from collections.abc import Iterable, Iterator
+from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -32,6 +33,7 @@ from gspec.align.paf import PafRecord, alignment_identity
 from gspec.db.core import Database
 from gspec.dbcodec import decode_seqid
 from gspec.errors import DatabaseError
+from gspec.filecache import path_stamp
 from gspec.jsonio import read_json
 from gspec.report import Hit
 
@@ -62,11 +64,17 @@ def read_floors(path: Path) -> GeneFloors:
 
 def gene_floors(db: Database) -> GeneFloors | None:
     """The lazy loader for a database's floors sidecar: None when the
-    database ships none (today's behavior for every existing db), the parsed
-    :class:`GeneFloors` otherwise. Reads mode consults this once per run —
-    discovery stays cheap for the floorless majority."""
+    database ships none, the parsed :class:`GeneFloors` otherwise. Cached on
+    the sidecar's freshness stamps so batch screening never re-parses it per
+    input file."""
     path = db.path / FLOORS_FILENAME
-    return read_floors(path) if path.is_file() else None
+    stamp = path_stamp(path)
+    return None if stamp is None else _gene_floors_cached(*stamp)
+
+
+@lru_cache(maxsize=16)
+def _gene_floors_cached(path: str, _mtime_ns: int, _size: int, _ctime_ns: int) -> GeneFloors:
+    return read_floors(Path(path))
 
 
 def validate_floors(floors: GeneFloors, genes: frozenset[str], *, source: Path) -> None:

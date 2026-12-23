@@ -1,1 +1,1 @@
-"""Aligner invocation and row parsing: BLAST+, minimap2, gseek; hit models."""
+"""Aligner invocation and row mapping: BLAST+, minimap2, gseek; hit models."""

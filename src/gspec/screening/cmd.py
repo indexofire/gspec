@@ -14,6 +14,7 @@ import click
 from click.core import ParameterSource
 
 from gspec.dispatch import EnumChoice, datadir_option, dispatch, output_target, quiet_option
+from gspec.engines import CompatMode
 from gspec.errors import usage_fail
 from gspec.screening.cluster import reject_cluster_engine_flags
 from gspec.screening.cmd_positionals import reject_db_name_positionals
@@ -185,6 +186,16 @@ def _reject_mash_flags(ctx: click.Context, mode: str) -> None:
     help="Reads table: also list absent gene calls (default: present genes only).",
 )
 @click.option(
+    "--compat",
+    "-P",
+    type=EnumChoice(CompatMode),
+    help=(
+        "Compatibility mode. 'abricate' emits the frozen 15-column abricate"
+        " table and quirks for gene-database contig screens (tsv/csv only;"
+        " ignores gspec-only sidecars and extensions)."
+    ),
+)
+@click.option(
     "--merge-fragments/--no-merge-fragments",
     "-m",
     is_flag=True,
@@ -289,6 +300,7 @@ def screen_command(
     jobs: int,
     all_genes: bool,
     merge_fragments: bool,
+    compat: CompatMode | None,
     fofn: Path | None,
     quiet: bool,
     noheader: bool,
@@ -321,8 +333,32 @@ def screen_command(
         all_reads = bool(reads_flags) and all(reads_flags)
         if detail and (r1 is not None or all_reads or aligner is AlignerEnum.minimap2):
             usage_fail("--detail applies to cluster databases only")
-        defaults = screen_defaults_for(db, datadir)
         ctx = click.get_current_context()
+        compat_abricate = compat is CompatMode.abricate
+        if compat_abricate:
+            if r1 is not None or r2 is not None or all_reads or aligner is AlignerEnum.minimap2:
+                usage_fail("--compat abricate applies to gene-database contig screening only")
+            if output_format is not None and output_format not in (
+                OutputFormat.tsv,
+                OutputFormat.csv,
+            ):
+                usage_fail("--compat abricate supports --format tsv or csv only")
+            if (
+                ctx.get_parameter_source("merge_fragments") is ParameterSource.COMMANDLINE
+                and merge_fragments
+            ):
+                usage_fail("--merge-fragments is not available with --compat abricate")
+            if (
+                ctx.get_parameter_source("mash_library") is ParameterSource.COMMANDLINE
+                and mash_library is not None
+            ) or (
+                ctx.get_parameter_source("mash_neighbours") is ParameterSource.COMMANDLINE
+                and mash_neighbours is not None
+            ):
+                usage_fail(
+                    "--mash-library/--mash-neighbours are not available with --compat abricate"
+                )
+        defaults = None if compat_abricate else screen_defaults_for(db, datadir)
 
         T = TypeVar("T")
 
@@ -503,6 +539,7 @@ def screen_command(
                     mash_library=mash_library,
                     no_mash=no_mash,
                     mash_neighbours=mash_neighbours,
+                    compat_abricate=compat_abricate,
                 )
 
     dispatch(run)

@@ -26,6 +26,10 @@ def datadir(tmp_path: Path) -> Path:
     target = tmp_path / "datadir" / "tinyamr"
     target.mkdir(parents=True)
     shutil.copy(FIXTURE_DB_DIR / "tinyamr" / "sequences", target / "sequences")
+    shutil.copy(
+        FIXTURE_DB_DIR / "tinyamr" / "gspec-manifest.json",
+        target / "gspec-manifest.json",
+    )
     make_blast_db(target / "sequences", "tinyamr")
     return target.parent
 

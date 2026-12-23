@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from pydantic import TypeAdapter
 
 from gspec.align.paf import PafRecord
+from gspec.dbcodec import encode_seqid
 from gspec.formats.reads_json import (
     Reads2Document,
     render_reads2_json,
@@ -17,7 +18,7 @@ from gspec.formats.reads_json import (
 from gspec.screening.reads import GeneCoverage, ReadsParams, ReadsReport, aggregate_coverage
 
 PINNED_NOW = datetime(2026, 9, 20, 12, 0, 0, tzinfo=UTC)
-GENE = "db~~~geneA~~~ACC~~~RES"
+GENE = encode_seqid("db", "geneA", "ACC", ["RES"])
 
 
 def paf_row(

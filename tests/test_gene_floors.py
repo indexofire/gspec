@@ -14,6 +14,7 @@ import pytest
 
 from gspec.align.paf import PafRecord, filter_alignments
 from gspec.db.core import Database
+from gspec.dbcodec import encode_seqid
 from gspec.errors import DatabaseError, InputError
 from gspec.report import Hit
 from gspec.screening.floors import (
@@ -25,8 +26,8 @@ from gspec.screening.floors import (
 )
 from gspec.screening.reads import aggregate_coverage
 
-GENE_A = "db~~~geneA~~~ACC~~~RES"
-GENE_B = "db~~~geneB~~~ACC~~~RES"
+GENE_A = encode_seqid("db", "geneA", "ACC", ["RES"])
+GENE_B = encode_seqid("db", "geneB", "ACC", ["RES"])
 
 ECOLI_DEC_FLOORS = '{"schema": "gspec.floors/1", "default": null, "genes": {"pic": 90.0}}'
 
@@ -201,7 +202,7 @@ def test_gate_row_without_nm_counts_as_identity_100() -> None:
 def test_gate_duplicate_records_of_one_gene_share_the_floor() -> None:
     """Given two seqids carrying the same gene (duplicate panel records),
     When gated, Then the floor keys on the decoded gene and gates both."""
-    acc2 = "db~~~geneA~~~ACC2~~~RES"
+    acc2 = encode_seqid("db", "geneA", "ACC2", ["RES"])
     kept = apply_gene_floors(
         [row(identity_pct=86.0), row(tname=acc2, qname="r2", identity_pct=86.0)],
         GeneFloors(genes={"geneA": 90.0}),

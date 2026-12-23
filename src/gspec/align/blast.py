@@ -1,7 +1,6 @@
-"""BLAST invocation, tabular parsing, and the screening pipeline (SPEC.md §3)."""
+"""BLAST screening through gseek and the hit-folding pipeline (SPEC.md §3)."""
 
 import re
-import shlex
 import sys
 from collections.abc import Iterable
 from pathlib import Path
@@ -10,7 +9,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from gspec.align.fragments import merge_fragment_hits, union_coverage_map, union_coverage_pct
-from gspec.align.gseek import culling_limit, engine, run_blast_gseek
+from gspec.align.gseek import run_blast_gseek
 from gspec.align.loci import Assigner, phase_assigner
 from gspec.align.sketch import (
     allele_sketches,
@@ -19,7 +18,7 @@ from gspec.align.sketch import (
 )
 from gspec.align.snp import annotate_snp
 from gspec.db.core import Database
-from gspec.errors import DependencyError, GspecError, InputError
+from gspec.errors import DependencyError, InputError
 from gspec.fasta import iter_fasta
 from gspec.proctools import run_tool
 from gspec.report import (
@@ -34,25 +33,6 @@ from gspec.report import (
 from gspec.screening.floors import apply_hit_floors, gene_floors
 from gspec.seqconvert import SeqFormat, detect_format, to_fasta_lines
 
-BLAST_FIELDS = [
-    "qseqid",
-    "qstart",
-    "qend",
-    "qlen",
-    "sseqid",
-    "sstart",
-    "send",
-    "slen",
-    "sstrand",
-    "evalue",
-    "length",
-    "pident",
-    "gaps",
-    "gapopen",
-    "stitle",
-]
-
-_OUTFMT = "6 " + " ".join(BLAST_FIELDS)
 _MIN_BLAST_VERSION = (2, 2, 30)
 
 
@@ -74,37 +54,6 @@ class BlastRow(BaseModel, frozen=True):
     gaps: int
     gapopen: int
     stitle: str
-
-
-def parse_blast_row(line: str) -> BlastRow:
-    """Parse one tab-delimited outfmt-6 line; a row with != 15 columns is a
-    hard error (upstream wording)."""
-    fields = line.split("\t")
-    if len(fields) != 15:
-        raise GspecError("can not find sequence data", code="BLAST_PARSE_FAILED")
-    try:
-        return BlastRow(
-            qseqid=fields[0],
-            qstart=int(fields[1]),
-            qend=int(fields[2]),
-            qlen=int(fields[3]),
-            sseqid=fields[4],
-            sstart=int(fields[5]),
-            send=int(fields[6]),
-            slen=int(fields[7]),
-            sstrand=fields[8],
-            evalue=float(fields[9]),
-            length=int(fields[10]),
-            pident=float(fields[11]),
-            gaps=int(fields[12]),
-            gapopen=int(fields[13]),
-            stitle=fields[14],
-        )
-    except (TypeError, ValueError) as exc:
-        raise GspecError(
-            f"can not parse BLAST row (numeric field): {line!r}",
-            code="BLAST_PARSE_FAILED",
-        ) from exc
 
 
 def ensure_blast() -> None:
@@ -132,14 +81,7 @@ def ensure_blast() -> None:
 def _normalize(query: Path) -> tuple[str, SeqFormat]:
     """Convert one input file to FASTA text in-process (seqconvert), wrapping
     any parser failure in the blast-path error shape
-    ``invalid input file {query}: <reason>``.
-
-    The whole normalized FASTA is held in memory and fed to blast via
-    ``input=`` — genome-scale inputs are a few MB, a deliberate trade-off:
-    ``subprocess.run``'s communicate() owns stdin/stdout concurrency, so the
-    retired ``any2fasta | blastn`` Popen chain needs no stderr-drain thread
-    here anymore.
-    """
+    ``invalid input file {query}: <reason>``."""
     try:
         fmt = detect_format(query)
         text = "".join(to_fasta_lines(query, fmt))
@@ -152,37 +94,6 @@ def _normalize(query: Path) -> tuple[str, SeqFormat]:
     return text, fmt
 
 
-def _pipeline(fasta_text: str, argv: list[str]) -> str:
-    """``<argv>`` reading the normalized FASTA on stdin; returns stdout as text."""
-    result = run_tool(argv, stdin_text=fasta_text)
-    if result.returncode != 0:
-        raise GspecError(
-            f"{argv[0]} failed: {result.stderr.strip()}",
-            code="BLAST_FAILED",
-            context={"binary": argv[0]},
-        )
-    return result.stdout
-
-
-def _word_size(params: ScreeningParams) -> list[str]:
-    """``-word_size`` only when the panel asks for one.
-
-    SPEC.md §3 leaves it to BLAST's per-task default (11 for ``blastn``); a
-    panel may raise it to shed random word hits — at 11 a query k-mer hits the
-    ``sen_sero`` panel's lookup table by chance about half the time.
-    """
-    size = params.blast_word_size
-    return ["-word_size", str(size)] if size is not None else []
-
-
-def hsp_flags(params: ScreeningParams) -> list[str]:
-    """HSP-selection flags: the shared culling policy (``gspec.align.gseek.
-    culling_limit``) as BLAST argv — one HSP per subject for parity coverage,
-    none for union coverage, which needs every block of a split locus."""
-    limit = culling_limit(params)
-    return [] if limit is None else ["-culling_limit", str(limit)]
-
-
 def run_blastn(
     query: Path,
     database: Database,
@@ -190,74 +101,29 @@ def run_blastn(
     *,
     dbtype: Literal["nucl", "prot"],
     debug: bool = False,
+    compat_abricate: bool = False,
 ) -> list[BlastRow]:
-    """Run the normalize (native seqconvert) -> blastn/blastx pipeline for one
+    """Run the native normalize (seqconvert) -> gseek BLAST pipeline for one
     query file.
 
-    The database must already be indexed; protein databases switch to blastx
-    without -perc_identity (upstream quirk, minid silently ignored). With
-    ``debug``, echo the normalization step and the exact blast argv to stderr
-    (abricate --debug parity). ``dbtype`` comes from the caller resolving it
-    once per run, so dependency/index errors surface before any per-file work.
+    The database must already be built; protein databases switch to blastx
+    without ``-perc_identity``. By default gspec enforces ``--minid`` as a
+    post-filter on protein hits; ``compat_abricate`` restores abricate's
+    quirk of silently ignoring it (with the abricate stderr note). With
+    ``debug``, echo the normalization step to stderr. ``dbtype`` comes from
+    the caller resolving it once per run, so dependency/index errors surface
+    before any per-file work.
     """
-    if dbtype == "prot":
-        argv = [
-            "blastx",
-            "-task",
-            "blastx-fast",
-            "-seg",
-            "no",
-            "-db",
-            str(database.sequences_path),
-            "-outfmt",
-            _OUTFMT,
-            "-num_threads",
-            str(params.threads),
-            "-evalue",
-            "1E-20",
-            *hsp_flags(params),
-            "-max_target_seqs",
-            "10000",
-        ]
-        sys.stderr.write("--minid is not applied to protein databases (abricate parity)\n")
-    else:
-        argv = [
-            "blastn",
-            "-task",
-            params.blast_task,
-            *_word_size(params),
-            "-dust",
-            "no",
-            "-perc_identity",
-            str(params.minid),
-            "-db",
-            str(database.sequences_path),
-            "-outfmt",
-            _OUTFMT,
-            "-num_threads",
-            str(params.threads),
-            "-evalue",
-            "1E-20",
-            *hsp_flags(params),
-            "-max_target_seqs",
-            "10000",
-        ]
     fasta_text, fmt = _normalize(query)
-    switch = engine()
-    mode = switch.mode.value
     if debug:
         sys.stderr.write(f"gspec: normalize: {query} ({fmt.value})\n")
-        if mode in {"legacy", "shadow"}:
-            sys.stderr.write(f"gspec: run: {shlex.join(argv)}\n")
-
-    def legacy_rows() -> list[BlastRow]:
-        output = _pipeline(fasta_text, argv)
-        return [parse_blast_row(line) for line in output.splitlines() if line.strip()]
-
-    def gseek_rows() -> list[BlastRow]:
-        return run_blast_gseek(fasta_text, database, params, dbtype=dbtype, debug=debug)
-
-    return switch.run(legacy_rows, gseek_rows)
+    rows = run_blast_gseek(fasta_text, database, params, dbtype=dbtype, debug=debug)
+    if dbtype == "prot":
+        if compat_abricate:
+            sys.stderr.write("--minid is not applied to protein databases (abricate parity)\n")
+            return rows
+        return [row for row in rows if row.pident >= params.minid]
+    return rows
 
 
 #: Two blocks of one reference whose reference spans overlap by more than this
@@ -523,14 +389,17 @@ def report_from_rows(
     params: ScreeningParams,
     *,
     merge_fragments: bool = False,
+    compat_abricate: bool = False,
 ) -> Report:
     """Fold typed BLAST rows into one sorted Report.
 
     Shared by the per-file and batch gseek paths; the caller owns the BLAST
-    run and the per-run ``ensure_blast``/dbtype gates.
+    run and the per-run ``ensure_blast``/dbtype gates. ``compat_abricate``
+    ignores database sidecars (floors, SNP rewrites, allele sketches) and
+    applies abricate's product cleanup.
     """
-    floors = gene_floors(database)
-    if params.coverage == "union":
+    floors = None if compat_abricate else gene_floors(database)
+    if params.coverage == "union" and not compat_abricate:
         hits = union_hits(
             rows,
             mincov=params.mincov,
@@ -540,21 +409,31 @@ def report_from_rows(
         )
         if floors is not None:
             hits = apply_hit_floors(hits, floors)
-    elif merge_fragments:
+    elif merge_fragments and not compat_abricate:
         hits, partials = process_rows_with_partials(
-            rows, mincov=params.mincov, default_db=params.db, dedup=params.dedup
+            rows,
+            mincov=params.mincov,
+            default_db=params.db,
+            dedup=params.dedup,
         )
         if floors is not None:
             hits = apply_hit_floors(hits, floors)
             partials = apply_hit_floors(partials, floors)
         hits = merge_fragment_hits(hits, partials, mincov=params.mincov)
     else:
-        hits = process_rows(rows, mincov=params.mincov, default_db=params.db, dedup=params.dedup)
+        hits = process_rows(
+            rows,
+            mincov=params.mincov,
+            default_db=params.db,
+            dedup=params.dedup,
+            compat_abricate=compat_abricate,
+        )
         if floors is not None:
             hits = apply_hit_floors(hits, floors)
-    if params.allele_sketch:
+    if params.allele_sketch and not compat_abricate:
         hits = _annotate_sketch(hits, query, database)
-    hits = annotate_snp(hits, query, database.path)
+    if not compat_abricate:
+        hits = annotate_snp(hits, query, database.path)
     ordered = sorted(hits, key=lambda hit: (hit.sequence, hit.start))
     return Report(file=str(query), hits=tuple(ordered))
 
@@ -562,8 +441,8 @@ def report_from_rows(
 def _annotate_sketch(hits: list[Hit], query: Path, database: Database) -> list[Hit]:
     """Attach each hit's anchored allele-sketch score (``align/sketch.py``).
 
-    A database without the k-mer substrate (every parity database) leaves the
-    hits untouched, so the flag is a no-op unless the panel asked for it.
+    A database without the k-mer substrate leaves the hits untouched, so the
+    flag is a no-op unless the panel asked for it.
 
     The scores are a pure function of ``(window, family)``, and one physical
     locus produces hundreds of hit rows (every near-identical reference allele
@@ -617,6 +496,7 @@ def screen_file(
     dbtype: Literal["nucl", "prot"],
     debug: bool = False,
     merge_fragments: bool = False,
+    compat_abricate: bool = False,
 ) -> Report:
     """Screen one input file against one database into a sorted Report.
 
@@ -625,5 +505,19 @@ def screen_file(
     ``merge_fragments`` (opt-in gspec extension), sub-mincov dedup survivors
     are folded into one hit per gene when their union coverage reaches mincov.
     """
-    rows = run_blastn(query, database, params, dbtype=dbtype, debug=debug)
-    return report_from_rows(rows, query, database, params, merge_fragments=merge_fragments)
+    rows = run_blastn(
+        query,
+        database,
+        params,
+        dbtype=dbtype,
+        debug=debug,
+        compat_abricate=compat_abricate,
+    )
+    return report_from_rows(
+        rows,
+        query,
+        database,
+        params,
+        merge_fragments=merge_fragments,
+        compat_abricate=compat_abricate,
+    )

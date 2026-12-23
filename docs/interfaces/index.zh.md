@@ -1,6 +1,6 @@
 # 接口
 
-可选引擎、机器可读接口与 agent 集成。
+对齐引擎、机器可读接口与 agent 集成。
 
 <div class="grid cards" markdown>
 
@@ -8,7 +8,7 @@
 
     ---
 
-    通过可选的 gseek 后端执行比对，同时保持 gspec 输出不变。
+    所有 BLAST 与 minimap2 比对都经 gseek 运行，同时保持 gspec 输出不变。
 
     [gseek 引擎](../gseek-engine.zh.md)
 

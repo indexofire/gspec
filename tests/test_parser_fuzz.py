@@ -1,8 +1,8 @@
 """Deterministic parser fuzz smoke: malformed boundaries stay typed.
 
 No hypothesis dependency: a fixed-seed byte/syntax mutator exercises the
-BLAST/PAF/cs/GBK/GFF parsers with 100 variants each. Every outcome must be a
-typed GspecError (or a successful parse), never a raw IndexError/KeyError/
+cs/GBK/GFF parsers with 100 variants each. Every outcome must be a typed
+GspecError (or a successful parse), never a raw IndexError/KeyError/
 ValueError/ValidationError from a user-controlled input.
 """
 
@@ -10,8 +10,6 @@ import random
 from collections.abc import Callable
 from pathlib import Path
 
-from gspec.align.blast import parse_blast_row
-from gspec.align.paf import parse_paf_row
 from gspec.cluster.gbfeatures import parse_genbank_features
 from gspec.cluster.gffparse import parse_gff3_features
 from gspec.cluster.math import parse_cs
@@ -33,44 +31,6 @@ L1\tx\tCDS\t1\t30\t.\t+\t0\tgene=abc
 acgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgt
 """
 
-BLAST = "\t".join(
-    [
-        "ctg",
-        "1",
-        "10",
-        "100",
-        "id",
-        "1",
-        "10",
-        "100",
-        "plus",
-        "1e-20",
-        "10",
-        "100.0",
-        "0",
-        "0",
-        "prod",
-    ]
-)
-PAF = "\t".join(
-    [
-        "read",
-        "100",
-        "0",
-        "100",
-        "+",
-        "target",
-        "100",
-        "0",
-        "100",
-        "100",
-        "100",
-        "60",
-        "tp:A:P",
-        "NM:i:0",
-        "cs:Z::100",
-    ]
-)
 CS = ":10*AC-ACG+TT:5"
 
 CHARS = ' \t\n\r<>()..,;/="abc0123456789LOCUSORIGINFEATURESCDS##FASTA:+-*'
@@ -91,11 +51,7 @@ def _mutate(rng: random.Random, text: str) -> str:
 
 
 def _text_cases() -> tuple[tuple[str, str, Callable[[str], object]], ...]:
-    return (
-        ("blast", BLAST, parse_blast_row),
-        ("paf", PAF, parse_paf_row),
-        ("cs", CS, lambda value: parse_cs(value, 0)),
-    )
+    return (("cs", CS, lambda value: parse_cs(value, 0)),)
 
 
 def _file_cases() -> tuple[tuple[str, str, str, Callable[[Path], object]], ...]:

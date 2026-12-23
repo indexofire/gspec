@@ -26,6 +26,7 @@ python = "3.12.*"
 
 [pypi-dependencies]
 gspec = { path = ".", editable = true }
+gseek = ">=0.10.6"
 ruff = ">=0.6"
 basedpyright = ">=1.19"
 pytest = ">=8"
@@ -52,15 +53,8 @@ summary-parity = ".pixi/envs/default/bin/python tests/parity/run_summary_parity.
 mkdocs-material = ">=9.5"
 mkdocs-static-i18n = ">=1.2"
 
-# Optional alignment engine for every supported Python (3.12).
-[feature.gseek.pypi-dependencies]
-# The short-read floor: gseek 0.10.6 is the first release with the bwa-mem2 /
-# bowtie2 backends (`GSPEC_READS_ALIGNER`; 0.10.5 added `gseek.ispcr` for the
-# pcr stages). Keep it identical to the package extra in pyproject.toml.
-gseek = ">=0.10.6"
-
 [environments]
-default = ["py312", "gseek"]
+default = ["py312"]
 parity = { features = ["parity"], no-default-feature = true }
 # Python lives in py312, not the default feature; docs needs a conda python.
 docs = { features = ["py312", "docs"] }

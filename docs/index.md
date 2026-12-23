@@ -2,8 +2,9 @@
 
 gspec screens contig files and FASTQ reads for known genes — AMR, virulence, serotype,
 plasmid replicons, species targets, or any custom database. It is an agent-first Python
-reimplementation of [abricate](https://github.com/tseemann/abricate): abricate-compatible
-TSV on stdout, plus first-class JSON and Markdown outputs with versioned schemas.
+reimplementation of [abricate](https://github.com/tseemann/abricate): the 15-column
+abricate-shaped TSV on stdout (plus `--compat abricate` for legacy byte-compatibility),
+first-class JSON and Markdown outputs with versioned schemas.
 
 ## Pages
 
@@ -49,7 +50,7 @@ TSV on stdout, plus first-class JSON and Markdown outputs with versioned schemas
 | File | Contents |
 |---|---|
 | [README](https://github.com/indexofire/gspec/blob/main/README.md) | Project overview, install, quick start, documentation map |
-| [SPEC.md](https://github.com/indexofire/gspec/blob/main/SPEC.md) | Legacy abricate-table/header interop contract; parity is regression only |
+| [SPEC.md](https://github.com/indexofire/gspec/blob/main/SPEC.md) | Frozen table and `--compat abricate` contract; parity is regression only |
 | [PLAN.md](https://github.com/indexofire/gspec/blob/main/PLAN.md) | Development roadmap, phase by phase |
 | [AGENTS.md](https://github.com/indexofire/gspec/blob/main/AGENTS.md) | Contributor and agent guide: layout, conventions, verification |
 | [CHANGELOG.md](https://github.com/indexofire/gspec/blob/main/CHANGELOG.md) | Change history |

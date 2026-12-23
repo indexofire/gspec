@@ -8,7 +8,8 @@
 
 - 你要筛查没有提供商覆盖的基因：私有标记面板、实验室自筹的变异。
 - 你想要一个只含上报基因的小数据库，让输出保持简短。
-- 你手里有 abricate 时代的 `~~~` FASTA，想把它变成原生 gspec 数据库。
+- 你手里有旧 FASTA（plain id 或 `~~~` 表头），想把它变成原生 gspec 数据库；请先把
+  `~~~` id 改名或转换表头（已移除旧 `~~~` 解析）。
 
 ## 命令参考
 
@@ -19,11 +20,11 @@ gspec db build NAME FASTA [OPTIONS]
 | 选项 | 值 | 含义 |
 |---|---|---|
 | `NAME`（位置参数） | 文本 | 目标数据库名（创建在数据目录下）。 |
-| `FASTA`（位置参数） | path | 输入 FASTA：plain、abricate `~~~` 或 `gspec\|` 表头，逐记录检测（接受 `.gz`/`.bz2`）。 |
+| `FASTA`（位置参数） | path | 输入 FASTA：plain id 或 `gspec\|` 表头，逐记录检测（接受 `.gz`/`.bz2`）。旧 `~~~` id 会以 `HEADER_MALFORMED` 被拒绝。 |
 | `--tsv` | path | 元数据 TSV：带 `gene`/`accession`/`function` 列的表头行。 |
 | `--dbtype` | `nucl` 或 `prot` | 强制分子类型（默认：从序列自动检测）。 |
 | `--kind` / `-k` | `gene` 或 `cluster` | 强制数据库类型（默认：从输入后缀自动检测；与后缀不一致是用法错误）。 |
-| `--typing` / `-T` | path | `gspec.typing/1` 或 `/2` 评分规范：先校验，再复制进数据库成为 `typing.json`，并记入其 manifest。 |
+| `--typing` / `-T` | path | `gspec.typing/2` 或 `/3` 评分规范：先校验，再复制进数据库成为 `typing.json`，并记入其 manifest。 |
 | `--floors` / `-F` | path | `gspec.floors/1` 逐基因一致性下限，用于 reads/contig 模式的存在判定：先校验，再复制进数据库成为 `floors.json`（仅限基因库构建）。 |
 | `--screen` / `-S` | path | `gspec.screen/1` 每数据库 reads/contigs 默认值：先校验，再复制进数据库成为 `screen.json`（仅限基因库构建）。 |
 | `--datadir` | path | 数据库目录（默认：`$GSPEC_DATADIR`，然后 `$XDG_DATA_HOME/gspec/db`，最后 `~/.local/share/gspec/db`）。 |
@@ -126,27 +127,12 @@ $ gspec screen query1.fa --db labmulti --datadir ./db
 query1.fa	contigA	31	230	+	labcur1	1-200/240	=============..	0/0	83.33	100.00	labmulti	LAB-0001	synthetic tetracycline efflux pump	virulence;marker
 ```
 
-### 3. abricate 风格的 ~~~ 表头
+### 3. 旧式 `~~~` 表头会被拒绝
 
-从 abricate 约定导出的文件原样构建。字段按 `~~~` 切分，最后一个字段之后的描述成为
-产物：
-
-```console
-$ grep '>' legacy.fa
->oldlab~~~tetA_lab~~~SYN-100~~~TETRACYCLINE synthetic tetracycline pump
->oldlab~~~ermX~~~SYN-101~~~MACROLIDE synthetic methylase
-$ gspec db build oldlab legacy.fa --datadir ./db
-gspec: generated /tmp/opencode/customdb-docs/db/oldlab/sequences
-gspec: self-check passed for oldlab
-gspec: BLAST index built (nucl)
-{"db":"oldlab","records":2,"dbtype":"nucl","destination":"/tmp/opencode/customdb-docs/db/oldlab"}
-$ gspec screen query_tet.fa --db oldlab --datadir ./db
-#FILE	SEQUENCE	START	END	STRAND	GENE	COVERAGE	COVERAGE_MAP	GAPS	%COVERAGE	%IDENTITY	DATABASE	ACCESSION	PRODUCT	RESISTANCE
-query_tet.fa	contigB	1	240	+	tetA_lab	1-240/240	===============	0/0	100.00	100.00	oldlab	SYN-100	synthetic tetracycline pump	TETRACYCLINE
-```
-
-第一个 `~~~` 字段是原始数据库名，会被丢弃：`db` 始终是你在构建的 NAME。基因、
-accession、耐药类别全部流入筛查输出。
+不再解析旧的 abricate `>DB~~~GENE~~~ACCESSION~~~RESISTANCE` FASTA 表头。请把开头的 id
+改成基因名（或把表头转换成 `gspec/v1`）后重建；带 `~~~` 的 id 会使构建以
+`HEADER_MALFORMED`（`legacy_tilde_header`）失败。若旧流水线需要 abricate 的输出怪癖，
+请用 `gspec screen --compat abricate` 筛查重建后的原生数据库。
 
 ### 4. 经 gspec| 表头往返
 
@@ -332,12 +318,11 @@ sample2.tsv	1	-	+
 
 ### 表头自动检测
 
-表头类型逐记录检测，所以一份 FASTA 可以混用全部三种格式：
+表头类型逐记录检测，所以一份 FASTA 可以混用两种格式：
 
 | FASTA 表头 | Gene | Accession | Function | Product |
 |---|---|---|---|---|
 | `>mixplain plain header gene` | `mixplain` | 无 | 无 | `plain header gene` |
-| `>oldlab~~~fromtilde~~~SYN-100~~~TETRACYCLINE tilde gene` | `fromtilde` | `SYN-100` | `TETRACYCLINE` | `tilde gene` |
 | `>gspec\|db=elsewhere\|gene=fromtag\|acc=SYN-200\|func=ampicillin;gentamicin tagged gene` | `fromtag` | `SYN-200` | `ampicillin`、`gentamicin` | `tagged gene` |
 | `>secondplain`（裸） | `secondplain` | 无 | 无 | `--description`，否则 `secondplain` |
 
@@ -375,10 +360,9 @@ $ gspec db build labbroken broken_tag.fa --datadir ./db
 
 ```console
 $ gspec db build labmix mixed.fa --datadir ./db 2>/dev/null
-{"db":"labmix","records":4,"dbtype":"nucl","destination":"/tmp/opencode/customdb-docs/db/labmix"}
+{"db":"labmix","records":3,"dbtype":"nucl","destination":"/tmp/opencode/customdb-docs/db/labmix"}
 $ grep '>' db/labmix/sequences
 >gspec|db=labmix|gene=mixplain|acc=|func= plain header gene
->gspec|db=labmix|gene=fromtilde|acc=SYN-100|func=TETRACYCLINE tilde gene
 >gspec|db=labmix|gene=fromtag|acc=SYN-200|func=ampicillin%3Bgentamicin tagged gene
 >gspec|db=labmix|gene=secondplain|acc=|func= secondplain
 ```
@@ -512,7 +496,7 @@ gspec screen -d my_sero --r1 reads_R1.fastq --r2 reads_R2.fastq
 | 元数据 TSV 被拒 | `METADATA_MALFORMED`（5） | 首行必须是含 `gene` 列的表头。 |
 | 空输入导致构建失败 | `BUILD_INVALID`（4） | FASTA 解析出零条记录；检查文件是否有 `>` 表头。 |
 | FASTA 或 TSV 路径缺失 | `INPUT_NOT_FOUND`（5） | 信封的 `context.file` 指出不可读的路径。 |
-| `gspec\|` 表头导致构建失败 | `HEADER_MALFORMED`（4） | 修正标记表头；plain 和 `~~~` 表头不能用 `gspec\|` 语法。 |
+| `gspec\|` 或 `~~~` 表头导致构建失败 | `HEADER_MALFORMED`（4） | 修正标记表头；把旧 `~~~` id 转成 plain 基因名或 `gspec\|` 表头。 |
 | 用自定义库筛查一无所获 | 无错误，退出码 0 | 空结果表是正常输出。放宽 `--minid`/`--mincov`，或检查 query 与链方向是否匹配；见[筛查](./screen.md)。 |
 
 错误信封记录在[输出](./outputs.md)；完整的筛查参数集见[筛查](./screen.md)。

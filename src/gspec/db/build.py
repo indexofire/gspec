@@ -51,6 +51,7 @@ SIDECARS = (
     "serotype.json",
     "subspecies_kmers.json",
     "mash.json",
+    "snp.json",
 )
 
 #: The k-mer substrate of a gene database (``kmer.json`` plus the ``kmers/``
@@ -270,7 +271,7 @@ def build_database(
     2. self-check: every header decodes back (``BUILD_SELF_CHECK_FAILED``)
     3. streaming SHA256 of ``sequences``
     4. ``makeblastdb`` with the EXPLICIT ``dbtype`` — the manifest declares
-       the type, so the mol_type heuristic is skipped
+       the type, so the letter heuristic is skipped
     5. count records and capture ``blastn -version`` / ``minimap2 --version``
     6. write ``db_dir/gspec-manifest.json`` and return the Manifest
 

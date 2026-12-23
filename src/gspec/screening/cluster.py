@@ -1,7 +1,7 @@
 """The cluster-screening use-case and db-kind guards (stage 2/3).
 
-Split from screening.py so each use-case module stays under the 250 pure-LOC
-ceiling: this module owns the cluster branch — the shared CLI+MCP kind
+Split from :mod:`gspec.screening.contigs` so each use-case module stays under
+the 250 pure-LOC ceiling: this module owns the cluster branch — the shared CLI+MCP kind
 guards, the gated ClusterParams constructor, and the orchestration that
 screens each file and renders once. Stage 3 adds the typing wiring: a
 cluster db with a ``typing.json`` is reference-validated up front

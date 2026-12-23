@@ -3,6 +3,7 @@
 import enum
 import gzip
 from collections.abc import Iterable, Mapping
+from functools import lru_cache
 from pathlib import Path
 from typing import Protocol
 
@@ -21,6 +22,7 @@ from gspec.db.core import Database
 from gspec.dbcodec import decode_seqid
 from gspec.errors import InputError
 from gspec.fasta import iter_fasta_headers
+from gspec.filecache import path_stamp
 from gspec.screening.floors import gene_floors, iter_apply_gene_floors
 
 _GZIP_MAGIC = b"\x1f\x8b"
@@ -225,6 +227,21 @@ def aggregate_coverage(
     return sorted(gated, key=lambda entry: (-entry.breadth_pct, entry.gene))
 
 
+def _database_products(sequences_path: Path) -> Mapping[str, str]:
+    """Header id -> product description for one database, cached by file stamp."""
+    stamp = path_stamp(sequences_path)
+    if stamp is None:
+        return {}
+    return _database_products_cached(*stamp)
+
+
+@lru_cache(maxsize=8)
+def _database_products_cached(
+    path: str, _mtime_ns: int, _size: int, _ctime_ns: int
+) -> Mapping[str, str]:
+    return dict(iter_fasta_headers(Path(path)))
+
+
 def screen_reads(
     lanes: list[tuple[Path, Path | None]],
     database: Database,
@@ -252,9 +269,9 @@ def screen_reads(
     (:func:`gspec.screening.floors.apply_gene_floors`) — db-driven opt-in; a
     floorless database is byte-identical to the pre-floors behavior.
 
-    ``GSPEC_READS_ALIGNER`` selects the aligner: minimap2 (default, through
-    ``GSPEC_ENGINE``) or a gseek-only short-read backend (bwa-mem2,
-    bowtie2), which needs ``GSPEC_ENGINE=gseek`` and ignores ``read_type``."""
+    ``GSPEC_READS_ALIGNER`` selects the gseek-backed aligner: minimap2
+    (default) or a short-read backend (bwa-mem2, bowtie2), which ignores
+    ``read_type``."""
     reads2 = min_identity > 0.0 or min_mapq > 0
     aligner = reads_aligner()
     rows: Iterable[PafRecord]
@@ -274,7 +291,7 @@ def screen_reads(
     floors = gene_floors(database)
     if floors is not None:
         rows = iter_apply_gene_floors(rows, floors, default_db=database.name)
-    products = dict(iter_fasta_headers(database.sequences_path))
+    products = _database_products(database.sequences_path)
     genes = aggregate_coverage(
         rows,
         default_db=database.name,

@@ -59,8 +59,6 @@ CLUSTER_SIDECARS = (
     "cluster.json",
     "gene_families.json",
     "kmer.json",
-    "markers.json",
-    "serotype.json",
 )
 
 
@@ -87,26 +85,16 @@ def _rename_cluster(source: Path, target: Path, manifest: Manifest, quiet: bool)
         carry_library(source, build_dir)
         make_blast_db(build_dir / "sequences", manifest.name, dbtype=manifest.dbtype)
         note(quiet, f"BLAST index built ({manifest.dbtype})")
-        write_manifest(
-            Manifest(
-                name=manifest.name,
-                source_urls=manifest.source_urls,
-                fetched_at=manifest.fetched_at,
-                sha256=sha256_file(build_dir / "sequences"),
-                n_records=manifest.n_records,
-                dbtype=manifest.dbtype,
-                kind="cluster",
-                header_format="plain",
-                upstream_version=manifest.upstream_version,
-                typing_schema=manifest.typing_schema,
-                license=manifest.license,
-                note=manifest.note,
-                source=manifest.source,
-                makeblastdb_version=tool_version_line(["makeblastdb", "-version"]),
-                minimap2_version=optional_tool_version_line(["minimap2", "--version"]),
-            ),
-            build_dir / MANIFEST_NAME,
+        updated = manifest.model_copy(
+            update={
+                "sha256": sha256_file(build_dir / "sequences"),
+                "kind": "cluster",
+                "header_format": "plain",
+                "makeblastdb_version": tool_version_line(["makeblastdb", "-version"]),
+                "minimap2_version": optional_tool_version_line(["minimap2", "--version"]),
+            }
         )
+        write_manifest(updated, build_dir / MANIFEST_NAME)
         return manifest.n_records
 
 
@@ -149,9 +137,8 @@ def perform_rename(
 
     Guards, in order: both names must be plain names (no path separators or
     control characters); they must differ; the source must be an installed
-    gspec database (its manifest supplies the provenance the rebuild keeps —
-    an abricate-style directory has no name to rewrite); the target must not
-    already exist unless ``force``.
+    gspec database (its manifest supplies the provenance the rebuild keeps);
+    the target must not already exist unless ``force``.
     """
     validate_database_name(old)
     validate_database_name(new)

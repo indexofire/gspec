@@ -30,7 +30,7 @@ from gspec.db.bundled import BUNDLED_ROOT, bundled_databases, bundled_names, fin
 from gspec.dbcodec import decode_seqid
 from gspec.errors import DatabaseError
 from gspec.fasta import iter_fasta
-from gspec.records import read_manifest
+from gspec.records import Manifest, read_manifest, write_manifest
 from gspec.screening.contigs import find_database
 
 TYPING = Path(__file__).parent / "data" / "typing"
@@ -331,6 +331,17 @@ def test_find_database_tolerates_concurrent_first_use(
         target = root / name
         target.mkdir()
         (target / "sequences").write_text(">g\nACGT\n", encoding="utf-8")
+        write_manifest(
+            Manifest(
+                name=name,
+                source_urls=(),
+                fetched_at="2026-01-01T00:00:00Z",
+                sha256="0" * 64,
+                n_records=1,
+                dbtype="nucl",
+            ),
+            target / "gspec-manifest.json",
+        )
         raise DatabaseError("won by another writer", code="DB_ALREADY_EXISTS")
 
     monkeypatch.setattr("gspec.screening.contigs.materialize_bundled", wins_the_race)

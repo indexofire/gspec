@@ -110,10 +110,9 @@ STATUS 显示 `installed (N)` 的条件是 `<datadir>/<name>/gspec-manifest.json
 均由 gspec 策划，没有提供商、也没有 fetch 路径：物化前为 `bundled`，物化后为
 `installed (N)`。每个提供商（包括 `ecoh`、`ncbi`、`resfinder`）都按需抓取，在
 `gspec db fetch -d <name>` 安装前显示 `available`。目录之外装进数据目录的数据库
-同样会列出：排在内置区之后、按名称排序 —— `db build` 产物（基因与 cluster
-两类都是）以及无 manifest 的目录（abricate 风格或 `db install` 落盘的字节）以
-PROVIDER `local` 渲染，记录数取自 manifest（无 manifest 时从 FASTA 计数），
-DBTYPE 依次取自 manifest、BLAST 索引后缀、abricate 的字母启发式。
+同样会列出：排在内置区之后、按名称排序 —— 带 manifest 的 `db build` 产物（gene、
+cluster 与 composite 类型）以 PROVIDER `local` 渲染，记录数与 DBTYPE 取自 manifest。
+无 manifest 的目录（旧式 abricate 风格或直接复制的原始字节）会被发现和列表忽略。
 在交互式终端上，同样的行会渲染为
 带样式的 rich 表格；通过管道或重定向输出时始终保持上面的纯 TSV。面向 agent，
 `--json` 输出 `gspec.dblist/1` 文档（前三个条目，输出有删节）：
@@ -171,7 +170,7 @@ $ gspec db list --json
 | `providers[].indexed` | boolean | 存在 BLAST 索引（`.nin` 或 `.pin`）时为 true；用 `db setup` 重建索引 |
 | `providers[].records` | integer | 记录数，数据库未安装时省略 |
 | `providers[].license` | string | 上游内容许可证，仅提供商或内置快照声明时出现（card、vfdb、ecoli_vf、kaptive、内置内容） |
-| `providers[].source` | string | 目录之外装进数据目录的数据库（`db build` / `db install`）为 `local`，wheel 内置数据库为 `bundled`（见下）；注册表条目省略该字段 |
+| `providers[].source` | string | 目录之外带 manifest 装进数据目录的数据库（`db build` / composite）为 `local`，wheel 内置数据库为 `bundled`（见下）；注册表条目省略该字段 |
 
 `gspec db list` 是唯一的列表入口：即上面的数据库目录，`--json` 返回
 `gspec.dblist/1` 文档。（早期独立的列表命令及其 schema 已移除；这个入口刻意放弃了
@@ -1112,7 +1111,9 @@ $ gspec db fetch -d card --datadir /tmp/opencode/gspec-dbs-demo --force
 
 `gspec db install SOURCE --sha256 HASH --output TARGET` 是带校验的本地文件安装。它
 对提供商目录、档案、序列内容一无所知：把 SOURCE 流式过 SHA256，与 `--sha256` 比对摘
-要，通过后才原子替换 TARGET。校验失败时已有的 TARGET 不受影响。
+要，通过后才原子替换 TARGET。校验失败时已有的 TARGET 不受影响。它只复制原始字节，
+不会创建可发现的数据库（仍需要 manifest 和原生 `sequences`）；数据库内容请用
+`gspec db build`。
 
 ```console
 $ sha256sum card.json
@@ -1140,7 +1141,7 @@ $ gspec db install card.json \
   sequences             generated FASTA projection (gspec/v1 tagged headers)
   sequences.n*|p*       BLAST index built from sequences
   gspec-manifest.json   provenance sidecar, written last
-  typing.json           可选的 gspec.typing/1 或 /2 评分规范（带分型的数据库）
+  typing.json           可选的 gspec.typing/2 或 /3 评分规范（带分型的数据库）
   floors.json           可选的 gspec.floors/1 按基因一致性下限（reads + contigs）
   screen.json           可选的 gspec.screen/1 每数据库 reads/contigs 默认值
 ```
@@ -1206,7 +1207,7 @@ manifest，来自 plasmidfinder 数据库：
 | `note` | string | 自由文本来源说明（kaptive：源文件 + 引用），设置时才出现 |
 | `tool` | object | 构建数据库的 gspec 的 `{name, version}` |
 | `makeblastdb_version` | string | 构建索引的 BLAST+ 版本 |
-| `minimap2_version` | string | 构建环境中的 minimap2 版本（reads 模式在内存中建索引，不生成 `.mmi`） |
+| `minimap2_version` | string | 构建环境中的 minimap2 版本（reads/cluster 索引由 gseek 管理，不在数据库目录中生成 `.mmi`） |
 
 `records.jsonl` 和 manifest 是文件契约。它们从不出现在 stdout，也未注册到
 `gspec schema`（stdio/列表文档 `dblist`、`dbsetup`、`dboutdated`、`datadir`、`dbinfo` 已注册）。
@@ -1237,20 +1238,21 @@ manifest，来自 plasmidfinder 数据库：
 
 ## 表头格式与兼容性
 
-gspec 读取两种表头格式，逐记录检测：
+gene 数据库表头使用原生 `gspec/v1` 格式：
 
-- **abricate 遗留格式**：`>DB~~~GENE~~~ACCESSION~~~RESISTANCE PRODUCT`。字段可以缺
-  失；缺失的尾部字段解码为空字符串。
-- **gspec 原生 `gspec/v1`**：`>gspec|db=<v>|gene=<v>|acc=<v>|func=<v> PRODUCT`，值
-  经百分号编码，基因名和产物因此可以逐字节穿越 BLAST 和 minimap2，空格和竖线也在
-  内。
+- **`gspec/v1`**：`>gspec|db=<v>|gene=<v>|acc=<v>|func=<v> PRODUCT`，值经百分号编码，
+  基因名和产物因此可以逐字节穿越 BLAST 和 minimap2，空格和竖线也在内。
+  `dbcodec.decode_seqid` 只接受这种形式；畸形或非原生 id 报 `HEADER_MALFORMED`。
+- 不再读取旧式 abricate `~~~` 表头。`gspec db build` 仍接受 plain 基因 id 作为输入
+  （`>gene description`），并以 `HEADER_MALFORMED`（`legacy_tilde_header`）拒绝
+  `~~~` id。
+- 数据库目录必须带 `gspec-manifest.json`；无 manifest 目录会被发现、`db list`、
+  `db setup` 和筛查忽略。
 
-两者解码成相同的四个身份字段，TSV/JSON 输出形状也完全一致。原生数据库的
-`RESISTANCE` 列承载 `func` 值。
-
-> **警告：** abricate 读不了 gspec 构建的数据库。`gspec/v1` 表头格式不是 `~~~` 约
-> 定。gspec 读 abricate 数据目录是刻意设计的单向通道；下游还有工具要跑 abricate
-> 时，请保留一份 legacy 副本。
+> **警告：** abricate 读不了 gspec 构建的数据库。`gspec/v1` 表头格式不是 `~~~` 约定。
+> 既有 abricate 流水线若需要旧输出怪癖，请把 FASTA id 转成 plain/`gspec|` 表头后用
+> `gspec db build` 重建，再用 `gspec screen --compat abricate` 筛查原生数据库
+> （[screen.zh.md](./screen.zh.md#compat-abricate)）。
 
 ### `func` 词汇表
 
@@ -1298,18 +1300,17 @@ contig.fa	contig1	1	240	+	syn_betalac	1-240/240	===============	0/0	100.00	100.0
 
 ### 表头检测
 
-表头类型逐记录检测，混合文件也能工作：
+表头类型逐记录检测，混合文件也能工作（两种格式）：
 
 | FASTA 表头 | Gene | Accession | Function | Product |
 |---|---|---|---|---|
 | `>syn_betalac synthetic class A beta-lactamase` | `syn_betalac` | — | — | `synthetic class A beta-lactamase` |
-| `>olddb~~~sul1~~~U12338.4:1-940~~~SULFONAMIDE sulfonamide resistance` | `sul1` | `U12338.4:1-940` | `SULFONAMIDE` | `sulfonamide resistance` |
 | `>gspec\|db=old\|gene=sul2\|acc=X\|func=streptomycin aminoglycoside` | `sul2` | `X` | `streptomycin` | `aminoglycoside` |
 
 没有任何描述文本的普通表头回退到 `--description TEXT`，再回退到基因名。每条记录的
 `db` 字段始终是 NAME（正在构建的数据库），`source_id` 原样保留原始 id 标记。畸形的
-`gspec|` 表头使构建失败并报 `HEADER_MALFORMED`（退出码 4）；结构非法的 FASTA 报
-`INVALID_FASTA`（退出码 5）。
+`gspec|` 表头和旧 `~~~` id 使构建失败并报 `HEADER_MALFORMED`（退出码 4）；结构非法的
+FASTA 报 `INVALID_FASTA`（退出码 5）。
 
 ### 从 TSV 合并元数据
 
@@ -1411,40 +1412,24 @@ gspec: BLAST index built (nucl)
 （且 typing 规则以已解析的基因 id 为键），因此会以 `DB_REBUILD_CLUSTER` 失败——请用
 `gspec db build NAME FILE` 从源文件重建。
 
-### 手动（abricate 风格）路径
+### 手动 datadir 路径
 
-推荐走 `db build`，但任何 abricate 格式的数据目录也能原样使用：把 `--datadir` 指向
-含 `<name>/sequences`（带 `~~~` 表头的核苷酸 FASTA）的目录，跑一次 `gspec db setup`
-建 BLAST 索引。分子类型启发式沿用 abricate，决定 nucl 还是 prot。
+自定义数据库请走 `db build`。手工拼装的目录只有在带有效 `gspec-manifest.json` 和
+原生 `gspec/v1` `sequences`（composite 则是 `composite.json`）时才会被识别；无
+manifest 或 `~~~` 表头的目录不会被发现，`gspec db setup` 也只给带 manifest 的数据库
+建索引。请用 `gspec db build NAME FASTA`（plain 或 `gspec|` 表头）、`db fetch` 或
+内置数据库，而不是把原始序列复制进 datadir。
 
-用一个复制进临时数据目录的三基因微型数据库端到端演示：
+### reads 模式索引
 
-```console
-$ ls /tmp/opencode/gspec-own-db/db/tinyamr
-sequences
-$ gspec screen --datadir /tmp/opencode/gspec-own-db/db --db tinyamr /tmp/opencode/gspec-own-db/gap.fa
-Processing: /tmp/opencode/gspec-own-db/gap.fa
-{"schema":"gspec.error/1","code":"DATABASE_NOT_INDEXED","message":"Database /tmp/opencode/gspec-own-db/db/tinyamr/sequences is not indexed, please try: gspec db setup","context":{"db":"/tmp/opencode/gspec-own-db/db/tinyamr/sequences"}}
-$ gspec db setup --datadir /tmp/opencode/gspec-own-db/db
-Indexed tinyamr (3 sequences, nucl)
-$ gspec screen --datadir /tmp/opencode/gspec-own-db/db --db tinyamr /tmp/opencode/gspec-own-db/gap.fa
-#FILE	SEQUENCE	START	END	STRAND	GENE	COVERAGE	COVERAGE_MAP	GAPS	%COVERAGE	%IDENTITY	DATABASE	ACCESSION	PRODUCT	RESISTANCE
-/tmp/opencode/gspec-own-db/gap.fa	contig1	1	97	+	sul1	1-94/94	========/======	1/3	100.00	96.91	tinyamr	U12338.4:1-940	sulfonamide-resistant dihydropteroate synthase Sul1	SULFONAMIDE
-```
+reads 与 cluster 筛查（见 [reads.md](./reads.md)）中，minimap2 的 target 索引由
+gseek 在其内容寻址缓存中管理；数据目录里不生成 `.mmi`，旧版 gspec 留在数据目录里的
+`.mmi` 也绝不会被使用。在数据目录中持久化索引的尝试已被否决：默认构建的 `.mmi` 会覆盖
+`-x sr` 预设的索引参数（minimap2 警告 "-k, -w or -H overridden by prebuilt index"），在
+决定性的基准里错分了近缘同源基因（CTX-M/SHV 等位基因分歧），且在当前数据库规模下比
+内存索引更慢。
 
-`gspec db setup` 为每个含有可读 `sequences` 文件的子目录建索引，当它们全部具备
-`sequences.nin` 或 `sequences.pin` 时退出 0。
-
-### reads 模式与遗留数据目录
-
-reads 筛查（见 [reads.md](./reads.md)）中，minimap2 总是在内存中为 `sequences`
-FASTA 建索引；不生成 `.mmi`，旧版 gspec 留在数据目录里的 `.mmi` 也绝不会被使用。
-持久化索引尝试过并被否决：默认构建的 `.mmi` 会覆盖 `-x sr` 预设的索引参数
-（minimap2 警告 "-k, -w or -H overridden by prebuilt index"），在决定性的基准里错
-分了近缘同源基因（CTX-M/SHV 等位基因分歧），且在当前数据库规模下比内存索引更慢。
-遗留的 abricate 数据目录走同一条内存路径。
-
-从表头格式、蛋白质数据库、元数据 TSV 到故障排查表的完整 `db build` 实战演练见
+从两种表头格式、蛋白质数据库、元数据 TSV 到故障排查表的完整 `db build` 实战演练见
 [自定义数据库](./custom-db.md)。
 
 ## 基因簇数据库（GBK/GFF）
@@ -1477,32 +1462,38 @@ gspec: BLAST index built (nucl)
 `--aligner minimap2` 会被拒绝，FASTQ 必须先组装。基因数据库的 reads 模式仍然可用。
 原因与阈值见 [screen.zh.md](./screen.zh.md#cluster-input)。
 
-构建时（minimap2 在 PATH 上）还会写出 `sequences.asm20.mmi` target 索引，`db setup`
-会刷新它。legacy cluster 筛查在索引新鲜时使用它，gseek 则维护自己的缓存。
+cluster 构建不会在数据库目录里写 minimap2 target 索引；gseek 在需要时于自己的内容
+寻址缓存中为 locus FASTA 建索引。
 
 ### typing.json：声明式表型评分
 
-`--typing FILE` 把一份经过校验的 `gspec.typing/1` 或 `gspec.typing/2` 文档安装进数据库成为
+`--typing FILE` 把一份经过校验的 `gspec.typing/2` 或 `gspec.typing/3` 文档安装进数据库成为
 `typing.json`；筛查随后为每个最佳判定注释表型和可解释的分数分解（TSV 的 PHENOTYPE
 列和 gspec.cluster/1 的 `phenotype_detail`，见
-[outputs.md](./outputs.md)）。一个最小的 `weighted_genes` 示例：
+[outputs.md](./outputs.md)）。旧式 `gspec.typing/1` 扁平文档会以 `TYPING_MALFORMED`
+被拒绝。一个最小的 `weighted_genes` 示例：
 
 ```json
 {
-  "schema": "gspec.typing/1",
-  "rules": [
+  "schema": "gspec.typing/2",
+  "schemes": [
     {
-      "model": "weighted_genes",
-      "phenotype": "K1",
-      "weights": {"wzx": 1.0, "wzy": 3.0},
-      "negative": {"rfaD": -1.0},
-      "identity_floor": 95.0,
-      "require_any": ["wzx", "wzy"]
+      "name": "default",
+      "rules": [
+        {
+          "model": "weighted_genes",
+          "phenotype": "K1",
+          "weights": {"wzx": 1.0, "wzy": 3.0},
+          "negative": {"rfaD": -1.0},
+          "identity_floor": 95.0,
+          "require_any": ["wzx", "wzy"]
+        }
+      ],
+      "cutoff": 0.9,
+      "ambiguity_margin": 0.05,
+      "fallback": "unknown"
     }
-  ],
-  "cutoff": 0.9,
-  "ambiguity_margin": 0.05,
-  "fallback": "unknown"
+  ]
 }
 ```
 
@@ -1515,18 +1506,15 @@ gspec: BLAST index built (nucl)
 的基因或位点时，在任何产物写出之前以 `TYPING_UNKNOWN_GENE` 失败（同一检查在筛查时
 重跑，所以手改过的数据库藏不住死引用）。
 
-`gspec.typing/2` 把同样的规则包进命名 scheme（`schemes:
-[{"name": "pathotype", "rules": [...], "cutoff": ..., "ambiguity_margin": ...,
-"fallback": ...}]`，名称限 `[a-z0-9_]` 且唯一）；`/1` 文档等价于一个匿名的
-`default` scheme，因此既有的 typed 数据库输出不变。`--typing` 也可用于基因（FASTA）
-构建 —— v1 仅支持 `weighted_genes` 规则，基因引用对照 FASTA 记录校验。typed 基因
-数据库的筛查输出与 untyped 完全相同（纯基因检测）；其判定来自两阶段流水线 ——
-`gspec screen -o result.tsv` 写出结果表，`gspec typing result.tsv` 按 scheme 渲染
-判定，输出 `gspec.typing_result/1`
+每个文档都带命名 scheme（`schemes: [{"name": "pathotype", "rules": [...],
+"cutoff": ..., "ambiguity_margin": ..., "fallback": ...}]`，名称限 `[a-z0-9_]` 且
+唯一）；`gspec.typing/3` 增加可选的 k-mer/解析集合扩展。`--typing` 也可用于基因（FASTA）
+构建；基因引用对照 FASTA 记录校验。typed 基因数据库的筛查输出与 untyped 完全相同
+（纯基因检测）；其判定来自两阶段流水线 —— `gspec screen -o result.tsv` 写出结果表，
+`gspec typing result.tsv` 按 scheme 渲染判定，输出 `gspec.typing_result/1`
 （见[分型方案](./typing.zh.md#two-stage-workflow)）。
 
-typing/2 第二阶段新增六个规则/scheme 原语（全部可选、纯附加；完整定义见
-`gspec schema typing`）：`exact_set` 规则（Doumith/志贺氏菌式标记表 —— 所有
+第二阶段原语（全部可选、纯附加；完整定义见 `gspec schema typing`）新增六个规则/scheme 原语：`exact_set` 规则（Doumith/志贺氏菌式标记表 —— 所有
 `requires` 基因存在且所有 `excludes` 基因缺席时得 1.0，两个下限默认 90/90；满足的
 exact_set 参与的 1.0 平局按声明顺序裁决而非歧义边际）、`weighted_genes`/`exact_set`
 上的可选 `coverage_floor`、scheme 级 `control_gene`（prs/ipaH 式门控：缺席时整个

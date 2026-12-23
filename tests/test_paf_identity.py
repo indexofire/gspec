@@ -1,12 +1,13 @@
 """Unit tests for PAF identity math and the gspec.reads/2 row filters.
 
 Identity contract (docs/reads.md, reads/2): per-alignment identity is
-``100.0 * (alen - nm) / alen`` over PAF column 10 and the ``NM:i:`` tag.
+``100.0 * (alen - nm) / alen`` over the aligned length and the ``NM`` tag.
 A row without NM cannot be assessed and counts as 100.0; a degenerate
 zero-length alignment block also counts as 100.0 (no division by zero).
 """
 
-from gspec.align.paf import PafRecord, alignment_identity, filter_alignments, parse_paf_row
+from gspec.align.paf import PafRecord, alignment_identity, filter_alignments
+from gspec.dbcodec import encode_seqid
 
 
 def paf(
@@ -14,7 +15,7 @@ def paf(
     alen: int = 100,
     nm: int | None = 0,
     mapq: int = 60,
-    tname: str = "db~~~geneA~~~ACC~~~RES",
+    tname: str = encode_seqid("db", "geneA", "ACC", ["RES"]),
 ) -> PafRecord:
     return PafRecord(
         qname="r1",
@@ -31,36 +32,6 @@ def paf(
         mapq=mapq,
         nm=nm,
     )
-
-
-# --- parsing -----------------------------------------------------------------
-
-
-def test_parse_paf_row_extracts_nm_tag() -> None:
-    """Given a PAF row with NM:i:7, When parsed, Then nm == 7."""
-    line = (
-        "r1\t100\t0\t50\t+\tdb~~~geneA~~~ACC~~~RES\t100\t10\t60\t50\t50\t60\t"
-        "tp:A:P\tcm:i:18\tNM:i:7"
-    )
-    assert parse_paf_row(line).nm == 7
-
-
-def test_parse_paf_row_without_nm_tag_is_none() -> None:
-    """Given a PAF row with tags but no NM, When parsed, Then nm is None
-    (minimap2 omits NM unless --cs is passed)."""
-    line = (
-        "r1\t100\t0\t50\t+\tdb~~~geneA~~~ACC~~~RES\t100\t10\t60\t50\t50\t60\t"
-        "tp:A:P\tcm:i:18\tdv:f:0.0044"
-    )
-    assert parse_paf_row(line).nm is None
-
-
-def test_parse_paf_row_bare_row_nm_is_none() -> None:
-    """Given a 12-field row with no tags at all, When parsed, Then nm is None."""
-    line = "r1\t100\t0\t50\t+\tdb~~~geneA~~~ACC~~~RES\t100\t10\t60\t50\t50\t60"
-    record = parse_paf_row(line)
-    assert record.nm is None
-    assert record.is_primary is True
 
 
 # --- identity arithmetic -------------------------------------------------------

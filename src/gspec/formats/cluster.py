@@ -1,13 +1,12 @@
 """gspec.cluster/1 renderers: the cluster-screening JSON document and its
-TSV/CSV table (stage 2 of the gene-cluster feature; the Markdown renderer
-lives in formats/cluster_md.py, split at the 250-LOC ceiling in stage 3).
+TSV/CSV table (the Markdown renderer lives in formats/cluster_md.py).
 
 Typed databases (a ``typing.json`` beside ``sequences``) render a renderer
 VARIANT: the TSV/CSV header gains a PHENOTYPE column after TYPE and the JSON
 best block gains ``phenotype``/``phenotype_detail`` values — untyped output
-stays byte-identical to the stage-2 documents (``phenotype_detail`` is
-serialized only on typed runs). The schema registry (formats/schemas.py)
-exposes the document as ``gspec schema cluster``.
+stays byte-identical (``phenotype_detail`` is serialized only on typed
+runs). The schema registry (formats/schemas.py) exposes the document as
+``gspec schema cluster``.
 """
 
 from collections.abc import Iterable
@@ -79,6 +78,25 @@ class ClusterParamsDocument(BaseModel, frozen=True):
     min_gene_id: float
     min_cluster_cov: float
     threads: int
+
+
+_CLUSTER_PARAM_EXTRAS = frozenset(
+    {
+        "coverage_mode",
+        "fallback_evidence",
+        "locus_typeable_coverage",
+        "locus_typeable_identity",
+        "locus_quality_min_coverage",
+        "locus_quality_min_identity",
+        "locus_quality_max_missing_genes",
+        "locus_quality_max_extra_panel_genes",
+    }
+)
+
+
+def cluster_params_document(params: ClusterParams) -> ClusterParamsDocument:
+    """The telemetry-only parameter mirror shared by cluster/1, cluster/2 and locus_map."""
+    return ClusterParamsDocument(**params.model_dump(exclude=set(_CLUSTER_PARAM_EXTRAS)))
 
 
 class ClusterFileDocument(BaseModel, frozen=True):
@@ -154,21 +172,7 @@ def render_cluster_json(
     always carry it on every best block."""
     document = ClusterDocument(
         created_at=utc_timestamp(now),
-        # field-for-field mirror of ClusterParams (engine telemetry contract)
-        params=ClusterParamsDocument(
-            **params.model_dump(
-                exclude={
-                    "coverage_mode",
-                    "fallback_evidence",
-                    "locus_typeable_coverage",
-                    "locus_typeable_identity",
-                    "locus_quality_min_coverage",
-                    "locus_quality_min_identity",
-                    "locus_quality_max_missing_genes",
-                    "locus_quality_max_extra_panel_genes",
-                }
-            )
-        ),
+        params=cluster_params_document(params),
         files=[
             ClusterFileDocument(
                 file=report.file,

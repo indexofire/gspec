@@ -2,10 +2,9 @@
 
 Real binaries (makeblastdb/blastn/minimap2 from the pixi env), synthetic
 fixtures only, everything local to tmp_path — the test_cli_db_fetch.py and
-test_db_e2e.py conventions. Header auto-detection (plain / abricate
-``~~~`` / ``gspec|``), the --tsv metadata merge, dbtype resolution, the
-DB_ALREADY_EXISTS/--force gate, and one full E2E screen against a built
-database per header kind.
+test_db_e2e.py conventions. Header auto-detection (plain / ``gspec|``; legacy ``~~~`` is rejected),
+the --tsv metadata merge, dbtype resolution, the DB_ALREADY_EXISTS/--force
+gate, and one full E2E screen against a built database per header kind.
 """
 
 import json
@@ -102,11 +101,9 @@ def test_db_build_plain_fasta_creates_database_and_screens(tmp_path: Path) -> No
     assert row[12] == ""  # ACCESSION: plain header carries none
 
 
-def test_db_build_abricate_tilde_headers(tmp_path: Path) -> None:
-    """Given an abricate `~~~` FASTA, When built and screened with the full
-    gene as query, Then the TSV row shows the gene/accession/function fields
-    extracted from the header and the product from the description, with the
-    Record db field retargeted to NAME."""
+def test_db_build_rejects_legacy_tilde_headers(tmp_path: Path) -> None:
+    """Given a legacy abricate `~~~` FASTA, When built, Then exit 4 with
+    HEADER_MALFORMED (legacy_tilde_header) and no database is created."""
     fasta = tmp_path / "tilde.fa"
     fasta.write_text(TILDE_FASTA, encoding="utf-8")
     datadir = tmp_path / "datadir"
@@ -114,22 +111,11 @@ def test_db_build_abricate_tilde_headers(tmp_path: Path) -> None:
 
     result = build(DB, str(fasta), "--datadir", str(datadir))
 
-    assert result.exit_code == 0, result.stderr
-    (record,) = records_of(datadir)
-    assert record.db == DB
-    assert record.gene == "tilde1"
-    assert record.accession == "SYN-001"
-    assert record.function == ("SULFONAMIDE",)
-    assert record.product == "tilde demo protein"
-    assert record.source_id == TILDE_SEQID
-
-    query = tmp_path / "query.fa"
-    query.write_text(f">contig1\n{SEQ_C}\n", encoding="utf-8")
-    (row,) = screen_rows(datadir, query)
-    assert row[5] == "tilde1"
-    assert row[12] == "SYN-001"
-    assert row[13] == "tilde demo protein"
-    assert row[14] == "SULFONAMIDE"
+    assert result.exit_code == 4
+    envelope = last_envelope(result.stderr)
+    assert envelope.code == "HEADER_MALFORMED"
+    assert envelope.context["reason"] == "legacy_tilde_header"
+    assert not (datadir / DB).exists()
 
 
 def test_db_build_gspec_headers_roundtrip(tmp_path: Path) -> None:
@@ -160,10 +146,10 @@ def test_db_build_gspec_headers_roundtrip(tmp_path: Path) -> None:
 
 
 def test_db_build_mixed_header_file(tmp_path: Path) -> None:
-    """Given one FASTA mixing plain, `~~~` and gspec| headers, When built,
-    Then each record is parsed per its own header kind (db = NAME for all)."""
+    """Given one FASTA mixing plain and gspec| headers, When built, Then each
+    record is parsed per its own header kind (db = NAME for all)."""
     fasta = tmp_path / "mixed.fa"
-    fasta.write_text(f"{PLAIN_FASTA}{TILDE_FASTA}{TAGGED_FASTA}", encoding="utf-8")
+    fasta.write_text(f"{PLAIN_FASTA}{TAGGED_FASTA}", encoding="utf-8")
     datadir = tmp_path / "datadir"
     datadir.mkdir()
 
@@ -171,11 +157,11 @@ def test_db_build_mixed_header_file(tmp_path: Path) -> None:
 
     assert result.exit_code == 0, result.stderr
     parsed = records_of(datadir)
-    assert [record.gene for record in parsed] == ["demov2", "demov3", "tilde1", "tagged1"]
+    assert [record.gene for record in parsed] == ["demov2", "demov3", "tagged1"]
     assert all(record.db == DB for record in parsed)
     assert parsed[0].accession == ""
-    assert parsed[2].accession == "SYN-001"
-    assert parsed[3].function == ("ampicillin", "gentamicin")
+    assert parsed[2].accession == "SYN-002"
+    assert parsed[2].function == ("ampicillin", "gentamicin")
 
 
 def test_db_build_description_flag_fills_product(tmp_path: Path) -> None:
@@ -688,3 +674,24 @@ def test_db_build_composite_rejects_single_panel_options(tmp_path: Path) -> None
     assert envelope.code == "USAGE_ERROR"
     assert "--composite" in envelope.message
     assert "--typing" in envelope.message
+
+
+def test_db_build_rejects_kmerdb_on_gene_build_and_in_place(tmp_path: Path) -> None:
+    """Given --kmerdb, When building a gene FASTA or rebuilding an installed
+    database in place, Then exit 2 USAGE_ERROR instead of silently ignoring it."""
+    fasta = tmp_path / "my_genes.fa"
+    fasta.write_text(PLAIN_FASTA, encoding="utf-8")
+    kmer = tmp_path / "kmer.json"
+    kmer.write_text("{}", encoding="utf-8")
+    datadir = tmp_path / "datadir"
+    datadir.mkdir()
+
+    rejected = build(DB, str(fasta), "--datadir", str(datadir), "--kmerdb", str(kmer))
+    assert rejected.exit_code == 2
+    assert "cluster" in last_envelope(rejected.stderr).message
+    assert not (datadir / DB).exists()
+
+    assert build(DB, str(fasta), "--datadir", str(datadir)).exit_code == 0
+    in_place = build(DB, "--datadir", str(datadir), "--kmerdb", str(kmer))
+    assert in_place.exit_code == 2
+    assert "--kmerdb" in last_envelope(in_place.stderr).message

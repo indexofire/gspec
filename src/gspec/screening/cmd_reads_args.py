@@ -1,11 +1,11 @@
 """Reads-mode CLI argument rules for `gspec screen`.
 
-Split from cmd_screen.py at the 250 pure-LOC ceiling (the engines.py
-precedent): the CLI surface stays there; this module owns the
-`--r1`/`--r2` comma-list decoding, the positional-FASTQ classification that
-routes an all-FASTQ wildcard into reads mode, and the reads-mode flag
-rejects whose exact messages are frozen by tests. The engine use-cases live
-in screening_reads.py and screening_reads_positional.py.
+Split from :mod:`gspec.screening.cmd` at the 250 pure-LOC ceiling: the CLI
+surface stays there; this module owns the `--r1`/`--r2` comma-list decoding,
+the positional-FASTQ classification that routes an all-FASTQ wildcard into
+reads mode, and the reads-mode flag rejects whose exact messages are frozen
+by tests. The engine use-cases live in :mod:`gspec.screening.reads_run` and
+:mod:`gspec.screening.reads_glob`.
 """
 
 from pathlib import Path

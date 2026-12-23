@@ -9,9 +9,12 @@ Private helpers (_download, _normalize_*, _dedupe) are covered through the
 public API: basedpyright strict (reportPrivateUsage) blocks tests from
 importing underscore members, the Wave A3 lesson."""
 
+import hashlib
+import json
 import urllib.request
 import zipfile
 from collections.abc import Iterable
+from http.client import HTTPMessage
 from pathlib import Path
 from typing import Literal, Self
 
@@ -256,9 +259,15 @@ class _FakeResponse:
     real addinfourl (the download loop uses ``with urlopen(...)``).
     ``read_error`` simulates a stall mid-body (raised on first read)."""
 
-    def __init__(self, payload: bytes, read_error: Exception | None = None) -> None:
+    def __init__(
+        self,
+        payload: bytes,
+        read_error: Exception | None = None,
+        headers: HTTPMessage | None = None,
+    ) -> None:
         self._remaining = payload
         self._read_error = read_error
+        self.headers = headers
 
     def read(self, size: int = -1) -> bytes:
         if self._read_error is not None:
@@ -375,6 +384,87 @@ def test_download_file_rejects_an_oversized_body(
     assert excinfo.value.code == "DOWNLOAD_TOO_LARGE"
     assert not dest.exists()
     assert not (tmp_path / ".body.bin.part").exists()
+
+
+def test_download_file_solves_waf_proof_of_work_challenge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a WAF安全助手 HTML body, When download_file runs, Then it finds
+    the MD5 proof-of-work nonce, POSTs it to the challenge endpoint, retries
+    with the issued cookie, and writes the actual payload."""
+    from gspec.providers.common import download_file
+
+    url = "https://www.mgc.ac.cn/VFs/Down/VFDB_setA_nt.fas.gz"
+    payload = b"\x1f\x8b\x08\x00actual gzip payload"
+    vid = "7721584958868796190"
+    challenge = (
+        "<!DOCTYPE html><html><head><title>WAF安全助手</title></head><body>"
+        f'<input id="t" type="hidden" value="{vid},/challenge_path">'
+        "<script>var submit_challenge = function () {};</script></body></html>"
+    ).encode()
+    requests: list[urllib.request.Request] = []
+
+    def fake_urlopen(request: urllib.request.Request, timeout: float = -1) -> _FakeResponse:
+        requests.append(request)
+        if len(requests) == 1:
+            headers = HTTPMessage()
+            headers["Content-Type"] = "text/html; charset=UTF-8"
+            return _FakeResponse(challenge, headers=headers)
+        if len(requests) == 2:
+            assert request.get_method() == "POST"
+            assert request.full_url.startswith("https://www.mgc.ac.cn/challenge_path?ts=")
+            data = request.data
+            assert isinstance(data, bytes)
+            posted = json.loads(data.decode("utf-8"))
+            assert posted[0] == vid
+            assert posted[2] == []
+            assert hashlib.md5(f"{vid}_{posted[1]}".encode("ascii")).hexdigest().startswith("0000")
+            headers = HTTPMessage()
+            headers["Content-Type"] = "application/json"
+            headers["Set-Cookie"] = "waf_session=abc123; Path=/; HttpOnly"
+            return _FakeResponse(b'{"code":0,"data":"x"}', headers=headers)
+        assert len(requests) == 3
+        assert request.full_url == url
+        assert request.get_header("Cookie") == "waf_session=abc123"
+        headers = HTTPMessage()
+        headers["Content-Type"] = "application/gzip"
+        return _FakeResponse(payload, headers=headers)
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    dest = tmp_path / "VFDB_setA_nt.fas.gz"
+
+    download_file(url, dest)
+
+    assert dest.read_bytes() == payload
+    assert not (tmp_path / ".VFDB_setA_nt.fas.gz.part").exists()
+
+
+def test_download_file_reports_malformed_waf_challenge_as_download_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a challenge page with no hidden token, When downloaded, Then
+    DOWNLOAD_FAILED names the challenge instead of letting HTML reach gzip."""
+    from gspec.providers.common import download_file
+
+    url = "https://www.mgc.ac.cn/VFs/Down/VFDB_setA_nt.fas.gz"
+    body = "<title>WAF安全助手</title><script>submit_challenge</script>".encode()
+    headers = HTTPMessage()
+    headers["Content-Type"] = "text/html"
+
+    def fake_urlopen(request: urllib.request.Request, timeout: float = -1) -> _FakeResponse:
+        return _FakeResponse(body, headers=headers)
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    dest = tmp_path / "VFDB_setA_nt.fas.gz"
+
+    with pytest.raises(DatabaseError) as excinfo:
+        download_file(url, dest)
+
+    error = excinfo.value
+    assert error.code == "DOWNLOAD_FAILED"
+    assert error.context == {"url": url, "challenge": "waf"}
+    assert not dest.exists()
+    assert not (tmp_path / ".VFDB_setA_nt.fas.gz.part").exists()
 
 
 def test_safe_extractall_rejects_parent_escape(tmp_path: Path) -> None:

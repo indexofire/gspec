@@ -1,0 +1,18 @@
+{
+  "schema": "gspec.manifest/1",
+  "name": "fragdb",
+  "source_urls": [],
+  "fetched_at": "2026-01-01T00:00:00Z",
+  "sha256": "c34c62a7d7e8da5fb5ae7bb2eab5bda7e75d7a3bfb13563d2c22b4be41def618",
+  "n_records": 1,
+  "dbtype": "nucl",
+  "kind": "gene",
+  "header_format": "gspec/v1",
+  "upstream_version": "",
+  "tool": {
+    "name": "gspec",
+    "version": "0.11.2"
+  },
+  "makeblastdb_version": "",
+  "minimap2_version": ""
+}

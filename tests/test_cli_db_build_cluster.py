@@ -74,7 +74,7 @@ def test_db_build_gbk_creates_cluster_artifacts(tmp_path: Path) -> None:
     assert manifest.n_records == 2
     assert manifest.dbtype == "nucl"
     assert (db_dir / "sequences.nin").is_file()
-    assert (db_dir / "sequences.asm20.mmi").is_file()
+    assert not (db_dir / "sequences.asm20.mmi").exists()
     assert not (db_dir / "records.jsonl").exists()
     assert not (db_dir / "typing.json").exists()
 
@@ -177,7 +177,7 @@ def test_db_build_typing_validated_and_copied(tmp_path: Path) -> None:
     copied = datadir / DB / "typing.json"
     assert copied.read_bytes() == (DATA / "typing_valid.json").read_bytes()
     assert read_typing_document(copied).schemes[0].fallback == "unknown"
-    assert read_manifest(datadir / DB / "gspec-manifest.json").typing_schema == "gspec.typing/1"
+    assert read_manifest(datadir / DB / "gspec-manifest.json").typing_schema == "gspec.typing/2"
 
 
 def test_db_build_typing_invalid_stops_the_build(tmp_path: Path) -> None:

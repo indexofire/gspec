@@ -1,10 +1,10 @@
 """gspec.typing rule models — the per-phenotype scoring units.
 
-Split from typing_models.py at the 250-LOC ceiling (typing/2 stage 2): this
-module owns the RULE layer only — the four ``model`` kinds, their optional
-floors and ``notes`` channels, the discriminated :data:`TypingRule` union,
-and the rule-level reference checks. The document container, its parsing,
-and the scheme-level fields stay in typing_models.
+Split from :mod:`gspec.typing.models` at the 250-LOC ceiling: this module
+owns the RULE layer only — the model kinds, their optional floors and
+``notes`` channels, the discriminated :data:`TypingRule` union, and the
+rule-level reference checks. The document container, its parsing, and the
+scheme-level fields stay in :mod:`gspec.typing.models`.
 
 Rule kinds (discriminated by ``model``):
 
@@ -23,6 +23,7 @@ Rule kinds (discriminated by ``model``):
   layer's documented exception).
 - ``cluster_match`` — locus-level component score (cluster dbs only).
 - ``learned_linear`` — a trained linear model over named features.
+- ``best_hit`` — gene-path evidence ranking among reference alleles.
 
 Every rule also carries optional ``notes`` (stage 2): free-text strings
 surfaced verbatim on the phenotype call when the rule wins

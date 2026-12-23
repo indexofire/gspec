@@ -10,10 +10,9 @@ edge cases, seeded fuzz, and a 50k-row smoke benchmark.
 import random
 import time
 from collections.abc import Mapping, Sequence
-from typing import Literal
 
-from gspec.align.paf import PafRecord, parse_paf_row, union_length
-from gspec.dbcodec import decode_seqid
+from gspec.align.paf import PafRecord, union_length
+from gspec.dbcodec import decode_seqid, encode_seqid
 from gspec.screening.reads import GeneCoverage, aggregate_coverage
 
 Interval = tuple[int, int]
@@ -166,9 +165,10 @@ def test_union_length_fuzz_matches_per_base() -> None:
 # aggregate_coverage: seeded fuzz vs the full old implementation.
 # ---------------------------------------------------------------------------
 
-TNAME_A = "db~~~geneA~~~ACC~~~RES"
-TNAME_B = "db~~~geneB~~~ACC~~~RES"
-TNAME_POOL = [TNAME_A, TNAME_B, "db~~~geneC~~~ACC~~~RES", "plainid"]
+TNAME_A = encode_seqid("db", "geneA", "ACC", ["RES"])
+TNAME_B = encode_seqid("db", "geneB", "ACC", ["RES"])
+TNAME_C = encode_seqid("db", "geneC", "ACC", ["RES"])
+TNAME_POOL = [TNAME_A, TNAME_B, TNAME_C, encode_seqid("db", "plainid", "ACC", ["RES"])]
 
 
 def test_aggregate_fuzz_matches_oracle() -> None:
@@ -217,44 +217,36 @@ def test_aggregate_products_flow_through_unchanged() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Large-scale smoke: parse + aggregate 50k rows through both paths.
+# Large-scale smoke: aggregate 50k rows through both paths.
 # ---------------------------------------------------------------------------
 
 
-def _synthesize_paf(rng: random.Random, n_rows: int, n_targets: int, tlen: int) -> list[str]:
-    """Deterministic PAF text: one line per alignment over n_targets genes."""
-    lines: list[str] = []
+def _synthesize_paf(rng: random.Random, n_rows: int, n_targets: int, tlen: int) -> list[PafRecord]:
+    """Deterministic PAF records over n_targets genes."""
+    rows: list[PafRecord] = []
     for i in range(n_rows):
         gene = i % n_targets
         start = rng.randint(0, tlen - 2)
         end = rng.randint(start + 1, min(tlen, start + 300))
-        tags: Literal["tp:A:P", "tp:A:S"] = "tp:A:S" if i % 17 == 0 else "tp:A:P"
-        fields: list[str] = [
-            f"read{i % 9000}",
-            str(end - start),
-            "0",
-            str(end - start),
-            "+",
-            f"db~~~gene{gene:04d}~~~ACC~~~RES",
-            str(tlen),
-            str(start),
-            str(end),
-            str(end - start),
-            str(end - start),
-            "60",
-            tags,
-        ]
-        lines.append("\t".join(fields))
-    return lines
+        rows.append(
+            paf(
+                f"read{i % 9000}",
+                encode_seqid("db", f"gene{gene:04d}", "ACC", ["RES"]),
+                tlen,
+                start,
+                end,
+                is_primary=i % 17 != 0,
+            )
+        )
+    return rows
 
 
 def test_fifty_k_row_smoke_matches_oracle_and_benchmarks() -> None:
-    """Given ~50k synthesized PAF rows, When parsed and aggregated through
-    both the rewrite and the per-base oracle, Then the gene lists are
-    identical and the wall-time delta is reported (benchmark evidence)."""
+    """Given ~50k synthesized PAF rows, When aggregated through both the
+    rewrite and the per-base oracle, Then the gene lists are identical and the
+    wall-time delta is reported (benchmark evidence)."""
     rng = random.Random(4242)
-    lines = _synthesize_paf(rng, n_rows=50_000, n_targets=500, tlen=1000)
-    rows = [parse_paf_row(line) for line in lines]
+    rows = _synthesize_paf(rng, n_rows=50_000, n_targets=500, tlen=1000)
 
     new_start = time.perf_counter()
     new = aggregate_coverage(rows, default_db="db", min_breadth=90.0)

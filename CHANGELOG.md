@@ -2,6 +2,76 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **gseek is now the only alignment engine; the legacy engine and `GSPEC_ENGINE`
+  switch are removed.** gseek (`>=0.10.6`) is a required runtime dependency, not an
+  optional extra (`gspec[gseek]` remains a compatibility alias). Contig BLAST/blastx,
+  reads minimap2, cluster minimap2 and the short-read aligners all run through gseek;
+  gspec no longer builds `blastn`/`blastx`/`minimap2` argument lists, streams or parses
+  their raw BLAST/PAF output itself, or supports `GSPEC_ENGINE=legacy|shadow`. The
+  legacy-only parsers (`parse_blast_row`, `parse_paf_row`) and prebuilt cluster
+  `.mmi` artifacts are removed; gseek manages its own index cache. Multi-file all-FASTA
+  screens use `gseek.align_many` only with `--jobs > 1` and stream reports in input
+  order. `--debug` now echoes native normalization and gseek parameter summaries instead
+  of raw legacy command lines. External BLAST+, minimap2 and mash binaries remain
+  required.
+- **Default screening keeps gspec behavior; abricate quirks are opt-in.** `gspec screen`
+  now keeps commas in `PRODUCT` and enforces `--minid` as a post-filter on protein
+  (`blastx`) hits instead of silently ignoring it. The frozen abricate behavior lives
+  behind the new `--compat abricate` (`-P`) option on `screen` (CLI and MCP `screen`
+  tool): it restores comma stripping, the protein `--minid` ignore with its stderr note,
+  and ignores gspec sidecars/extensions (`screen.json`, `floors.json`, `snp.json`,
+  mash/subspecies/sketch annotations); it applies only to gene-database contig screens
+  with `tsv`/`csv` output and rejects reads, cluster/composite databases,
+  `--merge-fragments`, and json/md. The complex database outputs (reads, cluster,
+  composite, JSON, Markdown) remain gspec-owned and are not constrained by abricate
+  parity.
+
+### Added
+
+- **`gspec screen --compat abricate` input/output compatibility flag.** See the default
+  behavior change above; the parity harness now converts abricate snapshots to native
+  `gspec/v1` databases and screens them with this mode.
+
+### Removed
+
+- **Legacy abricate database compatibility is removed.** `~~~` sequence headers are no
+  longer decoded (`decode_seqid` requires the `gspec|` prefix and raises
+  `HEADER_MALFORMED` otherwise; `db build` accepts plain ids or `gspec|` headers and
+  rejects `~~~` ids with `legacy_tilde_header`), and manifest-less database directories
+  are ignored by discovery, `db list`, `db setup` and screening (a manifest is required
+  for every installed database). `gspec.typing/1` flat documents are rejected as
+  `TYPING_MALFORMED`; use `gspec.typing/2` or `/3` (every bundled and provider-built
+  database already uses `/2`/`/3`). The bundled `lmo_sero` sequence headers were migrated
+  to `gspec/v1` with byte-identical screen output.
+
+### Fixed
+
+- **Standalone `--min-depth` now emits `gspec.reads/2`.** A reads screen with only
+  `--min-depth` (no identity/MAPQ or relative-depth threshold) previously rendered a
+  `gspec.reads/1` document that could not represent the absolute depth floor; any active
+  filter now selects `gspec.reads/2`, serializes `params.min_depth` independently, and
+  shows it in Markdown frontmatter.
+- **Legacy-sweep fixes.** `--compat abricate` now ignores a malformed
+  `screen.json` instead of failing before the compatibility branch; `db build`
+  rejects `--kmerdb` on gene builds and in-place rebuilds rather than silently
+  ignoring it; cluster `db rename` preserves the full manifest provenance and
+  `snp.json` now survives rebuild/rename; composite discovery ignores
+  transaction leftovers and manifest-less directories; and
+  `scripts/vp_typing_support.py` parses PAF locally instead of importing the
+  removed `parse_paf_row` helper.
+- **`db fetch` follows upstream anti-bot and filename changes.** VFDB's
+  download host now serves its `WAF安全助手` proof-of-work challenge page
+  (HTTP 200 `text/html`) instead of `VFDB_setA_nt.fas.gz`, which surfaced as
+  `UNEXPECTED BadGzipFile`; `db fetch -d vfdb` now solves the page's MD5
+  proof-of-work and retries with the issued session cookie, and reports a
+  typed `DOWNLOAD_FAILED` if the challenge cannot be cleared. `db fetch -d
+  vch_oagc` now renames NCBI `efetch.fcgi`'s GenBank response to a parser-
+  visible `.gbk` before the cluster build, restoring all 190 OL loci plus the
+  `ompW` control instead of leaving only the control locus and failing
+  `TYPING_UNKNOWN_GENE`.
+
 ## [0.11.2] - 2026-12-06
 
 ### Added

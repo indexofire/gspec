@@ -12,6 +12,7 @@ from gspec.db.build_ops import perform_build
 from gspec.db.core import discover_databases, make_blast_db
 from gspec.db.txn import staged_database
 from gspec.errors import DatabaseError, DependencyError
+from gspec.records import Manifest, write_manifest
 
 SEQ = "ACGT" * 20
 
@@ -177,6 +178,17 @@ def test_discovery_ignores_hidden_transaction_directories(tmp_path: Path) -> Non
     real = tmp_path / "real"
     real.mkdir()
     (real / "sequences").write_text(">g\nACGT\n", encoding="utf-8")
+    write_manifest(
+        Manifest(
+            name="real",
+            source_urls=(),
+            fetched_at="2026-01-01T00:00:00Z",
+            sha256="0" * 64,
+            n_records=1,
+            dbtype="nucl",
+        ),
+        real / "gspec-manifest.json",
+    )
     for leftover in (".gspec-txn.build.real.dead", ".gspec-txn.backup.real.dead"):
         stale = tmp_path / leftover
         stale.mkdir()

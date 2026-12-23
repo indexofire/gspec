@@ -56,7 +56,9 @@ $ gspec screen tests/data/contigs/full.fa --db tinyamr
 tests/data/contigs/full.fa	contig1	1	79	+	tetA	1-79/79	===============	0/0	100.00	100.00	tinyamr	NC_000913.3:100-900	tetracycline efflux pump TetA	TETRACYCLINE
 ```
 
-TSV 与 abricate 兼容，可以直接丢进任何已在解析 abricate 的流水线。`Processing:`
+TSV 保持 abricate 的 15 列形状，可以直接丢进解析 abricate 的流水线。gspec 默认带有
+自己的行为（保留完整 product 文本、蛋白库强制执行 `--minid`、可选边车）；
+`gspec screen --compat abricate` 可选择进入冻结的 abricate 怪癖与旧输出面。`Processing:`
 进度行走 stderr；stdout 只承载数据。各列含义：
 
 | 列 | 含义 |
@@ -204,7 +206,7 @@ gap.tsv	1	+	-
 基因**簇**数据库是第二种数据库：记录不再是单个基因，而是整个位点（Kaptive 风格的
 抗原位点、荚膜基因簇），从 GenBank/GFF 输入构建。夹具
 `tests/data/cluster/screening.gbk` 含两个合成位点；`--typing` 会同时安装一份
-`gspec.typing/1` 表型评分规范：
+`gspec.typing/2` 表型评分规范：
 
 ```bash
 gspec db build tinykps tests/data/cluster/screening.gbk \

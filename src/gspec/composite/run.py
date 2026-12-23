@@ -22,7 +22,11 @@ from pathlib import Path
 
 from gspec.cluster.core import require_typing
 from gspec.composite.calls import Call, FileCall
-from gspec.composite.cluster import cluster_calls
+from gspec.composite.cluster import (
+    cluster_cache_key,
+    cluster_calls_from_text,
+    cluster_screen_text,
+)
 from gspec.composite.gene import gene_calls, screen_gene_table
 from gspec.composite.kmer import kmer_calls
 from gspec.composite.mash import mash_calls
@@ -138,20 +142,25 @@ def run_composite(
         schemes[stage.name] = stage_scheme(typing_docs[stage.db], stage)
 
     gene_tables: dict[str, str] = {}
+    cluster_texts: dict[str, str] = {}
     for stage in db_stages:
         database = databases[stage.db]
         scheme = schemes[stage.name]
         if database.kind == "cluster":
-            evidence[stage.name] = cluster_calls(
-                database,
-                paths,
-                stage,
-                scheme,
-                datadir=datadir,
-                threads=threads,
-                jobs=jobs,
-                cache_dir=cache_dir,
-            )
+            key = cluster_cache_key(database.name, stage, paths)
+            text = cluster_texts.get(key)
+            if text is None:
+                text = cluster_screen_text(
+                    database,
+                    paths,
+                    stage,
+                    datadir=datadir,
+                    threads=threads,
+                    jobs=jobs,
+                    cache_dir=cache_dir,
+                )
+                cluster_texts[key] = text
+            evidence[stage.name] = cluster_calls_from_text(text, scheme)
             continue
         table = gene_tables.get(stage.db)
         if table is None:
@@ -162,11 +171,10 @@ def run_composite(
                 gene_params(database, defaults, threads),
                 datadir=datadir,
                 jobs=jobs,
-                quiet=quiet,
                 cache_dir=cache_dir,
             )
             gene_tables[stage.db] = table
-        evidence[stage.name] = gene_calls(database, table, typing_docs[stage.db], scheme)
+        evidence[stage.name] = gene_calls(table, typing_docs[stage.db], scheme)
 
     for stage in kmer_stages:
         database = stage_database(document, stage.db, datadir)

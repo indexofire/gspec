@@ -74,7 +74,8 @@ class ContigScreenDefaults(BaseModel, frozen=True):
     aggregates a reference's blocks into union breadth instead of reporting the
     single best HSP, ``dedup="subject"`` keeps per-subject HSPs, and
     ``min_aligned_len`` guards against spurious short-HSP inflation. Omitting
-    them keeps SPEC.md §4 (abricate) parity exactly.
+    them keeps the default SPEC.md §4 arithmetic; abricate byte-parity is
+    the explicit ``--compat abricate`` mode.
     """
 
     minid: _Pct | None = None

@@ -26,6 +26,7 @@ requirements:
   run:
     - python >=3.12,<3.13
     - click >=8.2
+    - gseek >=0.10.6
     - pydantic >=2.7
     - rich >=13
     - blast >=2.15
@@ -57,10 +58,11 @@ about:
   summary: Mass screening of contigs and reads for known genes
   description: >-
     Agent-first Python reimplementation of abricate: BLAST-based screening of
-    assemblies with byte-compatible TSV output plus first-class JSON and
-    Markdown, FASTQ read screening via minimap2, and on-demand database
-    installs. Seven license-audited databases ship in the wheel; every other
-    provider downloads from upstream at fetch time (CARD/VFDB terms forbid
+    assemblies with the 15-column abricate-shaped TSV (opting into frozen
+    byte-parity with `--compat abricate`) plus first-class JSON and Markdown,
+    FASTQ read screening via minimap2, and on-demand database installs.
+    Twenty license-audited databases ship in the wheel; every other provider
+    downloads from upstream at fetch time (CARD/VFDB terms forbid
     redistribution).
   dev_url: https://github.com/indexofire/gspec
   doc_url: https://indexofire.github.io/gspec/

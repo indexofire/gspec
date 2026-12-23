@@ -4,13 +4,13 @@
 
 ## gspec 是 abricate 的即插即用替代品吗？
 
-contig 筛查刻意保留 abricate 的界面：同一 BLAST 流水线、同样的命中规则、stdout 输出
-abricate 格式 TSV，并在一个语料上对真实 abricate 做过逐字节校验。从 v0.5.0 起，这条
-基线被冻结为历史基线面，而不再是发布门槛——gspec 走自己的契约（原生
-JSON/Markdown、reads 与基因簇引擎、分型），parity 校验（`pixi run -e parity parity`）
-只作为冻结面的回归参照。它能原样读取 abricate 格
-式的数据库（遗留 `~~~` 表头）。反过来不成立：abricate 读不了 gspec 原生数据库
-（`gspec/v1` 标记表头）。细节：`./databases.md`。
+gspec 默认 contig TSV 保持 15 列 abricate 表格形状，但走自己的契约（原生
+JSON/Markdown、reads、基因簇与 composite 引擎、分型、gspec 原生数据库）。需要严格
+旧行为时用 `gspec screen --compat abricate`：它恢复冻结的 abricate 怪癖（去逗号的
+product、蛋白库忽略 `--minid`、忽略边车、仅限基因库 contig 的 tsv/csv），而不去约
+束 gspec 的默认功能。parity 校验（`pixi run -e parity parity`）只作为该表面的回归
+参照。gspec **不读取** abricate `~~~` 数据库或无 manifest 目录；请用 `gspec db build`
+转换。反过来也不成立：abricate 读不了原生 `gspec/v1` 数据库。细节：`./databases.md`。
 
 ## 显示 80.00% 覆盖度的命中为什么被过滤了？
 
@@ -55,14 +55,17 @@ $ gspec db fetch -d ncbi --force
 
 ## 能用现有的 abricate 数据库吗？
 
-能，原样使用：把 gspec 指向 abricate 建好的数据目录，直接筛查。BLAST 索引缺失或
-过期时，全部重建：
+不能。旧的 `~~~` 表头和无 manifest 目录已不再支持：gspec 会忽略无 manifest 目录，
+并对 `~~~` FASTA 表头报 `HEADER_MALFORMED`。请从 FASTA 原生重建数据库——plain
+基因 id 和原生 `gspec|` 表头都接受：
 
 ```console
-$ gspec db setup
+$ gspec db build ncbi_local /path/to/abricate/sequences --datadir ./db --tsv my_meta.tsv
 ```
 
-只有 gspec 原生输出是单向的（abricate 读不了 `gspec/v1` 数据库）。
+如果旧流水线需要与 abricate 完全一致的输出，用
+`gspec screen --compat abricate` 筛查转换后的原生数据库。abricate 仍读不了
+`gspec/v1` 数据库。
 
 ## 如何筛查基因簇或 Kaptive 位点？
 

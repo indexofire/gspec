@@ -1,10 +1,9 @@
-"""Tests for the gspec.typing schema (gspec.typing.models) — versions 1 and 2.
+"""Tests for the gspec.typing schema (gspec.typing.models) — versions 2 and 3.
 
-Schema + validation only — no evaluation logic. All three rule model types
-must validate; malformed documents must surface as typed DatabaseErrors with
-context. gspec.typing/2 adds the named multi-scheme container; gspec.typing/1
-(flat rules/cutoff/margin/fallback) must degrade to one anonymous ``default``
-scheme so existing typed cluster databases keep their behavior.
+Schema + validation only — no evaluation logic. All rule model types must
+validate; malformed documents must surface as typed DatabaseErrors with
+context. Legacy gspec.typing/1 documents (flat rules/cutoff/margin/fallback)
+are rejected as TYPING_MALFORMED.
 """
 
 import json
@@ -16,9 +15,7 @@ from gspec.cluster.gbfeatures import FeaturesDocument, GeneFeature, LocusFeature
 from gspec.errors import DatabaseError, InputError
 from gspec.typing.gene import validate_gene_typing
 from gspec.typing.models import (
-    V1_SCHEME_NAME,
     TypingDocument,
-    TypingDocumentV1,
     read_typing_document,
     template_placeholders,
     typing_schema_of,
@@ -59,18 +56,35 @@ def write_document(tmp_path: Path, payload: dict[str, object], filename: str = "
     return path
 
 
-class TestV1Degradation:
+class TestLegacyV1Rejected:
+    def test_v1_document_is_rejected(self, tmp_path: Path) -> None:
+        """Given a legacy gspec.typing/1 document, When read, Then
+        TYPING_MALFORMED names the file (old flat documents are unsupported)."""
+        path = write_document(
+            tmp_path,
+            {
+                "schema": "gspec.typing/1",
+                "rules": [WEIGHTED_GENES_RULE],
+                "cutoff": 0.9,
+                "ambiguity_margin": 0.05,
+                "fallback": "unknown",
+            },
+        )
+        with pytest.raises(DatabaseError) as excinfo:
+            read_typing_document(path)
+        assert excinfo.value.code == "TYPING_MALFORMED"
+        assert excinfo.value.context["file"] == str(path)
+
     def test_valid_document_roundtrips_all_three_model_types(self) -> None:
-        """Given a typing/1 document with one rule of each model type, When
-        read, Then it loads as ONE default scheme whose rules validate with
-        their model kinds, per-model fields carry through, and the
-        scheme-level cutoff/margin/fallback survive a JSON round-trip."""
+        """Given a typing/2 document with one rule of each model type, When
+        read, Then it loads as ONE scheme whose rules validate with their
+        model kinds, per-model fields carry through, and the scheme-level
+        cutoff/margin/fallback survive a JSON round-trip."""
         document = read_typing_document(DATA / "typing_valid.json")
 
         assert document.schema_name == "gspec.typing/2"
         assert len(document.schemes) == 1
         scheme = document.schemes[0]
-        assert scheme.name == V1_SCHEME_NAME
         assert [rule.model for rule in scheme.rules] == [
             "weighted_genes",
             "cluster_match",
@@ -100,18 +114,6 @@ class TestV1Degradation:
             "model"
         ] == ("weighted_genes")
 
-    def test_v1_document_equals_its_v2_mirror(self) -> None:
-        """Given the same spec as a typing/1 file and as a typing/2 file
-        with one scheme, When both are read, Then the parsed documents are
-        equal (name aside, the v1 scheme name IS the mirror's name)."""
-        v1 = read_typing_document(DATA / "typing_valid.json")
-        v1_direct = TypingDocumentV1.model_validate_json(
-            (DATA / "typing_valid.json").read_text(encoding="utf-8")
-        )
-        mirror = v1_direct.as_document()
-        assert v1 == mirror
-        assert v1.schemes[0].rules == v1_direct.rules
-
     def test_unknown_model_type_is_typed_database_error(self) -> None:
         """Given a rule whose model is not one of the three kinds, When read,
         Then a DatabaseError TYPING_MALFORMED names the file."""
@@ -127,20 +129,21 @@ class TestV1Degradation:
         Then a typed DatabaseError rejects the document."""
         bad = write_document(
             tmp_path,
-            {
-                "schema": "gspec.typing/1",
-                "rules": [
-                    {
-                        "model": "weighted_genes",
-                        "phenotype": "K6",
-                        "weights": {"wzx": 1.0},
-                        "identity_floor": -5.0,
+            v2_document(
+                [
+                    scheme_document()
+                    | {
+                        "rules": [
+                            {
+                                "model": "weighted_genes",
+                                "phenotype": "K6",
+                                "weights": {"wzx": 1.0},
+                                "identity_floor": -5.0,
+                            }
+                        ]
                     }
-                ],
-                "cutoff": 0.9,
-                "ambiguity_margin": 0.05,
-                "fallback": "unknown",
-            },
+                ]
+            ),
         )
 
         with pytest.raises(DatabaseError) as excinfo:
@@ -151,22 +154,9 @@ class TestV1Degradation:
     def test_missing_cutoff_is_rejected(self, tmp_path: Path) -> None:
         """Given a structurally valid rules list but no document-level cutoff,
         When read, Then a typed DatabaseError rejects the document."""
-        bad = write_document(
-            tmp_path,
-            {
-                "schema": "gspec.typing/1",
-                "rules": [
-                    {
-                        "model": "weighted_genes",
-                        "phenotype": "K6",
-                        "weights": {"wzx": 1.0},
-                        "identity_floor": 90.0,
-                    }
-                ],
-                "ambiguity_margin": 0.05,
-                "fallback": "unknown",
-            },
-        )
+        scheme = scheme_document()
+        del scheme["cutoff"]
+        bad = write_document(tmp_path, v2_document([scheme]))
 
         with pytest.raises(DatabaseError) as excinfo:
             read_typing_document(bad)
@@ -280,9 +270,21 @@ class TestV2Documents:
 
 
 class TestSchemaTag:
-    def test_v1_and_v2_tags_are_reported(self, tmp_path: Path) -> None:
-        """Given installed v1 and v2 documents, When tagged, Then the literal
+    def test_v2_and_v3_tags_are_reported(self, tmp_path: Path) -> None:
+        """Given installed v2 and v3 documents, When tagged, Then the literal
         schema string comes back (the manifest's typing_schema value)."""
+        v2_path = write_document(tmp_path, v2_document([scheme_document()]), filename="v2.json")
+        v3_path = write_document(
+            tmp_path,
+            {"schema": "gspec.typing/3", "schemes": [scheme_document()]},
+            filename="v3.json",
+        )
+
+        assert typing_schema_of(v2_path) == "gspec.typing/2"
+        assert typing_schema_of(v3_path) == "gspec.typing/3"
+
+    def test_v1_tag_is_malformed(self, tmp_path: Path) -> None:
+        """Given a legacy /1 tag, When tagged, Then TYPING_MALFORMED."""
         v1_path = write_document(
             tmp_path,
             {
@@ -294,10 +296,9 @@ class TestSchemaTag:
             },
             filename="v1.json",
         )
-        v2_path = write_document(tmp_path, v2_document([scheme_document()]), filename="v2.json")
-
-        assert typing_schema_of(v1_path) == "gspec.typing/1"
-        assert typing_schema_of(v2_path) == "gspec.typing/2"
+        with pytest.raises(DatabaseError) as excinfo:
+            typing_schema_of(v1_path)
+        assert excinfo.value.code == "TYPING_MALFORMED"
 
     def test_unknown_tag_is_malformed(self, tmp_path: Path) -> None:
         """Given a document with an unknown schema tag, When tagged, Then
@@ -313,10 +314,9 @@ class TestSchemaTag:
 class TestUsesClusterV2:
     """The cluster contract discriminator: scheme count picks /1 vs /2."""
 
-    def test_v1_single_scheme_document_stays_v1(self) -> None:
-        """Given a legacy gspec.typing/1 document (one default scheme),
-        When discriminated, Then uses_cluster_v2 is False — the db renders
-        byte-frozen gspec.cluster/1."""
+    def test_single_scheme_fixture_stays_v1(self) -> None:
+        """Given a one-scheme typing/2 document, When discriminated, Then
+        uses_cluster_v2 is False — the db renders byte-frozen gspec.cluster/1."""
         assert uses_cluster_v2(read_typing_document(DATA / "typing_valid.json")) is False
 
     def test_two_plain_schemes_go_v2(self, tmp_path: Path) -> None:
@@ -331,8 +331,8 @@ class TestUsesClusterV2:
 
     def test_single_scheme_document_stays_v1(self, tmp_path: Path) -> None:
         """Given a one-scheme v2 document, When discriminated, Then
-        uses_cluster_v2 is False — single-scheme v2 documents fill the /1
-        phenotype slot exactly like a degraded /1 document."""
+        uses_cluster_v2 is False — single-scheme documents fill the /1
+        phenotype slot."""
         path = write_document(tmp_path, v2_document([scheme_document("serotype")]))
 
         assert uses_cluster_v2(read_typing_document(path)) is False

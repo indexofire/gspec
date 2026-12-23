@@ -1,4 +1,4 @@
-"""Typing-engine unit suites (stage 3): the pure gspec.typing/1-3 evaluators.
+"""Typing-engine unit suites (stage 3): the pure gspec.typing/2-3 evaluators.
 
 No I/O anywhere: ClusterReport/LocusCall/GeneCall values are built directly,
 rules come from typing_models, and every score/decision is asserted on the
@@ -26,7 +26,6 @@ from gspec.typing.engine import (
 )
 from gspec.typing.models import (
     TypingDocument,
-    TypingDocumentV1,
     TypingScheme,
     validate_references,
 )
@@ -696,23 +695,27 @@ class TestLoadTyping:
 
     def test_present_file_loads_document(self, tmp_path: Path) -> None:
         """Given typing.json in the db directory, When loaded, Then the
-        validated document comes back (a typing/1 file degrades to one
-        default scheme whose thresholds survive)."""
+        validated document comes back with its scheme thresholds intact."""
         (tmp_path / "typing.json").write_text(
-            TypingDocumentV1.model_validate(
+            TypingDocument.model_validate(
                 {
-                    "schema": "gspec.typing/1",
-                    "rules": [
+                    "schema": "gspec.typing/2",
+                    "schemes": [
                         {
-                            "model": "weighted_genes",
-                            "phenotype": "K1",
-                            "weights": {"wzx": 1.0},
-                            "identity_floor": 95.0,
+                            "name": "default",
+                            "rules": [
+                                {
+                                    "model": "weighted_genes",
+                                    "phenotype": "K1",
+                                    "weights": {"wzx": 1.0},
+                                    "identity_floor": 95.0,
+                                }
+                            ],
+                            "cutoff": 0.9,
+                            "ambiguity_margin": 0.05,
+                            "fallback": "unknown",
                         }
                     ],
-                    "cutoff": 0.9,
-                    "ambiguity_margin": 0.05,
-                    "fallback": "unknown",
                 }
             ).model_dump_json(by_alias=True),
             encoding="utf-8",

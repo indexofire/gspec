@@ -22,7 +22,6 @@ def screen_gene_table(
     *,
     datadir: Path | None,
     jobs: int,
-    quiet: bool,
     cache_dir: Path | None = None,
 ) -> str:
     """The stage's gspec screen TSV (gene path), built in-process.
@@ -69,7 +68,6 @@ def screen_gene_table(
 
 
 def gene_calls(
-    database: db.Database,
     table_text: str,
     document: TypingDocument,
     scheme: str,

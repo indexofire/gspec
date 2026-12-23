@@ -1,6 +1,5 @@
 """gspec command-line interface (click entrypoint)."""
 
-import json
 from collections.abc import Sequence
 from typing import Any
 
@@ -11,9 +10,9 @@ from gspec.cmd_summary import register_summary_command
 from gspec.cmd_typing import register_typing_command
 from gspec.db.cmd import register_db_command
 from gspec.dispatch import dispatch
-from gspec.errors import UsageError, render_error, usage_fail
+from gspec.errors import UsageError, render_error
 from gspec.formats.json import VersionDocument
-from gspec.formats.schemas import SCHEMA_MODELS
+from gspec.formats.schemas import SCHEMA_MODELS, schema_json
 from gspec.mcp.server import register_mcp_command
 from gspec.screening.cmd import register_screen_command
 
@@ -128,9 +127,6 @@ def schema(name: str) -> None:
     """
 
     def run() -> None:
-        model = SCHEMA_MODELS.get(name)
-        if model is None:
-            usage_fail(f"unknown schema name: {name} (choose from: {', '.join(SCHEMA_MODELS)})")
-        click.echo(json.dumps(model.model_json_schema(by_alias=True), indent=2))
+        click.echo(schema_json(name))
 
     dispatch(run)

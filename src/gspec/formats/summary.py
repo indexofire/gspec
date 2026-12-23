@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from gspec.formats.csvutil import delimited_line
 from gspec.formats.json import ToolDocument, utc_timestamp
-from gspec.formats.md import frontmatter, md_row, md_table_head
+from gspec.formats.md import frontmatter, md_table
 from gspec.summary import ABSENT, FIELDSEP, SummaryMatrix, SummaryRow
 
 
@@ -100,8 +100,9 @@ def render_summary_md(matrix: SummaryMatrix, *, now: datetime) -> str:
             f"genes: {len(matrix.genes)}",
         ),
     )
-    lines += ["# gspec summary matrix", "", *md_table_head(columns)]
-    for row in matrix.rows:
-        cells = (_display_cell(matrix, row, gene) for gene in matrix.genes)
-        lines.append(md_row((row.file, str(row.num_found), *cells)))
+    rows = [
+        (row.file, str(row.num_found), *(_display_cell(matrix, row, gene) for gene in matrix.genes))
+        for row in matrix.rows
+    ]
+    lines += ["# gspec summary matrix", "", *md_table(columns, rows)]
     return "\n".join(lines) + "\n"

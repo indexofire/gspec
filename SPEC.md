@@ -1,115 +1,128 @@
-# SPEC.md — gspec legacy-table and compatibility contract
+# SPEC.md — gspec table and abricate-compatibility contract
 
-> **Scope.** This document is the frozen interoperability contract for the
-> abricate-shaped surface gspec still consumes and emits: `~~~` database
-> headers, the 15-column screen table, the value rules behind its fields, and
-> the table shapes `gspec typing` / `gspec summary` accept. It is **not** the
-> abricate CLI specification and it is not the only gspec contract.
+> **Scope.** This document freezes the 15-column screen table gspec emits by
+> default and the table shapes `gspec typing` / `gspec summary` accept. It is
+> the compatibility reference for abricate pipelines. gspec databases use the
+> native `gspec/v1` header format only; legacy `~~~` headers and manifest-less
+> database directories are not supported. `gspec screen --compat abricate` opts
+> into the frozen abricate behavior and quirks described below.
 >
 > Current gspec features — subcommands, reads, cluster screening, typing,
 > database providers/bundles, gseek, JSON documents — are specified by the
 > docs and schemas linked in §7. The abricate parity harness remains a
-> regression reference for this legacy surface; from v0.5.0 it is not a
-> design goal.
->
-> **Frozen** means field names/order/units and the named arithmetic below do
-> not change without the compatibility decision in AGENTS.md §5/§10. New
-> gspec surfaces may diverge from abricate by design.
+> regression reference for this table surface; from v0.5.0 it is not a design
+> goal. New complex-database outputs (reads, cluster, composite, JSON,
+> Markdown) are gspec-owned and are not abricate tables.
 
 ## 1. Scope and compatibility policy
 
 | Surface | Status |
 |---|---|
-| `~~~` database headers (§2) | frozen read contract |
-| Legacy contig BLAST path and its field values (§3–§4) | frozen |
-| 15-column screen table (§5) | frozen |
-| `gspec typing` / `gspec summary` legacy-table inputs (§6) | frozen shape |
+| `gspec/v1` database headers (docs/databases.md) | frozen read contract for gene DBs |
+| Manifest-backed database discovery | required; manifest-less directories are ignored |
+| 15-column screen table (§5) | frozen shape; default TSV/CSV uses it |
+| Contig hit processing (§4) | frozen arithmetic; defaults are gspec-owned where noted |
+| `gspec typing` / `gspec summary` table inputs (§6) | frozen shape |
+| `gspec screen --compat abricate` (§3–§5) | frozen abricate byte-compatibility mode |
 | Current CLI, subcommands, exit codes, schemas | gspec-owned; AGENTS.md §5 |
-| Reads, clusters, typing rules, databases/providers, gseek | gspec-owned; §7 links |
+| Reads, clusters, composites, typing rules, gseek | gspec-owned; §7 links |
 
 Where this file and a linked current-feature doc disagree about a gspec-only
-feature, the linked doc wins. For §2–§6, this file wins for the frozen
-interop surface.
+feature, the linked doc wins. For §5–§6, this file wins for the frozen table
+shape; for §3–§4, `--compat abricate` restores every legacy quirk explicitly
+marked compat-only.
 
 The parity harness (`pixi run -e parity parity` / `summary-parity`) checks
-the legacy surface against real abricate. It is opt-in, regression-only, and
-does not constrain new gspec features.
+the compat table surface against real abricate. It converts abricate's
+`~~~` databases to native `gspec/v1` snapshots for gspec and screens those
+with `--compat abricate`. It is opt-in, regression-only, and does not
+constrain new gspec features.
 
-## 2. Legacy database layout and `~~~` headers `[frozen]`
+## 2. Database layout and headers
 
-- A legacy database is a directory `<datadir>/<name>/` containing a
-  nucleotide or protein FASTA named `sequences`, with the BLAST index
-  (`sequences.n*` / `sequences.p*`) built beside it.
-- **Header convention**:
-  `>DB~~~GENE~~~ACCESSION~~~RESISTANCE<space>PRODUCT` (`~~~` = IDSEP).
-  Fields may be missing. `RESISTANCE` is `;`-separated, sorted, and spaces
-  become `_`. For legacy databases the RESISTANCE value is baked into the ID;
-  no sidecar metadata is consulted at screening time.
-- Decode fallbacks: split on `~~~`; no separator at all means
-  `gene = sseqid`, `accession = ""`, `database = --db`; a partial split fills
-  missing trailing fields with empty strings.
-- Legacy indexing runs `makeblastdb` with an explicit `-dbtype`, selected by
-  the abricate mol_type heuristic: concatenate non-header sequence, delete
-  `[AGTC]` case-insensitively; if the remainder is >50% of the total it is
-  `prot`, else `nucl`. Current `gspec db setup` / `gspec db build` and the
-  native `gspec/v1` format are documented in `docs/databases.md`; gspec reads
-  both native and legacy datadirs.
-- DBTYPE introspection uses `blastdbcmd -info`; `prot` iff the output
-  contains `total residues`, else `nucl`. DBTYPE selects `blastn` vs `blastx`.
+- A database is a directory `<datadir>/<name>/` carrying
+  `gspec-manifest.json` and either `sequences` (gene/cluster databases) or
+  `composite.json` (composite recipes). Directories without a manifest are
+  ignored by discovery, `db list`, `db setup` and screening; there is no
+  legacy manifest-less path.
+- Gene database headers are the native `gspec/v1` codec:
+  `>gspec|db=<v>|gene=<v>|acc=<v>|func=<v> PRODUCT` with lowercase-hex
+  percent-escaped values. `decode_seqid` accepts only this form; a missing
+  `gspec|` prefix, legacy `~~~` header, bad escape, missing/empty gene, or
+  missing `db`/`acc` key is `HEADER_MALFORMED` (exit 4).
+- Cluster database locus FASTA records carry plain locus ids and are decoded
+  by the cluster engine, not by the gene-header codec.
+- `gspec db build NAME FASTA` accepts per record either a native `gspec|`
+  header or a plain gene id (gene name, empty accession/function). Legacy
+  abricate `~~~` headers are rejected with `HEADER_MALFORMED`
+  (`legacy_tilde_header`). The `db` field of every built record is always NAME.
+- `dbtype` (`nucl` / `prot`) comes from the manifest. No BLAST suffix or
+  letter-composition fallback is used for manifest-less directories.
 
-## 3. Legacy contig screening path `[frozen]`
+## 3. Contig screening path
 
-These are the defaults and the BLAST invocation behind the legacy table.
-Reads and cluster modes are separate gspec contracts (§7).
+Defaults for the gene contig path: `--minid 80`, `--mincov 80`,
+`--threads 1`. The alignment itself runs through gseek (`docs/gseek-engine.md`);
+gspec no longer builds raw `blastn`/`blastx` argument lists.
 
-- Defaults for the legacy contig path: `--minid 80`, `--mincov 80`,
-  `--threads 1`. `--minid` is enforced only through `blastn -perc_identity`;
-  `--mincov` is a post-filter on the unrounded coverage float.
-- BLAST invocation:
-
-  ```
-  blastn -task blastn -dust no -perc_identity <minid> \
-    -db <datadir>/<db>/sequences \
-    -outfmt "6 qseqid qstart qend qlen sseqid sstart send slen sstrand evalue length pident gaps gapopen stitle" \
-    -num_threads <threads> -evalue 1E-20 -culling_limit 1 -max_target_seqs 10000
-  ```
-
-  The outfmt field order is exact and has 15 fields; a row with a different
-  count is a hard error.
-- Protein DBs use `blastx -task blastx-fast -seg no` **without**
-  `-perc_identity`; the legacy path silently ignores `--minid` and emits a
-  stderr note. This quirk is retained for compatibility.
+- Nucleotide databases run `blastn` (`task blastn`, `dust no`,
+  `culling_limit 1`, `-perc_identity <minid>`).
+- Protein databases run `blastx` (`task blastx-fast`, `seg no`) with no
+  `-perc_identity`. By default gspec enforces `--minid` as a post-filter on
+  the returned rows; under `--compat abricate` the legacy quirk is restored:
+  `--minid` is ignored, a stderr note
+  `--minid is not applied to protein databases (abricate parity)` is printed,
+  and rows are not filtered.
 - Input normalization is native (`seqconvert.py`, any2fasta `-q -u`
   semantics): fa/fq/gbk/embl, gz/bz2 → FASTA. gspec re-wraps at 60 columns and
   reads universal newlines; these are blast-invisible. Current screening
-  options (`--fofn`, `--jobs`, CSV/JSON/MD, progress) are in
-  `docs/screen.md`.
-- The legacy path checks that `blastn` is ≥ 2.2.30 before running; current
-  environments require modern BLAST+ anyway.
+  options (`--fofn`, `--jobs`, CSV/JSON/MD, progress) are in `docs/screen.md`.
+- `ensure_blast` requires `blastn` ≥ 2.2.30 before running.
 
-## 4. Hit processing and COVERAGE_MAP `[frozen]`
+### `--compat abricate`
+
+`gspec screen --compat abricate` is the strict abricate-compatibility mode:
+
+- Applies to **gene-database contig screening** with `--format tsv` or `csv`
+  only. Reads, `--aligner minimap2`, cluster databases, composite databases,
+  `--format json|md`, `--merge-fragments`, and `--mash-library` /
+  `--mash-neighbours` are usage errors (exit 2).
+- Ignores database sidecars and gspec extensions that change hits or add
+  rows: `screen.json`, `floors.json`, `snp.json`, mash kit/library prescreens,
+  subspecies signatures, allele sketches, and evidence-model settings. It
+  always uses the classic best-HSP/query-dedup `blastn` path.
+- Restores abricate's product comma stripping and protein `--minid` ignore
+  (§3, §4).
+- The default gspec path keeps product punctuation (commas are not stripped),
+  applies `--minid` to protein hits, honors screen/floors/snp/sketch/mash
+  sidecars, and allows all formats and database kinds. Those gspec defaults
+  must not be weakened to preserve abricate parity; parity lives behind this
+  flag.
+
+## 4. Hit processing and COVERAGE_MAP
 
 For each BLAST row, in order:
 
 1. **Minus-strand normalize**: if `sstrand == "minus"`, swap `sstart`/`send`
    (subject coords only; query coords are already ascending).
-2. **Dedup (the only "merge")**: drop a row if `qseqid~qstart~qend` was already
-   seen for this input file; first row wins; the key ignores strand. There is
-   no interval-overlap merging and no best-gene choice in the default path.
-   `--merge-fragments` is an explicit gspec extension
-   (`docs/screen.md`), not part of this frozen path.
-3. **Coverage filter**:
-   `pct_cov = 100 * (length - gaps) / slen` (ungapped aligned columns over
-   full subject length). Keep iff `pct_cov >= mincov`, compared on the
-   unrounded float; display is `%.2f`. A 79.996% hit displays `80.00` but is
-   discarded.
+2. **Dedup (the only "merge")**: drop a row if `qseqid~qstart~qend` was
+   already seen for this input file; first row wins; the key ignores strand.
+   There is no interval-overlap merging and no best-gene choice in the default
+   path. `--merge-fragments` is an explicit gspec extension (`docs/screen.md`),
+   not part of this frozen path.
+3. **Coverage filter**: `pct_cov = 100 * (length - gaps) / slen` (ungapped
+   aligned columns over full subject length). Keep iff `pct_cov >= mincov`,
+   compared on the unrounded float; display is `%.2f`. A 79.996% hit displays
+   `80.00` but is discarded.
 4. **Identity**: `%IDENTITY = pident` as printed by BLAST (`%.2f`), never
    post-filtered.
-5. **Subject ID parse**: legacy `~~~` rules above; native `gspec/v1` headers
-   decode through `docs/databases.md` and are not part of the legacy grammar.
-6. **Product cleanup**: `stitle or "n/a"`; strip `,` and `\t`; if the product
-   contains `~~~` (or the subject is a gspec-tagged seqid), drop the leading
-   whitespace-delimited token (makeblastdb prefixes stitle with the ID).
+5. **Subject ID parse**: native `gspec/v1` headers decode through
+   `dbcodec.decode_seqid`; `~~~` parsing is removed. A non-native seqid on a
+   hit is `HEADER_MALFORMED` (exit 4).
+6. **Product cleanup**: `stitle or "n/a"`; strip `\t`; strip the leading
+   whitespace-delimited seqid token (makeblastdb/gseek prefixes stitle with
+   the id). In `--compat abricate` mode also strip `,`; the default gspec
+   path keeps commas.
 
 ### COVERAGE_MAP (minimap)
 
@@ -132,7 +145,7 @@ and must not be "fixed".
 | FILE | path as given (basename with `--nopath`) |
 | SEQUENCE, START, END | `qseqid`, `qstart`, `qend` (query coords) |
 | STRAND | `-` if `sstrand == "minus"`, else `+` (blastx: always `+`) |
-| GENE / DATABASE / ACCESSION / RESISTANCE | `~~~` fields 2/1/3/4 (fallbacks above) |
+| GENE / DATABASE / ACCESSION / RESISTANCE | decoded `gspec/v1` gene/db/accession/func fields (empty fields fall back to `--db` for database) |
 | COVERAGE | `sstart-send/slen` (subject coords, ascending) |
 | COVERAGE_MAP | the minimap above |
 | GAPS | `gapopen/gaps` |
@@ -145,7 +158,7 @@ may screen concurrently but stdout stays in input order. The TSV header is
 printed once, and completed files stream out as they finish; a later failure
 leaves the already-emitted prefix plus the typed error envelope.
 
-## 5. 15-column table `[frozen]`
+## 5. 15-column table
 
 - Header unless `--noheader`:
   `#FILE SEQUENCE START END STRAND GENE COVERAGE COVERAGE_MAP GAPS %COVERAGE %IDENTITY DATABASE ACCESSION PRODUCT RESISTANCE`
@@ -160,8 +173,10 @@ leaves the already-emitted prefix plus the typed error envelope.
   allows concatenated screen tables.
 - JSON and Markdown are gspec extensions, not this 15-column contract; their
   schemas and fields are in `docs/outputs.md` and `gspec schema report`.
+- Complex database kinds (reads, cluster, composite) have their own gspec
+  table/document shapes and are not required to match this 15-column table.
 
-## 6. Consuming legacy tables `[frozen shape]`
+## 6. Consuming report tables `[frozen shape]`
 
 ### `gspec typing`
 
@@ -190,7 +205,7 @@ distinct genes; cells are `;`-joined original metric strings in file order
 | Surface | Current contract |
 |---|---|
 | CLI, exit codes, error envelope | `AGENTS.md` §5, `gspec --help`, `gspec schema error` |
-| Contig screening, formats, fragments | `docs/screen.md`, `docs/outputs.md` |
+| Contig screening, formats, fragments, `--compat abricate` | `docs/screen.md`, `docs/outputs.md` |
 | Reads (FASTQ/FASTA, minimap2) | `docs/reads.md`, `gspec schema reads` / `reads2` |
 | Cluster databases (`kind: cluster`) | `docs/screen.md#cluster-databases-kind-cluster` |
 | Typing (`gspec typing`) | `docs/typing.md`, `gspec schema typing` / `typing_result` |
@@ -201,22 +216,21 @@ distinct genes; cells are `;`-joined original metric strings in file order
 
 ## 8. Change policy
 
-- A change to §2–§6 (legacy header, field value, table shape, typing/summary
-  input) is a compatibility change: update this file, the relevant
-  tests/goldens, and the parity harness.
+- A change to §5–§6 (table shape, typing/summary input) is a compatibility
+  change: update this file, the relevant tests/goldens, and the parity harness.
 - A change to a current gspec-only feature (new subcommand, reads/cluster
   behavior, typing rule, provider, bundle, gseek) updates its linked doc and
   tests; it does **not** require a SPEC.md rewrite.
 - JSON field or schema changes follow AGENTS.md §5/§10: bump the schema
   version and record the change; never rename or retype a field in a minor
   bump.
-- The parity harness is a regression reference for the legacy surface, not a
-  release gate for new features.
+- The parity harness is a regression reference for the frozen table surface,
+  not a release gate for new features.
 
 ## 9. License and provenance
 
 gspec is MIT-licensed; abricate is GPL-2.0. gspec is an independent behavioral
-reimplementation and copies no Perl code. Legacy database content retains its
+reimplementation and copies no Perl code. Database content retains its
 upstream license. Bundled, provider, and native-database provenance rules live
 in `AGENTS.md` §6 and `docs/databases.md`; this file is documentation, not
 code.

@@ -9,8 +9,9 @@ single messages only (no batch arrays); non-JSON lines are ignored silently
 This module is the PROTOCOL only — frames,
 dispatch, and the serve loop; the tool implementations live in
 :mod:`gspec.mcp.tools` and the tools/list declarations (inputSchemas) in
-:mod:`gspec.mcp.schemas` (screen, screen_reads, summary, schema, db_list,
-db_path, db_fetch, db_build, db_search, db_outdated). Tool failures return
+:mod:`gspec.mcp.schemas` (twelve tools: screen, screen_reads, summary, typing,
+schema, db_list, db_path, db_setup, db_fetch, db_build, db_search,
+db_outdated). Tool failures return
 isError=true with the gspec.error/1 envelope as text; stdout is
 protocol-only.
 """
@@ -30,7 +31,7 @@ from gspec.mcp.tools import TOOL_HANDLERS
 
 # Parsed JSON-RPC values are the one sanctioned Any boundary (card.py
 # precedent): frame/argument containers stay dict[str, Any] until the
-# per-field checks in mcp_tools pin concrete types.
+# per-field checks in mcp.tools pin concrete types.
 JsonRpcId = str | int | float | None
 
 PROTOCOL_VERSION = "2025-06-18"

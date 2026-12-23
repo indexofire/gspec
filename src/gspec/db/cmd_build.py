@@ -4,7 +4,7 @@ fully built gspec-native database. FASTA inputs build gene databases
 (records.jsonl -> sequences + BLAST index + manifest, written last);
 GBK/GFF inputs build cluster databases (locus FASTA + gspec.features/1
 feature table + manifest ``kind: cluster``). Both branches accept a
-``--typing`` scoring spec (gspec.typing/1 or /2): validated against the
+``--typing`` scoring spec (gspec.typing/2 or /3): validated against the
 input's records, copied into the database as ``typing.json``, and recorded
 in the manifest's ``typing_schema``.
 """
@@ -69,7 +69,7 @@ from gspec.errors import usage_fail
     "-T",
     type=click.Path(path_type=Path),
     help=(
-        "gspec.typing/1 or /2 scoring spec: validated, copied into the db,"
+        "gspec.typing/2 or /3 scoring spec: validated, copied into the db,"
         " recorded in its manifest."
     ),
 )

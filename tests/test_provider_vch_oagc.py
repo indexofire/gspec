@@ -4,7 +4,7 @@ from pathlib import Path
 
 from gspec.cluster.gbfeatures import parse_genbank_features
 from gspec.db.ops import db_list_entries
-from gspec.providers.vch_oagc import PROVIDER
+from gspec.providers.vch_oagc import PROVIDER, preprocess
 from gspec.typing.models import TypingDocument
 
 
@@ -49,3 +49,18 @@ def test_db_list_shows_provider_metadata_and_typing(tmp_path: Path) -> None:
     assert entry.kind == "cluster"
     assert entry.installed is False
     assert entry.typing is True
+
+
+def test_preprocess_renames_efetch_response_to_a_parsed_gbk(tmp_path: Path) -> None:
+    """Given NCBI's efetch.fcgi filename, When preprocessed, Then it becomes
+    vch_oagc.gbk so the suffix-dispatched cluster parser actually reads it."""
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    (control,) = PROVIDER.extra_sources
+    (workdir / "efetch.fcgi").write_bytes(control.read_bytes())
+
+    renamed = preprocess(workdir)
+
+    assert renamed == workdir / "vch_oagc.gbk"
+    assert not (workdir / "efetch.fcgi").exists()
+    assert len(parse_genbank_features(renamed)) == 1

@@ -75,6 +75,25 @@ def _malformed(label: str, line_number: int, detail: str) -> InputError:
     return malformed("SUMMARY_MALFORMED", "report", label, line_number, detail)
 
 
+def _resolve_summary_layout(
+    indexes: dict[str, int],
+    metrics: tuple[str, ...],
+    *,
+    label: str,
+    line_number: int,
+) -> tuple[int, list[int], int]:
+    """Validate and resolve GENE/metric column indices once per table set."""
+    gene_at = indexes.get("GENE")
+    if gene_at is None:
+        raise _malformed(label, line_number, "header has no GENE column")
+    raw_metric_ats = [indexes.get(name) for name in metrics]
+    missing = [name for name, at in zip(metrics, raw_metric_ats, strict=True) if at is None]
+    if missing:
+        raise _malformed(label, line_number, f"header has no {missing[0]} column")
+    metric_ats = [at for at in raw_metric_ats if at is not None]
+    return gene_at, metric_ats, max(metric_ats)
+
+
 def build_summary(
     paths: list[Path], params: SummaryParams, *, warn: Warn, stdin_text: str | None = None
 ) -> SummaryMatrix:
@@ -104,6 +123,7 @@ def build_summary(
     dutch = len(paths) + (stdin_text is not None) == 1
     data: dict[str, dict[str, list[str]]] = {}
     indexes: dict[str, int] | None = None
+    layout: tuple[int, list[int], int] | None = None
     for label, text in sources:
         if not dutch:
             data[label] = {}
@@ -115,19 +135,16 @@ def build_summary(
             if columns[0].startswith("#"):
                 continue
             assert indexes is not None  # set on the first line, before any data row
-            gene_at = indexes.get("GENE")
-            metric_ats = [indexes.get(name) for name in params.metrics]
-            if gene_at is None:
-                raise _malformed(label, line_number, "header has no GENE column")
-            missing = [n for n, at in zip(params.metrics, metric_ats, strict=True) if at is None]
-            if missing:
-                raise _malformed(label, line_number, f"header has no {missing[0]} column")
-            last = max(at for at in metric_ats if at is not None)
+            if layout is None:
+                layout = _resolve_summary_layout(
+                    indexes, params.metrics, label=label, line_number=line_number
+                )
+            gene_at, metric_ats, last = layout
             if len(columns) <= max(gene_at, last):
                 raise _malformed(
                     label, line_number, f"expected >= {max(gene_at, last) + 1} columns"
                 )
-            value = "/".join(columns[at] for at in metric_ats if at is not None)
+            value = "/".join(columns[at] for at in metric_ats)
             gene = columns[gene_at]
             file_key = PurePath(columns[0]).name if params.nopath else columns[0]
             row_key = file_key if dutch else label

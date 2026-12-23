@@ -1,12 +1,13 @@
 """Relative-depth presence gating and the DEPTH_RATIO table column."""
 
 from gspec.align.paf import PafRecord
+from gspec.dbcodec import encode_seqid
 from gspec.formats.reads_tsv import reads_tsv_chunk, reads_tsv_preamble
 from gspec.screening.reads import GeneCoverage, ReadsReport, aggregate_coverage
 
-LPXA = "db~~~lpxA~~~ACC~~~CONTROL"
-GENE_A = "db~~~geneA~~~ACC~~~RES"
-GENE_B = "db~~~geneB~~~ACC~~~RES"
+LPXA = encode_seqid("db", "lpxA", "ACC", ["CONTROL"])
+GENE_A = encode_seqid("db", "geneA", "ACC", ["RES"])
+GENE_B = encode_seqid("db", "geneB", "ACC", ["RES"])
 
 
 def row(tname: str, *, start: int, end: int, tlen: int = 100, qname: str = "r") -> PafRecord:
@@ -147,3 +148,34 @@ def test_reads2_json_carries_relative_depth_when_active() -> None:
     assert '"relative_depth_pct": 40.0' in document
     assert '"min_relative_depth": 0.2' in document
     assert '"relative_to": "lpxA"' in document
+
+
+def test_min_depth_only_emits_reads2_and_serializes_min_depth() -> None:
+    from datetime import UTC, datetime
+
+    from gspec.formats.reads_json import render_reads2_json
+    from gspec.screening.reads import GeneCoverage, ReadsParams, ReadsReport
+
+    report = ReadsReport(
+        reads=("sample",),
+        genes=(
+            GeneCoverage(
+                database="db",
+                gene="geneA",
+                accession="ACC",
+                function="RES",
+                product="product",
+                tlen=100,
+                breadth_pct=100.0,
+                mean_depth=12.0,
+                reads_mapped=6,
+                present=True,
+                mean_identity_pct=99.0,
+            ),
+        ),
+    )
+    params = ReadsParams(db="db", min_depth=5.0)
+    text = render_reads2_json([report], params, now=datetime(2026, 10, 29, tzinfo=UTC))
+    assert '"min_depth": 5.0' in text
+    assert '"min_relative_depth"' not in text
+    assert '"relative_to"' not in text

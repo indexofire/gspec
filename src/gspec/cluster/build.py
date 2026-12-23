@@ -3,8 +3,9 @@
 Turns parsed loci into a cluster database directory: locus FASTA
 ``sequences`` (one bare-id record per locus), the ``gspec.features/1``
 feature table (``features.json``), an optional validated ``gspec.typing``
-spec (v1 or v2; single-scheme docs render gspec.cluster/1, multi-scheme
-docs render gspec.cluster/2 after build-time gene-id resolution) copied in
+spec (``/2`` or ``/3``; single-scheme docs render gspec.cluster/1,
+multi-scheme docs render gspec.cluster/2 after build-time gene-id
+resolution) copied in
 as ``typing.json``, the makeblastdb nucl index (the gene-view
 screening surface for stage 2), and the manifest — written LAST, certifying
 every artifact, with ``kind: cluster`` and plain locus-id headers.
@@ -33,7 +34,7 @@ from gspec.cluster.gbfeatures import (
 )
 from gspec.cluster.gffparse import parse_gff3_features
 from gspec.db.build import optional_tool_version_line, sha256_file, tool_version_line
-from gspec.db.core import make_blast_db, make_minimap2_index
+from gspec.db.core import make_blast_db
 from gspec.errors import DatabaseError
 from gspec.fasta import iter_fasta
 from gspec.formats.json import utc_timestamp
@@ -282,7 +283,6 @@ def build_cluster_database(
     sha256 = sha256_file(sequences_path)
     make_blast_db(sequences_path, name, dbtype="nucl", debug=debug)
     note(quiet, "BLAST index built (nucl)")
-    make_minimap2_index(sequences_path, "asm20", debug=debug)
     manifest = Manifest(
         name=name,
         source_urls=tuple(source_urls),

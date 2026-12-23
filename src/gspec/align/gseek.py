@@ -1,46 +1,36 @@
-"""Optional gseek bridge for BLAST, minimap2 and short-read aligner execution.
+"""gseek bridge for BLAST, minimap2 and short-read aligner execution.
 
-``GSPEC_ENGINE`` selects the implementation:
-
-- ``legacy`` (default): the existing subprocess paths, no gseek import;
-- ``gseek``: gseek plans and parses the same BLAST/minimap2 work;
-- ``shadow``: run both, log coarse differences, and return the legacy result.
-
-gseek is optional and requires Python >= 3.12. Importing this module never
-imports gseek; only a ``gseek``/``shadow`` call does.
+gseek is gspec's only alignment engine: blastn/blastx, minimap2 and the
+short-read aligners are planned and parsed through gseek's API. External
+binaries remain required, but gspec no longer constructs aligner command
+lines or parses their raw output itself.
 """
 
 from __future__ import annotations
 
 import importlib
 import inspect
-import logging
 import os
 import sys
 import tempfile
 import threading
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, Literal, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, Final, Literal, Protocol, cast
 
-from gspec.db.core import Database
-from gspec.errors import DependencyError, GspecError
+from gspec.db.core import Database, has_blast_index
+from gspec.errors import DependencyError, GspecError, InputError
 from gspec.report import ScreeningParams
 
 if TYPE_CHECKING:
-    from gseek.compat import Engine
     from gseek.execution import Executor, ToolResolver
     from gseek.index import IndexStore
     from gseek.model import InputRef
 
     from gspec.align.blast import BlastRow
     from gspec.align.paf import PafRecord
-
-_LOGGER = logging.getLogger("gspec.gseek")
-_ENGINE_ENV = "GSPEC_ENGINE"
-_VALID_MODES = frozenset({"legacy", "gseek", "shadow"})
-T = TypeVar("T")
 
 
 @dataclass(frozen=True)
@@ -67,10 +57,18 @@ _TARGET_REFS_LOCK = threading.Lock()
 
 
 def batch_supported() -> bool:
-    """Whether the optional gseek package exposes the batch API."""
+    """Whether the installed gseek package exposes the batch API."""
     try:
         return supports_batch(_gseek())
     except DependencyError:
+        return False
+
+
+@lru_cache(maxsize=64)
+def _accepts_cached(candidate: Callable[..., object], parameter: str) -> bool:
+    try:
+        return parameter in inspect.signature(candidate).parameters
+    except (TypeError, ValueError):
         return False
 
 
@@ -85,9 +83,12 @@ def _accepts(gseek: object, function: str, parameter: str) -> bool:
     if not callable(candidate):
         return False
     try:
-        return parameter in inspect.signature(candidate).parameters
-    except (TypeError, ValueError):
-        return False
+        return _accepts_cached(candidate, parameter)
+    except TypeError:
+        try:
+            return parameter in inspect.signature(candidate).parameters
+        except (TypeError, ValueError):
+            return False
 
 
 def supports_batch(gseek: object) -> bool:
@@ -116,6 +117,11 @@ def _supports_external_blast_db() -> bool:
         blast_adapter = importlib.import_module("gseek.adapters.blast")
     except ImportError:
         return False
+    return _blast_adapter_accepts_db(blast_adapter)
+
+
+@lru_cache(maxsize=4)
+def _blast_adapter_accepts_db(blast_adapter: object) -> bool:
     allowed = cast("frozenset[str]", getattr(blast_adapter, "_ALLOWED_PARAMS", frozenset[str]()))
     return "db" in allowed
 
@@ -153,8 +159,47 @@ def cached_target_refs(database: Database) -> tuple[InputRef, ...] | None:
 
 def blast_db_ready(database: Database) -> bool:
     """Whether the gene database already carries a BLAST index prefix."""
-    path = database.sequences_path
-    return any((path.parent / f"{path.name}{suffix}").exists() for suffix in (".nin", ".pin"))
+    return has_blast_index(database.sequences_path)
+
+
+def _session_kwargs() -> dict[str, object]:
+    """Keyword arguments for the shared gseek session, or empty."""
+    session = _session()
+    if session is None:
+        return {}
+    return {
+        "resolver": session.resolver,
+        "executor": session.executor,
+        "store": session.store,
+    }
+
+
+def _target_kwargs(gseek: object, database: Database) -> dict[str, object]:
+    """Precomputed target refs keyword, when gseek supports refs."""
+    if not supports_api_refs(gseek):
+        return {}
+    refs = cached_target_refs(database)
+    return {} if refs is None else {"target_refs": refs}
+
+
+def _configure_blast_db(gseek_params: dict[str, object], database: Database) -> str:
+    """Use the database's built BLAST index when supported; return index policy."""
+    if _supports_external_blast_db() and blast_db_ready(database):
+        # The database already has a BLAST index (db build/fetch); use it
+        # instead of making gseek materialize and index a second copy.
+        gseek_params["db"] = str(database.sequences_path.absolute())
+        return "none"
+    return "auto"
+
+
+def _batch_kwargs(gseek: object) -> dict[str, object]:
+    """Optional align_many flags for gspec's record-only batch consumption."""
+    kwargs: dict[str, object] = {}
+    if _supports_batch_option(gseek, "compute_inputs"):
+        kwargs["compute_inputs"] = False
+    if _supports_batch_option(gseek, "sort_records"):
+        kwargs["sort_records"] = False
+    return kwargs
 
 
 def _session() -> _GseekSession | None:
@@ -162,7 +207,7 @@ def _session() -> _GseekSession | None:
 
     The env key includes PATH and every GSEEK_* variable, so a test or caller
     that changes tool discovery starts a fresh resolver rather than reusing
-    stale probes. No gseek import happens in legacy mode.
+    stale probes.
     """
     try:
         from gseek.execution import Executor, ToolResolver
@@ -181,25 +226,6 @@ def _session() -> _GseekSession | None:
         if _session_cache is None or _session_cache.env_key != env_key:
             _session_cache = _GseekSession(ToolResolver(), Executor(), IndexStore(), env_key)
         return _session_cache
-
-
-class _LegacyMode:
-    value = "legacy"
-
-
-class _LegacyEngine:
-    """No-gseek fallback so legacy installs never import the optional package."""
-
-    mode = _LegacyMode()
-
-    def run(
-        self,
-        legacy: Callable[[], T],
-        gseek: Callable[[], T],
-        *,
-        compare: Callable[[T, T], bool] | None = None,
-    ) -> T:
-        return legacy()
 
 
 class _GseekRecord(Protocol):
@@ -241,40 +267,12 @@ class _GseekModule(Protocol):
     def align_many(self, **kwargs: object) -> _GseekResult: ...
 
 
-def engine() -> _LegacyEngine | Engine:
-    """Return the engine switch, importing gseek only for gseek/shadow modes."""
-    raw = os.environ.get(_ENGINE_ENV, "legacy").strip().lower() or "legacy"
-    if raw not in _VALID_MODES:
-        raise GspecError(
-            f"unknown engine mode {raw!r}; expected one of {sorted(_VALID_MODES)}",
-            code="INVALID_ENGINE",
-            context={_ENGINE_ENV: raw},
-        )
-    if raw == "legacy":
-        return _LegacyEngine()
-    try:
-        from gseek.compat import Engine
-    except ImportError as exc:
-        raise DependencyError(
-            f"{_ENGINE_ENV}={raw} requires the optional gseek package (install gspec[gseek])",
-            code="MISSING_DEPENDENCY",
-            context={"package": "gseek"},
-        ) from exc
-    return Engine.from_env(_ENGINE_ENV, logger=_LOGGER)
-
-
-def engine_mode() -> str:
-    """Return the selected mode as a string (backward-compatible helper)."""
-    return engine().mode.value
-
-
 def _gseek() -> _GseekModule:
     try:
         module = importlib.import_module("gseek")
     except ImportError as exc:
         raise DependencyError(
-            f"{_ENGINE_ENV}=gseek requires the optional gseek package "
-            "(Python >= 3.12; install gspec[gseek])",
+            "gseek is required by gspec (Python >= 3.12); reinstall gspec with its dependencies",
             code="MISSING_DEPENDENCY",
             context={"package": "gseek"},
         ) from exc
@@ -296,7 +294,7 @@ def _blast_row(record: _GseekRecord, *, protein: bool = False) -> BlastRow:
 
     gseek stores 0-based half-open, forward-strand coordinates; BLAST emits
     1-based inclusive coordinates and reports a minus subject as sstart > send.
-    gspec's dedup/swap logic depends on exactly that legacy representation.
+    gspec's dedup/swap logic depends on that BLAST coordinate convention.
     """
     from gspec.align.blast import BlastRow
 
@@ -335,9 +333,9 @@ def _minimap2_index_policy(database: Database) -> str:
     """Use a direct FASTA target when minimap2 names exceed its index limit.
 
     minimap2's ``.mmi`` index replaces over-long target names with numeric
-    sequence indices; the legacy path passes the FASTA target directly and
-    keeps the names. CARD has six such names (including MexB), so an index
-    changes the reported gene even though the alignment is identical.
+    sequence indices; a direct FASTA target keeps the names. CARD has six such
+    names (including MexB), so an index changes the reported gene even though
+    the alignment is identical.
     """
     path = database.sequences_path
     try:
@@ -399,20 +397,19 @@ def _paf_record(record: _GseekRecord) -> PafRecord:
 def culling_limit(params: ScreeningParams) -> int | None:
     """``1`` where the coverage model wants one HSP per subject, else ``None``.
 
-    The one culling policy of both engines (the legacy argv's ``hsp_flags`` reads
-    it too). ``-culling_limit 1`` keeps one HSP per subject (abricate parity),
-    which is exactly what makes single-HSP coverage measure only the largest
-    block of a split locus; ``coverage="union"`` needs every block, so it
-    screens uncullued and BLAST's default (unlimited) HSP count applies. A
-    panel's choice, not the engine's: `sen_sero` declares ``union``.
+    ``culling_limit 1`` keeps one HSP per subject (the default best-HSP fold), which is
+    exactly what makes single-HSP coverage measure only the largest block of a
+    split locus; ``coverage="union"`` needs every block, so it screens
+    uncullued and BLAST's default (unlimited) HSP count applies. A panel's
+    choice, not the engine's: `sen_sero` declares ``union``.
     """
     return None if params.coverage == "union" else 1
 
 
 def blast_params(params: ScreeningParams, *, dbtype: Literal["nucl", "prot"]) -> dict[str, object]:
-    """The BLAST parameters both bridges hand gseek: the same ones the legacy
-    argv carries (SPEC.md §3 plus the panel's ``screen.json``) — the panel's
-    task and word size, and culling only where :func:`culling_limit` says so."""
+    """The BLAST parameters gspec hands gseek (SPEC.md §3 plus the panel's
+    ``screen.json``) — the panel's task and word size, and culling only where
+    :func:`culling_limit` says so."""
     gseek_params: dict[str, object] = {
         "task": "blastx-fast" if dbtype == "prot" else params.blast_task,
         "evalue": 1e-20,
@@ -430,6 +427,12 @@ def blast_params(params: ScreeningParams, *, dbtype: Literal["nucl", "prot"]) ->
     return gseek_params
 
 
+def _blast_debug_summary(params: Mapping[str, object]) -> str:
+    """Stable one-line summary of the BLAST search gseek was asked to run."""
+    keys = ("task", "word_size", "culling_limit", "min_identity", "dust", "seg")
+    return " ".join(f"{key}={params[key]}" for key in keys if key in params)
+
+
 def run_blast_gseek(
     fasta_text: str,
     database: Database,
@@ -442,32 +445,17 @@ def run_blast_gseek(
     gseek_params = blast_params(params, dbtype=dbtype)
     if debug:
         print(
-            f"gspec: gseek blast: db={database.name} dbtype={dbtype}",
+            f"gspec: gseek blast: db={database.name} dbtype={dbtype}"
+            f" {_blast_debug_summary(gseek_params)}",
             file=sys.stderr,
         )
     with tempfile.TemporaryDirectory(prefix="gspec-gseek-") as tmp:
         query_path = Path(tmp) / "query.fasta"
         query_path.write_text(fasta_text, encoding="utf-8")
         gseek = _gseek()
-        supports_refs = supports_api_refs(gseek)
-        target_refs = cached_target_refs(database) if supports_refs else None
-        index_policy = "auto"
-        if _supports_external_blast_db() and blast_db_ready(database):
-            # The database already has a BLAST index (db build/fetch); use it
-            # instead of making gseek materialize and index a second copy.
-            gseek_params["db"] = str(database.sequences_path.absolute())
-            index_policy = "none"
-        session = _session()
-        session_kwargs: dict[str, object] = {}
-        if session is not None:
-            session_kwargs = {
-                "resolver": session.resolver,
-                "executor": session.executor,
-                "store": session.store,
-            }
-        ref_kwargs: dict[str, object] = {}
-        if target_refs is not None:
-            ref_kwargs["target_refs"] = target_refs
+        target_kwargs = _target_kwargs(gseek, database)
+        index_policy = _configure_blast_db(gseek_params, database)
+        session_kwargs = _session_kwargs()
         from gseek.errors import ToolNotFoundError
 
         try:
@@ -481,7 +469,7 @@ def run_blast_gseek(
                 index=index_policy,
                 record_manifest=False,
                 **session_kwargs,
-                **ref_kwargs,
+                **target_kwargs,
             )
         except ToolNotFoundError as exc:
             binary = "blastx" if dbtype == "prot" else "blastn"
@@ -518,35 +506,18 @@ def run_blast_many_gseek(
     if not supports_batch(gseek):
         return None
     gseek_params = blast_params(params, dbtype=dbtype)
-    target_refs = cached_target_refs(database) if supports_api_refs(gseek) else None
-    index_policy = "auto"
-    if _supports_external_blast_db() and blast_db_ready(database):
-        gseek_params["db"] = str(database.sequences_path.absolute())
-        index_policy = "none"
-    session = _session()
-    session_kwargs: dict[str, object] = {}
-    if session is not None:
-        session_kwargs = {
-            "resolver": session.resolver,
-            "executor": session.executor,
-            "store": session.store,
-        }
-    ref_kwargs: dict[str, object] = {}
-    if target_refs is not None:
-        ref_kwargs["target_refs"] = target_refs
-    batch_kwargs: dict[str, object] = {}
-    if _supports_batch_option(gseek, "compute_inputs"):
-        # gspec consumes records, not gseek's input provenance; skip the full
-        # query-file hash when the newer batch API allows it.
-        batch_kwargs["compute_inputs"] = False
-    if _supports_batch_option(gseek, "sort_records"):
-        # report_from_rows() performs gspec's own stable hit ordering.
-        batch_kwargs["sort_records"] = False
+    target_kwargs = _target_kwargs(gseek, database)
+    index_policy = _configure_blast_db(gseek_params, database)
+    session_kwargs = _session_kwargs()
+    batch_kwargs = _batch_kwargs(gseek)
     if debug:
         print(
-            f"gspec: gseek batch blast: db={database.name} files={len(queries)} dbtype={dbtype}",
+            f"gspec: gseek batch blast: db={database.name} files={len(queries)} dbtype={dbtype}"
+            f" {_blast_debug_summary(gseek_params)}",
             file=sys.stderr,
         )
+    from gseek.errors import InputError as GseekInputError
+    from gseek.errors import ParseError as GseekParseError
     from gseek.errors import ToolNotFoundError
 
     try:
@@ -559,9 +530,15 @@ def run_blast_many_gseek(
             index=index_policy,
             annotate_batch=True,
             **session_kwargs,
-            **ref_kwargs,
+            **target_kwargs,
             **batch_kwargs,
         )
+    except (GseekInputError, GseekParseError) as exc:
+        raise InputError(
+            f"invalid input file in batch: {exc}",
+            code="INVALID_INPUT",
+            context={"files": ", ".join(str(query) for query in queries)},
+        ) from exc
     except ToolNotFoundError as exc:
         binary = "blastx" if dbtype == "prot" else "blastn"
         raise DependencyError(
@@ -607,26 +584,15 @@ def iter_paf_gseek(
 ) -> Iterable[PafRecord]:
     """Yield gspec PAF records from gseek minimap2 for every lane.
 
-    ``secondary="all"`` means "do not pass --secondary=no": gspec's legacy
-    invocation keeps minimap2's default secondary output and filters later.
+    ``secondary="all"`` keeps minimap2's default secondary output; gspec
+    filters non-primary rows in its readers/cluster consumers later.
     """
     gseek = _gseek()
     from gseek.errors import ToolNotFoundError
 
     supports_stream = callable(getattr(gseek, "iter_align", None))
-    supports_refs = supports_api_refs(gseek)
-    target_refs = cached_target_refs(database) if supports_refs else None
-    ref_kwargs: dict[str, object] = {}
-    if target_refs is not None:
-        ref_kwargs["target_refs"] = target_refs
-    session = _session()
-    session_kwargs: dict[str, object] = {}
-    if session is not None:
-        session_kwargs = {
-            "resolver": session.resolver,
-            "executor": session.executor,
-            "store": session.store,
-        }
+    target_kwargs = _target_kwargs(gseek, database)
+    session_kwargs = _session_kwargs()
     for r1, r2 in lanes:
         query = (r1,) if r2 is None else (r1, r2)
         gseek_params: dict[str, object] = {
@@ -638,7 +604,8 @@ def iter_paf_gseek(
             gseek_params.update({"k": 11, "w": 6, "B": 2})
         if debug:
             print(
-                f"gspec: gseek minimap2: preset={read_type} reads={r1}",
+                f"gspec: gseek minimap2: preset={read_type} cs={'on' if nm_tags else 'off'}"
+                f" paired={r2 is not None} reads={r1}",
                 file=sys.stderr,
             )
         try:
@@ -652,7 +619,7 @@ def iter_paf_gseek(
                     threads=threads,
                     index=_minimap2_index_policy(database),
                     **session_kwargs,
-                    **ref_kwargs,
+                    **target_kwargs,
                 )
                 for record in records:
                     yield _paf_record(record)
@@ -667,7 +634,7 @@ def iter_paf_gseek(
                     index=_minimap2_index_policy(database),
                     record_manifest=False,
                     **session_kwargs,
-                    **ref_kwargs,
+                    **target_kwargs,
                 )
                 for record in result.records:
                     yield _paf_record(record)
@@ -692,7 +659,7 @@ def iter_paf_gseek(
 MINIMAP2: Final = "minimap2"
 READS_ALIGNER_ENV: Final = "GSPEC_READS_ALIGNER"
 SHORT_READ_ALIGNERS: Final[tuple[str, ...]] = ("bwa-mem2", "bowtie2")
-"""Reads aligners without a gspec legacy recipe; selected on top of GSPEC_ENGINE=gseek."""
+"""Additional gseek-backed short-read aligners for reads mode."""
 
 READS_ALIGNERS: Final[tuple[str, ...]] = ("minimap2", *SHORT_READ_ALIGNERS)
 
@@ -710,14 +677,14 @@ def reads_aligner() -> str:
 
 
 def paf_from_sam(record: _GseekRecord) -> PafRecord:
-    from gspec.align.paf import PafRecord
-
     """Map one gseek SAM record (bwa-mem2 / bowtie2) to gspec's PAF boundary model.
 
     SAM has no ``nmatch`` column: matching columns are ``alen - NM``. A
     supplementary alignment is flagged 0x800 in SAM and ``tp:A:S`` in PAF, so
     it is reported as non-primary like any PAF supplementary row.
     """
+    from gspec.align.paf import PafRecord
+
     tags = record.tags
     alen = _record_int(record.aligned_length, "aligned_length")
     nm_raw = tags.get("NM")
@@ -776,34 +743,18 @@ def iter_short_reads(
             code="INVALID_READS_ALIGNER",
             context={READS_ALIGNER_ENV: backend},
         )
-    if engine().mode.value == "legacy":
-        raise DependencyError(
-            f"{READS_ALIGNER_ENV}={backend} requires GSPEC_ENGINE=gseek: gspec has no legacy "
-            "recipe for that aligner (minimap2 is the legacy one)",
-            code="MISSING_DEPENDENCY",
-            context={"aligner": backend, "engine": "gseek"},
-        )
     gseek = _gseek()
     from gseek.errors import ToolNotFoundError
 
-    ref_kwargs: dict[str, object] = {}
-    target_refs: tuple[InputRef, ...] | None = (
-        cached_target_refs(database) if supports_api_refs(gseek) else None
-    )
-    if target_refs is not None:
-        ref_kwargs["target_refs"] = target_refs
-    session = _session()
-    session_kwargs: dict[str, object] = {}
-    if session is not None:
-        session_kwargs = {
-            "resolver": session.resolver,
-            "executor": session.executor,
-            "store": session.store,
-        }
+    target_kwargs = _target_kwargs(gseek, database)
+    session_kwargs = _session_kwargs()
     for r1, r2 in lanes:
         query: tuple[Path, ...] = (r1,) if r2 is None else (r1, r2)
         if debug:
-            print(f"gspec: gseek {backend}: reads={r1}", file=sys.stderr)
+            print(
+                f"gspec: gseek {backend}: paired={r2 is not None} reads={r1}",
+                file=sys.stderr,
+            )
         try:
             result = gseek.align(
                 backend=backend,
@@ -814,7 +765,7 @@ def iter_short_reads(
                 index="auto",
                 record_manifest=False,
                 **session_kwargs,
-                **ref_kwargs,
+                **target_kwargs,
             )
         except ToolNotFoundError as exc:
             raise DependencyError(
@@ -837,8 +788,6 @@ __all__ = [
     "READS_ALIGNER_ENV",
     "SHORT_READ_ALIGNERS",
     "batch_supported",
-    "engine",
-    "engine_mode",
     "iter_paf_gseek",
     "iter_short_reads",
     "paf_from_sam",

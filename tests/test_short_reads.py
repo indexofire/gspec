@@ -1,8 +1,7 @@
 """Unit tests for the short-read aligners (bwa-mem2 / bowtie2) of reads screening.
 
-These two have no legacy recipe: they run through gseek's SAM backends and
-are mapped onto gspec's PAF boundary model, so the reads use-case and its
-gspec.reads/2 contract stay unchanged.
+They run through gseek's SAM backends and are mapped onto gspec's PAF boundary
+model, so the reads use-case and its gspec.reads/2 contract stay unchanged.
 """
 
 from __future__ import annotations
@@ -160,7 +159,6 @@ def test_paf_from_sam_identity_matches_gspec_paf_identity() -> None:
 def test_iter_short_reads_passes_paired_reads_and_planner_defaults(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("GSPEC_ENGINE", "gseek")
     fake = _FakeGseek([_SamRecord()])
     lane = _lane(tmp_path, paired=True)
     monkeypatch.setattr("gspec.align.gseek._gseek", lambda: fake)
@@ -192,7 +190,6 @@ def test_iter_short_reads_passes_paired_reads_and_planner_defaults(
 def test_iter_short_reads_runs_each_backend(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backend: str
 ) -> None:
-    monkeypatch.setenv("GSPEC_ENGINE", "gseek")
     fake = _FakeGseek([])
     monkeypatch.setattr("gspec.align.gseek._gseek", lambda: fake)
     list(
@@ -202,21 +199,6 @@ def test_iter_short_reads_runs_each_backend(
     )
     assert fake.kwargs["backend"] == backend
     assert fake.kwargs["paired"] is False
-
-
-def test_iter_short_reads_refuses_the_legacy_engine(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("GSPEC_ENGINE", "legacy")
-    with pytest.raises(DependencyError) as excinfo:
-        list(
-            gseek_bridge.iter_short_reads(
-                _lane(tmp_path), _database(tmp_path), backend="bowtie2", threads=1
-            )
-        )
-    assert excinfo.value.code == "MISSING_DEPENDENCY"
-    assert excinfo.value.exit_code == 3
-    assert "GSPEC_ENGINE=gseek" in str(excinfo.value)
 
 
 def test_iter_short_reads_rejects_minimap2_and_unknown_backends(tmp_path: Path) -> None:
@@ -234,7 +216,6 @@ def test_iter_short_reads_missing_tool_is_a_dependency_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     errors = pytest.importorskip("gseek.errors")
-    monkeypatch.setenv("GSPEC_ENGINE", "gseek")
 
     class MissingTool:
         def align(self, **kwargs: object) -> object:
@@ -254,7 +235,6 @@ def test_iter_short_reads_missing_tool_is_a_dependency_error(
 def test_iter_short_reads_gseek_failure_is_typed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("GSPEC_ENGINE", "gseek")
 
     class Broken:
         def align(self, **kwargs: object) -> object:

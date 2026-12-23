@@ -1,17 +1,16 @@
-"""The cluster-screening engine core (stage 2 of the gene-cluster feature).
+"""The cluster-screening core models and engine seam (no I/O; math in
+``cluster/math.py``).
 
 One batched minimap2 ``asm20`` invocation per input file (query = sample
 contigs, target = the cluster db's locus FASTA — the reads-mode target
-orientation, via minimap2_run), then per-gene and per-locus coverage /
-identity from the cs walk (cluster_math). Loci are ranked (coverage desc,
-identity desc, covered bp desc, id asc) and the rank-1 locus becomes the
-file's ``best`` call when its coverage reaches ``min_cluster_cov``
-(kaptive-style confidence floor; below it no call is made). Records from
-multiple contigs union naturally, so loci fragmented across contigs still
-screen as present. Assembly FASTA only in v1 — reads mode rejects cluster
-databases; the blastn gene path is untouched (parity is sacred). The
-multi-file orchestration and rendering fan-out live in screening.py beside
-the gene path's.
+orientation), then per-gene and per-locus coverage / identity from the cs
+walk. Loci are ranked (coverage desc, identity desc, covered bp desc, id
+asc) and the rank-1 locus becomes the file's ``best`` call when its coverage
+reaches ``min_cluster_cov`` (kaptive-style confidence floor; below it no call
+is made). Records from multiple contigs union naturally, so loci fragmented
+across contigs still screen as present. Cluster screening takes assembly
+FASTA only — reads mode rejects cluster databases. The multi-file
+orchestration and rendering fan-out live in ``screening/cluster.py``.
 """
 
 from collections import Counter

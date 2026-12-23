@@ -37,7 +37,7 @@ $ gspec schema dbinfo          # gspec.dbinfo/1（单个数据库的来源与注
 $ gspec schema dboutdated      # gspec.dboutdated/1（过期报告）
 $ gspec schema datadir         # gspec.datadir/1（解析路径/来源）
 $ gspec schema features        # gspec.features/1 (cluster db feature table)
-$ gspec schema typing          # gspec.typing/2 (db scoring spec; /1 still reads)
+$ gspec schema typing          # gspec.typing/2 或 /3（数据库评分规范；/1 被拒绝）
 $ gspec schema floors          # gspec.floors/1 (per-gene identity floors, reads mode)
 $ gspec schema screen          # gspec.screen/1（数据库筛查默认值）
 ```

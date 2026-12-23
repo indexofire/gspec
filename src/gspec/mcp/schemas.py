@@ -6,6 +6,7 @@ Descriptions are wire-visible wording; treat any edit like a schema change
 """
 
 from gspec.db.query_ops import DEFAULT_LIMIT, DEFAULT_STALE_DAYS, SearchField
+from gspec.engines import AlignerEnum, CompatMode, OutputFormat
 from gspec.formats.schemas import SCHEMA_MODELS
 from gspec.screening.reads import ReadTypeEnum
 
@@ -15,6 +16,9 @@ _STR: dict[str, object] = {"type": "string"}
 _DAYS: dict[str, object] = {"type": "integer", "minimum": 0, "default": DEFAULT_STALE_DAYS}
 _SEARCH_FIELDS: list[str] = [field.value for field in SearchField]
 _READ_TYPES: list[str] = [preset.value for preset in ReadTypeEnum]
+_FORMATS: list[str] = [fmt.value for fmt in OutputFormat]
+_ALIGNERS: list[str] = [aligner.value for aligner in AlignerEnum]
+_COMPAT_MODES: list[str] = [mode.value for mode in CompatMode]
 
 
 def _tool_entry(
@@ -48,9 +52,10 @@ TOOLS: list[dict[str, object]] = [
             db=_STR,
             minid={"type": "number"},
             mincov={"type": "number"},
-            format={"type": "string", "enum": ["json", "tsv", "csv", "md"], "default": "json"},
-            aligner={"type": "string", "enum": ["blastn", "minimap2"], "default": "blastn"},
+            format={"type": "string", "enum": _FORMATS, "default": "json"},
+            aligner={"type": "string", "enum": _ALIGNERS, "default": "blastn"},
             merge_fragments=_FLAG,
+            compat={"type": "string", "enum": _COMPAT_MODES},
             min_breadth={"type": "number", "minimum": 0, "maximum": 100, "default": 90},
             min_identity={"type": "number", "minimum": 0, "maximum": 100, "default": 0},
             min_mapq={"type": "integer", "minimum": 0, "default": 0},
@@ -78,7 +83,7 @@ TOOLS: list[dict[str, object]] = [
             min_identity={"type": "number", "minimum": 0, "maximum": 100, "default": 0},
             min_mapq={"type": "integer", "minimum": 0, "default": 0},
             all_genes=_FLAG,
-            format={"type": "string", "enum": ["json", "tsv", "csv", "md"], "default": "json"},
+            format={"type": "string", "enum": _FORMATS, "default": "json"},
             db=_STR,
             datadir=_STR,
         ),
@@ -139,7 +144,7 @@ TOOLS: list[dict[str, object]] = [
     ),
     _tool_entry(
         "db_build",
-        "Build a custom database from a LOCAL FASTA filesystem path (plain, abricate ~~~, or"
+        "Build a custom database from a LOCAL FASTA filesystem path (plain or"
         " gspec| headers; .gz/.bz2 accepted). Returns a JSON receipt (db, records, dbtype,"
         " destination).",
         dict(

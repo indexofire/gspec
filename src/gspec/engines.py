@@ -1,9 +1,8 @@
 """Engine and format plumbing shared by the screening use-cases.
 
-A leaf module (stage 3): the gene path (screening.py), the reads path
-(screening_reads.py), and the cluster path (screening_cluster.py) all branch
-on these; they previously lived in screening.py, which the cluster split
-would have made a cycle.
+A leaf module: the gene path (:mod:`gspec.screening.contigs`), the reads path
+(:mod:`gspec.screening.reads_run`), and the cluster path
+(:mod:`gspec.screening.cluster`) all branch on these enums.
 """
 
 import enum
@@ -29,3 +28,9 @@ class AlignerEnum(enum.Enum):
 
     blastn = "blastn"
     minimap2 = "minimap2"
+
+
+class CompatMode(enum.Enum):
+    """Optional compatibility modes for `screen` (opt-in, never the default)."""
+
+    abricate = "abricate"

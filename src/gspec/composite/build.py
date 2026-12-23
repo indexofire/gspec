@@ -57,11 +57,7 @@ def composite_names(datadir: Path | None) -> tuple[str, ...]:
     if not root.is_dir():
         return ()
     return tuple(
-        sorted(
-            child.name
-            for child in root.iterdir()
-            if child.is_dir() and (child / DOCUMENT_FILENAME).is_file()
-        )
+        database.name for database in db.discover_databases(root) if database.kind == "composite"
     )
 
 

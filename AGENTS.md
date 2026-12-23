@@ -3,16 +3,18 @@
 > Python tool for mass screening of contigs and reads for known genes, with gene-cluster
 > typing and phenotype designation. An independent reimplementation of
 > [abricate](https://github.com/tseemann/abricate); **from v0.5.0 onward gspec pursues its
-> own contract** — abricate parity is a regression reference for the legacy table, not a
-> design goal. **Agent-first**: outputs are machine-readable (JSON / Markdown) by design.
+> own contract** — abricate parity is a regression reference for the frozen table surface
+> (and `gspec screen --compat abricate`), not a design goal. **Agent-first**: outputs are
+> machine-readable (JSON / Markdown) by design.
 
 ## 1. Mission
 
 `gspec` answers one question: **which known genes are present in this assembly, and how confident
 are we?** A modern, typed, testable Python tool that:
 
-1. Ships the abricate-compatible 15-column contig TSV as a frozen baseline surface for existing
-   pipelines (`SPEC.md` §5), while new development follows gspec's own design.
+1. Ships the 15-column contig TSV as a frozen shape for existing pipelines (`SPEC.md` §5)
+   and an opt-in `--compat abricate` mode for legacy quirks, while new development follows
+   gspec's own design.
 2. Adds first-class **JSON** and **Markdown** outputs so LLM agents and humans can consume
    results without parsing tab-delimited text.
 3. Exposes stable, versioned output contracts (schemas, exit codes, error envelopes) that
@@ -33,8 +35,9 @@ are we?** A modern, typed, testable Python tool that:
   abricate's own `any2fasta` exists only inside the opt-in `parity` env, for the oracle.
 - **Core libraries**: `click` (CLI), `pydantic` v2 (data models / JSON schema), `rich` (terminal
   output). No biopython — FASTA I/O is a small streaming parser we own.
-- **Optional engine**: `gseek` (`gspec[gseek]`, Python 3.12) behind `GSPEC_ENGINE`;
-  `legacy` remains the default and needs no gseek import.
+- **Alignment engine**: `gseek` (required Python dependency, `>=0.10.6`) plans and parses
+  every BLAST/minimap2/read alignment. There is no `GSPEC_ENGINE` switch or legacy
+  subprocess path. External binaries remain required and are invoked by gseek.
 - **Quality gates**: `ruff` (lint + format), `basedpyright` (strict mode), `pytest`.
 
 ### Commands (pixi tasks)
@@ -61,7 +64,7 @@ A grouped map, not an inventory — open a directory for its full file list.
 ```
 gspec/
 ├── AGENTS.md, CONTRIBUTING.md, SECURITY.md, CITATION.cff
-├── SPEC.md              # frozen legacy table/header interop contract
+├── SPEC.md              # frozen table/compat contract (15 columns + --compat abricate)
 ├── PLAN.md              # historical development roadmap
 ├── docs/                # user docs (bilingual) + mkdocs nav
 ├── pixi.toml, pyproject.toml, recipe/meta.yaml
@@ -105,7 +108,7 @@ One module, one responsibility. Size is measured in **logical lines** (comments,
 and blank lines excluded): aim for ≤ 250, allow up to ~400 for data/model-dense modules or
 where splitting would force the parts to call back and forth. Above 400 either split by
 responsibility or register the reason here: `align/gseek.py` (one version-bridge surface over
-the optional gseek API) and `screening/cmd.py` (one click command whose option set is the
+the gseek API) and `screening/cmd.py` (one click command whose option set is the
 interface) are the current registered exceptions.
 
 ## 4. Coding conventions
@@ -223,9 +226,11 @@ Growth tiers past the budget — split rather than inflate the ceiling:
   committed files deliberately and review diffs like code.
 - **Parity harness**: `pixi run -e parity parity` (and `summary-parity`) runs real abricate
   (conda) and gspec over a small genome corpus and diffs the gene calls byte-for-byte (file,
-  gene, %identity, %coverage). **It is a regression reference for the frozen legacy surface
-  (`SPEC.md` §2–§6), not a release gate for new work** — new features need not check abricate
-  and may diverge deliberately.
+  gene, %identity, %coverage). Because gspec no longer reads abricate `~~~` databases, the
+  harness converts the abricate snapshots to temp `gspec/v1` databases and screens them with
+  `gspec screen --compat abricate`. **It is a regression reference for the frozen table
+  surface (`SPEC.md` §3–§6), not a release gate for new work** — new features need not check
+  abricate and may diverge deliberately.
 - **Docs**: `pixi run -e docs mkdocs build --strict` must be warning-free; `docs/*.md` and
   `docs/*.zh.md` stay in sync.
 - Full suite + CI on Python 3.12; parity is opt-in via the `parity` pixi env. Offline tests stay
@@ -233,24 +238,28 @@ Growth tiers past the budget — split rather than inflate the ceiling:
 
 ## 8. Domain knowledge (frozen arithmetic in SPEC.md; current contracts in docs/)
 
-- **Databases** are directories `<datadir>/<dbname>/` holding `sequences` plus its BLAST index.
-  Legacy headers are `>DB~~~GENE~~~ACCESSION~~~RESISTANCE` followed by a space and the product
-  (`SPEC.md` §2); gspec-native headers use the `gspec/v1` codec whose `func` key carries a
-  locked per-provider vocabulary (`docs/databases.md`). abricate cannot read gspec-native
-  databases.
-- **Legacy screening** = native normalize (`seqconvert.py`) → `blastn` against one db → 15-field
-  rows → identity/coverage filter → **dedup identical `(contig, qstart, qend)`** (first row
-  wins) → one TSV row per hit. The default path does not merge overlapping intervals;
-  `--merge-fragments` is the explicit opt-in extension in `fragments.py`. Field values and the
-  minimap arithmetic are frozen in `SPEC.md` §3–§5 — do not change them silently.
+- **Databases** are directories `<datadir>/<dbname>/` holding `gspec-manifest.json` plus
+  `sequences` (with its BLAST index) or `composite.json`. Gene headers use the native
+  `gspec/v1` codec whose `func` key carries a locked per-provider vocabulary
+  (`docs/databases.md`); legacy `~~~` headers and manifest-less directories are not supported.
+  abricate cannot read gspec-native databases.
+- **Contig screening** = native normalize (`seqconvert.py`) → gseek `blastn` against one db →
+  15-column rows → identity/coverage filter → **dedup identical `(contig, qstart, qend)`**
+  (first row wins) → one TSV row per hit. The default path does not merge overlapping intervals;
+  `--merge-fragments` is the explicit opt-in extension in `fragments.py`. By default gspec
+  preserves product commas and enforces `--minid` on protein `blastx` hits; the radical
+  abricate quirks (product comma stripping, protein `--minid` ignored, sidecars ignored, frozen
+  arithmetic) live behind `gspec screen --compat abricate`. Default row arithmetic and the
+  15-column shape remain frozen in `SPEC.md` §3–§5 — do not change them silently.
 - **Cluster databases** are GBK/GFF-built locus panels screened by `minimap2 -x asm20` on
   assembly FASTA only. `--r1/--r2` and `--aligner minimap2` are usage errors against a cluster
   database: locus thresholds are assembly-calibrated, and read mapping to repeat-rich
   multi-kilobase loci needs a read preset, depth/MAPQ filtering, and truth-set calibration.
-  Cluster builds (and `db setup`) write `sequences.asm20.mmi`; see `docs/screen.md`.
+  gseek indexes locus targets in its own content-addressed cache; no `.mmi` is written into
+  the database directory. See `docs/screen.md`.
 - **Reads** use streaming `minimap2` PAF with breadth/depth presence rules — `docs/reads.md`.
 - **Typing** is a second stage for gene databases and rides the screen for cluster databases;
-  rules, schemes, and output live in `docs/typing.md` and `gspec.typing/1|2`.
+  rules, schemes, and output live in `docs/typing.md` and `gspec.typing/2|3`.
 
 ## 9. Git & workflow
 

@@ -92,7 +92,7 @@ def test_run_always_adds_cs_to_minimap2_argv(
     datadir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Given any reads run (/1 default included), When --debug echoes the
-    minimap2 argv, Then --cs is present — minimap2's no-CIGAR mode clips
+    minimap2 params, Then cs=on is present — minimap2's no-CIGAR mode clips
     diverged alignments (26ECO0071 astA: 57% vs 100% breadth), so the tag
     is unconditional for breadth accuracy."""
     monkeypatch.chdir(READS2)
@@ -110,9 +110,11 @@ def test_run_always_adds_cs_to_minimap2_argv(
         ],
     )
     assert result.exit_code == 0, result.stderr
-    run_lines = [line for line in result.stderr.splitlines() if line.startswith("gspec: run:")]
+    run_lines = [
+        line for line in result.stderr.splitlines() if line.startswith("gspec: gseek minimap2:")
+    ]
     assert run_lines
-    assert "--cs" in run_lines[0]
+    assert "cs=on" in run_lines[0]
 
 
 def test_min_identity_emits_reads2(datadir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -172,6 +174,34 @@ def test_min_mapq_emits_reads2(datadir: Path, monkeypatch: pytest.MonkeyPatch) -
     assert document.params.min_identity == 0.0
 
 
+def test_min_depth_only_emits_reads2(datadir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Given --min-depth alone, When run, Then the document is gspec.reads/2
+    and params carries min_depth without a relative gate."""
+    monkeypatch.chdir(READS2)
+    result = runner.invoke(
+        app,
+        [
+            "screen",
+            "--r1",
+            "sr_homologs.fq",
+            "--db",
+            "homologs",
+            "--datadir",
+            str(datadir),
+            "--format",
+            "json",
+            "--min-depth",
+            "1.0",
+        ],
+    )
+    assert result.exit_code == 0, result.stderr
+    document = reads2_adapter.validate_json(result.stdout)
+    assert document.schema_name == "gspec.reads/2"
+    assert document.params.min_depth == 1.0
+    assert document.params.min_relative_depth is None
+    assert document.params.relative_to is None
+
+
 def test_min_identity_md_output_is_reads2(datadir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Given --min-identity with --format md, When run, Then frontmatter says
     gspec.reads/2 and lists the threshold."""
@@ -228,8 +258,8 @@ def test_min_identity_assembly_route_emits_reads2(datadir: Path, tmp_path: Path)
 
 
 def test_reads2_debug_argv_contains_cs(datadir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Given a /2 run with --debug, When the minimap2 argv is echoed, Then it
-    carries --cs (the PAF flag that emits NM:i:)."""
+    """Given a /2 run with --debug, When minimap2 params are echoed, Then
+    cs=on is present (the flag that emits NM:i:)."""
     monkeypatch.chdir(READS2)
     result = runner.invoke(
         app,
@@ -247,9 +277,11 @@ def test_reads2_debug_argv_contains_cs(datadir: Path, monkeypatch: pytest.Monkey
         ],
     )
     assert result.exit_code == 0
-    run_lines = [line for line in result.stderr.splitlines() if line.startswith("gspec: run:")]
+    run_lines = [
+        line for line in result.stderr.splitlines() if line.startswith("gspec: gseek minimap2:")
+    ]
     assert run_lines
-    assert " --cs " in run_lines[0]
+    assert "cs=on" in run_lines[0]
 
 
 # --- validation + engine rejection ---------------------------------------------

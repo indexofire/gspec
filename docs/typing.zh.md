@@ -201,7 +201,7 @@ cluster/2 的 `phenotypes` 中给出 `locus_status`（`known` / `unknown_locus` 
 - **基因数据库**只评估 `weighted_genes` 与 `exact_set` 规则（不存在位点可供
   `cluster_match`/`learned_linear` 使用）。
 - **基因簇数据库**按 scheme 数量在两份契约中二选一：恰含**一个** scheme 的文档
-  （含 `gspec.typing/1` 文档）渲染字节冻结的 `gspec.cluster/1`——每个文件一个
+  （单方案 `gspec.typing/2` 或 `/3` 文档）渲染字节冻结的 `gspec.cluster/1`——每个文件一个
   表型槽位，`best.phenotype`；含**多个** scheme 的文档渲染 `gspec.cluster/2`：
   每个 scheme 都给出判定（即使没有最佳位点 call，scheme 也照常评估，fallback
   始终渲染），每个文件携带按文档顺序以 scheme 名为键的 `phenotypes` 映射，

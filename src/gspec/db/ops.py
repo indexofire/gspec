@@ -19,10 +19,9 @@ from rich.text import Text
 
 from gspec import paths
 from gspec.db.bundled import BundledDatabase, bundled_databases, find_bundled
-from gspec.db.core import Database, discover_databases, mol_type
+from gspec.db.core import discover_databases, has_blast_index
 from gspec.db.info_models import DbGuidance
 from gspec.errors import UsageError
-from gspec.fasta import iter_fasta
 from gspec.formats.json import utc_timestamp
 from gspec.jsonio import read_json_optional
 from gspec.paths import manifest_path
@@ -41,8 +40,8 @@ DEFAULT_DBS = ("card", "vfdb")
 # holds 19 names, none of which is "all").
 FETCH_ALL = "all"
 
-# PROVIDER cell for installed databases the registry does not know (db
-# build / db install / abricate-style directories).
+# PROVIDER cell for installed databases the registry does not know (`db build`
+# products and composites).
 LOCAL_VENDOR = "local"
 
 
@@ -77,7 +76,7 @@ class DbListEntry(BaseModel, frozen=True):
     # ecoli_vf, kaptive); omitted otherwise.
     license: str | None = None
     # "local" marks a datadir-discovered database the registry does not know
-    # (db build / db install product); "bundled" marks a database shipped in
+    # (db build product / composite); "bundled" marks a database shipped in
     # the wheel (gspec.db.bundled) whether or not it is materialized yet.
     # Absent = registry catalog entry — the additive gspec.dblist/1 rule:
     # pre-existing entries stay byte-identical.
@@ -206,22 +205,6 @@ def datadir_json(cli_value: Path | None) -> str:
     )
 
 
-def _detected_dbtype(database: Database) -> Literal["nucl", "prot"]:
-    """dbtype for a manifest-less database directory: BLAST index suffix
-    first (``.nin`` nucl / ``.pin`` prot), else abricate's ``mol_type``
-    heuristic over the sequence letters (the make_blast_db fallback)."""
-    sequences = database.sequences_path
-    index_types: tuple[tuple[str, Literal["nucl", "prot"]], ...] = (
-        (".nin", "nucl"),
-        (".pin", "prot"),
-    )
-    for suffix, detected in index_types:
-        if sequences.with_name(f"{sequences.name}{suffix}").exists():
-            return detected
-    letters = "".join(record.sequence for record in iter_fasta(sequences))
-    return mol_type(letters)
-
-
 def _local_listing_metadata(directory: Path) -> tuple[str, str]:
     """Description/vendor from a local ``info.json`` sidecar, when present.
 
@@ -242,17 +225,15 @@ def _local_listing_metadata(directory: Path) -> tuple[str, str]:
 
 def _extra_entries(root: Path, bundled: frozenset[str]) -> list[DbListEntry]:
     """Rows for installed databases neither the registry nor the wheel knows
-    — `db build` products, checksum-installed or abricate-style directories.
-    Bundled names are covered by their own rows above. Manifest-less
-    directories count their FASTA records and detect dbtype from the index;
-    DESCRIPTION comes from the manifest ``note`` when one is set. A malformed
-    manifest propagates (the db.py discovery contract)."""
+    — `db build` products and composites. Every discovered database carries a
+    manifest (manifest-less legacy directories are ignored). DESCRIPTION
+    comes from the manifest ``note`` when one is set; a malformed manifest
+    propagates (the db.py discovery contract)."""
     entries: list[DbListEntry] = []
     for database in discover_databases(root):
         if database.name in REGISTRY or database.name in bundled:
             continue
-        manifest_file = manifest_path(database.path)
-        manifest = read_manifest(manifest_file) if manifest_file.is_file() else None
+        manifest = read_manifest(manifest_path(database.path))
         info_description, info_vendor = _local_listing_metadata(database.path)
         if database.kind == "composite":
             # A composite carries no sequences panel: its "records" are stages
@@ -261,16 +242,11 @@ def _extra_entries(root: Path, bundled: frozenset[str]) -> list[DbListEntry]:
                 DbListEntry(
                     name=database.name,
                     vendor=info_vendor or LOCAL_VENDOR,
-                    description=info_description
-                    or (
-                        manifest.note
-                        if manifest and manifest.note
-                        else "composite analysis database"
-                    ),
-                    dbtype=manifest.dbtype if manifest else "nucl",
+                    description=info_description or manifest.note or "composite analysis database",
+                    dbtype=manifest.dbtype,
                     installed=True,
                     indexed=False,
-                    records=manifest.n_records if manifest else None,
+                    records=manifest.n_records,
                     kind="composite",
                     typing=True,
                     source="local",
@@ -281,29 +257,17 @@ def _extra_entries(root: Path, bundled: frozenset[str]) -> list[DbListEntry]:
             DbListEntry(
                 name=database.name,
                 vendor=info_vendor or LOCAL_VENDOR,
-                description=info_description or ((manifest.note or "") if manifest else ""),
-                dbtype=manifest.dbtype if manifest else _detected_dbtype(database),
+                description=info_description or manifest.note or "",
+                dbtype=manifest.dbtype,
                 installed=True,
-                indexed=_has_blast_index(database.sequences_path),
-                records=(
-                    manifest.n_records
-                    if manifest
-                    else sum(1 for _ in iter_fasta(database.sequences_path))
-                ),
+                indexed=has_blast_index(database.sequences_path),
+                records=manifest.n_records,
                 kind=database.kind,
                 typing=_has_typing(database.path),
                 source="local",
             )
         )
     return entries
-
-
-def _has_blast_index(sequences_path: Path) -> bool:
-    """Whether either BLAST index family exists for this sequences file."""
-    return any(
-        (sequences_path.parent / f"{sequences_path.name}{suffix}").exists()
-        for suffix in (".nin", ".pin")
-    )
 
 
 def _has_typing(path: Path) -> bool:
@@ -346,7 +310,7 @@ def _bundled_entries(bundled: Sequence[BundledDatabase], root: Path) -> list[DbL
                 dbtype=manifest.dbtype if manifest else database.metadata.dbtype,
                 installed=manifest is not None,
                 indexed=(
-                    _has_blast_index(directory / "sequences")
+                    has_blast_index(directory / "sequences")
                     if manifest is not None and not composite
                     else False
                 ),
@@ -389,7 +353,7 @@ def db_list_entries(root: Path) -> list[DbListEntry]:
                 dbtype=provider.dbtype,
                 installed=installed,
                 indexed=(
-                    _has_blast_index(root / provider_name / "sequences") if installed else False
+                    has_blast_index(root / provider_name / "sequences") if installed else False
                 ),
                 records=manifest.n_records if manifest else None,
                 kind=manifest.kind if manifest else provider.kind,

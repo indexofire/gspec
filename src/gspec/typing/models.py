@@ -10,26 +10,25 @@ gspec.typing.engine (cluster path) and gspec.typing.gene (gene path).
 
 Two document versions parse:
 
-- ``gspec.typing/2`` (current) — named multi-scheme: ``schemes`` is a list
-  of :class:`TypingScheme` (``name``/``rules``/``cutoff``/
-  ``ambiguity_margin``/``fallback``); the gene path evaluates EVERY scheme
-  and keys the report's phenotype calls by name. Scheme names are
-  ``[a-z0-9_]+`` and unique within the document.
-- ``gspec.typing/1`` (legacy, cluster dbs) — the flat rules/cutoff/margin/
-  fallback shape. It loads as ONE anonymous scheme named ``default``, so
-  existing typed cluster databases keep their byte-identical behavior.
+- ``gspec.typing/2`` — named multi-scheme: ``schemes`` is a list of
+  :class:`TypingScheme` (``name``/``rules``/``cutoff``/``ambiguity_margin``/
+  ``fallback``); the gene path evaluates EVERY scheme and keys the report's
+  phenotype calls by name. Scheme names are ``[a-z0-9_]+`` and unique within
+  the document.
+- ``gspec.typing/3`` — the same container plus the optional gene-path
+  extensions declared on :class:`TypingScheme`/rules.
 
 Rule model kinds (discriminated by ``model``, defined in gspec.typing.rules):
 
 - ``weighted_genes`` — gene-presence score: positive/negative gene weight
   maps, an identity floor a gene must clear to count, and an any-of gene set
   the locus must match at least once.
+- ``exact_set`` — deterministic boolean gene-set match for marker tables.
 - ``cluster_match`` — locus-level component score: weighted coverage,
-  identity, and key-genes components, each with its own floor. Component
-  weights are documented as summing near 1 but are NOT forced to (the total
-  may exceed 1; the cutoff compares the raw score).
+  identity, and key-genes components, each with its own floor.
 - ``learned_linear`` — a trained linear model over named features with a
   bias and free-text training provenance.
+- ``best_hit`` — gene-path evidence ranking among reference alleles.
 
 Validation failures raise typed DatabaseErrors (TYPING_MALFORMED) carrying
 the file path; a missing file is the INPUT_NOT_FOUND input error (the --tsv
@@ -54,10 +53,6 @@ from gspec.cluster.gbfeatures import FeaturesDocument
 from gspec.errors import DatabaseError, InputError
 from gspec.jsonio import validation_reason
 from gspec.typing.rules import TypingRule, check_rule_references
-
-# The scheme name a legacy gspec.typing/1 document degrades to (one
-# anonymous scheme; report/1 phenotype keys on it for v1-typed gene dbs).
-V1_SCHEME_NAME = "default"
 
 _SCHEME_NAME_PATTERN = r"^[a-z0-9_]+$"
 _TABLE_CONTROL = re.compile(r"[\t\r\n]")
@@ -111,39 +106,9 @@ class TypingScheme(BaseModel, frozen=True):
         return self
 
 
-class TypingDocumentV1(BaseModel, frozen=True):
-    """gspec.typing/1 — the legacy flat document (one anonymous scheme);
-    parsed then degraded via :meth:`as_document`."""
-
-    model_config = ConfigDict(populate_by_name=True)
-
-    schema_name: Literal["gspec.typing/1"] = Field(default="gspec.typing/1", alias="schema")
-    rules: tuple[TypingRule, ...] = Field(min_length=1)
-    cutoff: float = Field(ge=0.0, le=1.0)
-    ambiguity_margin: float = Field(ge=0.0)
-    fallback: str
-
-    def as_document(self) -> "TypingDocument":
-        """The same spec as one gspec.typing/2 default scheme."""
-        return TypingDocument.model_validate(
-            {
-                "schemes": [
-                    {
-                        "name": V1_SCHEME_NAME,
-                        "rules": [rule.model_dump() for rule in self.rules],
-                        "cutoff": self.cutoff,
-                        "ambiguity_margin": self.ambiguity_margin,
-                        "fallback": self.fallback,
-                    }
-                ]
-            }
-        )
-
-
 class TypingDocument(BaseModel, frozen=True):
-    """gspec.typing/2 — the typing spec document of a typed database: named
-    schemes, each independently evaluated. A v1 document is equivalent to a
-    single ``default`` scheme."""
+    """gspec.typing/2 or /3 — the typing spec document of a typed database:
+    named schemes, each independently evaluated."""
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -224,7 +189,6 @@ def scheme_genes(scheme: TypingScheme) -> tuple[str, ...]:
 
 
 _document_adapter: TypeAdapter[TypingDocument] = TypeAdapter(TypingDocument)
-_v1_document_adapter: TypeAdapter[TypingDocumentV1] = TypeAdapter(TypingDocumentV1)
 _json_object_adapter: TypeAdapter[dict[str, object]] = TypeAdapter(dict[str, object])
 
 
@@ -284,11 +248,10 @@ def _parse_json(text: str, path: Path) -> dict[str, object]:
 
 
 def read_typing_document(path: Path) -> TypingDocument:
-    """Read and validate a gspec.typing/1 or /2 file. A /1 document loads
-    as one anonymous ``default`` scheme (byte-equivalent evaluation); a
-    missing file is the typed INPUT_NOT_FOUND input error, malformed
-    content the TYPING_MALFORMED DatabaseError — both carrying the file in
-    context."""
+    """Read and validate a gspec.typing/2 or /3 file. Legacy gspec.typing/1
+    documents are rejected as TYPING_MALFORMED; a missing file is the typed
+    INPUT_NOT_FOUND input error, malformed content the TYPING_MALFORMED
+    DatabaseError — both carrying the file in context."""
     if not path.is_file():
         raise InputError(
             f"typing file not found or unreadable: {path}",
@@ -297,8 +260,6 @@ def read_typing_document(path: Path) -> TypingDocument:
         )
     data = _parse_json(_read_text(path), path)
     try:
-        if data.get("schema") == "gspec.typing/1":
-            return _v1_document_adapter.validate_python(data).as_document()
         return _document_adapter.validate_python(data)
     except ValidationError as exc:
         raise DatabaseError(
@@ -309,12 +270,11 @@ def read_typing_document(path: Path) -> TypingDocument:
 
 
 def typing_schema_of(path: Path) -> str:
-    """The file's schema tag (``gspec.typing/1``, ``/2`` or ``/3``) — the value
-    a build records in its manifest's ``typing_schema``. Assumes
-    :func:`read_typing_document` accepted the file. A pre-0.9
-    ``gspec.typing/*`` tag is canonicalised to ``gspec.typing/*``."""
+    """The file's schema tag (``gspec.typing/2`` or ``/3``) — the value a build
+    records in its manifest's ``typing_schema``. Assumes
+    :func:`read_typing_document` accepted the file."""
     tag = _parse_json(_read_text(path), path).get("schema")
-    known_tags = ("gspec.typing/1", "gspec.typing/2", "gspec.typing/3")
+    known_tags = ("gspec.typing/2", "gspec.typing/3")
     if not isinstance(tag, str) or tag not in known_tags:
         raise DatabaseError(
             f"malformed typing document {path}: unknown schema tag {tag!r}",

@@ -5,7 +5,7 @@
 **面向细菌基因组的声明式分型数据库框架。** 一个目录即描述一个数据库（记录、来源、
 许可、可选 sidecar），一份版本化方案文档决定表型，BLAST、minimap2 或 k-mer
 containment 提供证据。AMR、毒力、血清型、抗原 locus 与自定义面板共用同一套语言。
-contig 筛查输出 abricate 兼容 TSV，同时把 JSON 和 Markdown 作为一等输出。支持
+contig 筛查输出 15 列 abricate 形状的 TSV（用 `--compat abricate` 获得旧版逐字节兼容），同时把 JSON 和 Markdown 作为一等输出。支持
 Python 3.12。
 
 ## 安装
@@ -32,7 +32,7 @@ pixi run gspec --version
 内置数据库首次使用时离线物化；其他数据库通过 `gspec db fetch` 安装。
 
 ```bash
-# contig 筛查 -> stdout 输出 abricate 兼容 TSV
+# contig 筛查 -> stdout 输出 15 列 abricate 形状 TSV（`--compat abricate` 恢复旧怪癖）
 gspec screen contigs.fa --db eco_dec
 
 # 面向智能体和人类的 JSON / Markdown
@@ -75,7 +75,7 @@ contig 默认值为 `--minid 80 --mincov 80`；reads 存在判定默认要求 90
 | datadir、共享、Docker | [数据目录](docs/datadir.zh.md) |
 | 自定义数据库 | [自定义数据库](docs/custom-db.zh.md) |
 | 智能体与 MCP 服务器 | [智能体](docs/agents.zh.md)、[MCP](docs/mcp.zh.md) |
-| 可选 gseek 引擎 | [gseek](docs/gseek-engine.zh.md) |
+| 对齐引擎（gseek） | [gseek](docs/gseek-engine.zh.md) |
 
 完整手册：<https://indexofire.github.io/gspec/>。
 

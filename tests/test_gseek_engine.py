@@ -1,8 +1,7 @@
-"""Unit tests for the optional gseek bridge and engine dispatch."""
+"""Unit tests for the gseek alignment bridge."""
 
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,14 +14,13 @@ from gspec.align import gseek as gseek_engine
 from gspec.align.gseek import (
     blast_db_ready,
     cached_target_refs,
-    engine_mode,
     iter_paf_gseek,
     run_blast_gseek,
     supports_api_refs,
 )
 from gspec.align.paf import PafRecord
 from gspec.db.core import Database
-from gspec.errors import DependencyError
+from gspec.errors import DependencyError, InputError
 from gspec.report import ScreeningParams
 
 
@@ -71,16 +69,6 @@ def _database(tmp_path: Path) -> Database:
     return Database(name="test", path=tmp_path, sequences_path=tmp_path / "sequences")
 
 
-def test_engine_mode_default_and_validation(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("GSPEC_ENGINE", raising=False)
-    assert engine_mode() == "legacy"
-    monkeypatch.setenv("GSPEC_ENGINE", "gseek")
-    assert engine_mode() == "gseek"
-    monkeypatch.setenv("GSPEC_ENGINE", "bogus")
-    with pytest.raises(Exception, match="unknown engine mode"):
-        engine_mode()
-
-
 class _FakeBatchGseek(_FakeGseek):
     """A gseek with the multi-query API: records tagged with their batch index."""
 
@@ -93,10 +81,9 @@ def test_gseek_bridge_passes_the_panels_task_and_word_size(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The bridge hands gseek the search the panel asked for in ``screen.json``
-    — ``blast_task`` (megablast, dc-megablast) and ``blast_word_size`` — as the
-    legacy argv does; a panel calibrated on megablast is screened on megablast
-    through gseek too (it used to be refused per file, and silently screened
-    with blastn in batch). Protein databases keep their ``blastx-fast``."""
+    — ``blast_task`` (megablast, dc-megablast) and ``blast_word_size`` — so a
+    panel calibrated on megablast is screened on megablast and protein
+    databases keep their ``blastx-fast``."""
     from gspec.align.gseek import blast_params
 
     params = ScreeningParams(db="test", blast_task="megablast", blast_word_size=16)
@@ -119,21 +106,20 @@ def test_gseek_bridge_passes_the_panels_task_and_word_size(
 
 
 @pytest.mark.parametrize(("coverage", "culled"), [("best_hsp", True), ("union", False)])
-def test_culling_follows_the_coverage_model_on_both_paths(
+def test_culling_follows_the_coverage_model(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     coverage: Literal["best_hsp", "union"],
     culled: bool,
 ) -> None:
-    """``-culling_limit 1`` keeps one HSP per subject — right for parity
+    """``culling_limit 1`` keeps one HSP per subject — right for parity
     coverage, wrong for ``union``, which needs every block of a split locus.
-    Both bridges take the policy from the coverage model (one function, read by
-    the legacy argv too) instead of culling unconditionally."""
+    Both the single-file and batch bridges take the policy from the coverage
+    model instead of culling unconditionally."""
     from gspec.align.gseek import culling_limit, run_blast_many_gseek
 
     params = ScreeningParams(db="test", coverage=coverage)
     assert culling_limit(params) == (1 if culled else None)
-    assert blast.hsp_flags(params) == (["-culling_limit", "1"] if culled else [])
 
     single = _FakeGseek([_Record()])
     monkeypatch.setattr("gspec.align.gseek._gseek", lambda: single)
@@ -191,9 +177,8 @@ def test_gseek_session_reuses_resolver_across_files(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Given two BLAST queries in one process, When both go through gseek,
-    Then the bridge reuses the same ToolResolver — avoiding the per-file
-    blastn/makeblastdb (and optional BLAST tool) version probes that made the
-    gene path slower than legacy."""
+    Then the bridge reuses the same ToolResolver — avoiding per-file
+    blastn/makeblastdb (and optional BLAST tool) version probes."""
     pytest.importorskip("gseek")
     fake = _FakeGseek([_Record()])
     monkeypatch.setattr("gspec.align.gseek._gseek", lambda: fake)
@@ -317,28 +302,6 @@ def test_paf_mapping_and_paired_query(tmp_path: Path, monkeypatch: pytest.Monkey
     assert params == {"preset": "sr", "secondary": "all", "cs": True, "k": 11, "w": 6, "B": 2}
 
 
-def _blast_line() -> str:
-    return "\t".join(
-        [
-            "contig1",
-            "1",
-            "10",
-            "100",
-            "gspec|db=test|gene=abc|acc=1|func=x",
-            "1",
-            "10",
-            "100",
-            "plus",
-            "1e-20",
-            "10",
-            "100.0",
-            "0",
-            "0",
-            "abc product",
-        ]
-    )
-
-
 def test_run_blastn_dispatches_to_gseek(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     query = tmp_path / "q.fa"
     query.write_text(">contig1\nACGT\n")
@@ -361,60 +324,12 @@ def test_run_blastn_dispatches_to_gseek(tmp_path: Path, monkeypatch: pytest.Monk
         gapopen=0,
         stitle="x",
     )
-    monkeypatch.setenv("GSPEC_ENGINE", "gseek")
 
     def _new(*args: object, **kwargs: object) -> list[blast.BlastRow]:
         return [sentinel]
 
-    def _legacy(*args: object, **kwargs: object) -> str:
-        pytest.fail("legacy path ran")
-
     monkeypatch.setattr(blast, "run_blast_gseek", _new)
-    monkeypatch.setattr(blast, "_pipeline", _legacy)
     assert blast.run_blastn(query, database, params, dbtype="nucl") == [sentinel]
-
-
-def test_run_blastn_shadow_returns_legacy_and_logs(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    query = tmp_path / "q.fa"
-    query.write_text(">contig1\nACGT\n")
-    database = _database(tmp_path)
-    params = ScreeningParams(db="test")
-    monkeypatch.setenv("GSPEC_ENGINE", "shadow")
-
-    def _legacy(*args: object, **kwargs: object) -> str:
-        return _blast_line()
-
-    monkeypatch.setattr(blast, "_pipeline", _legacy)
-    new = blast.BlastRow(
-        qseqid="contig1",
-        qstart=1,
-        qend=10,
-        qlen=100,
-        sseqid="OTHER",
-        sstart=1,
-        send=10,
-        slen=100,
-        sstrand="plus",
-        evalue=1e-20,
-        length=10,
-        pident=90.0,
-        gaps=0,
-        gapopen=0,
-        stitle="other",
-    )
-
-    def _new(*args: object, **kwargs: object) -> list[blast.BlastRow]:
-        return [new]
-
-    monkeypatch.setattr(blast, "run_blast_gseek", _new)
-    with caplog.at_level(logging.WARNING, logger="gspec.gseek"):
-        result = blast.run_blastn(query, database, params, dbtype="nucl")
-    assert result[0].sseqid.startswith("gspec|")
-    assert "legacy and gseek results differ" in caplog.text
 
 
 def test_iter_minimap2_dispatches_to_gseek(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -433,7 +348,6 @@ def test_iter_minimap2_dispatches_to_gseek(tmp_path: Path, monkeypatch: pytest.M
         alen=100,
         mapq=60,
     )
-    monkeypatch.setenv("GSPEC_ENGINE", "gseek")
 
     def _rows(*args: object, **kwargs: object) -> object:
         return iter([expected])
@@ -443,113 +357,6 @@ def test_iter_minimap2_dispatches_to_gseek(tmp_path: Path, monkeypatch: pytest.M
         minimap2_run.iter_minimap2([(tmp_path / "r.fq", None)], database, read_type="sr", threads=1)
     )
     assert rows == [expected]
-
-
-def test_iter_minimap2_shadow_returns_legacy_and_logs(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    database = _database(tmp_path)
-    legacy = PafRecord(
-        qname="read1",
-        qlen=100,
-        qstart=0,
-        qend=99,
-        strand="+",
-        tname="gene1",
-        tlen=100,
-        tstart=1,
-        tend=100,
-        nmatch=99,
-        alen=100,
-        mapq=60,
-    )
-    new = legacy.model_copy(update={"mapq": 0})
-    monkeypatch.setenv("GSPEC_ENGINE", "shadow")
-
-    def _legacy(*args: object, **kwargs: object) -> object:
-        return iter([legacy])
-
-    monkeypatch.setattr(minimap2_run, "_iter_legacy", _legacy)
-
-    def _rows(*args: object, **kwargs: object) -> object:
-        return iter([new])
-
-    monkeypatch.setattr(minimap2_run, "iter_paf_gseek", _rows)
-    with caplog.at_level(logging.WARNING, logger="gspec.gseek"):
-        rows = list(
-            minimap2_run.iter_minimap2(
-                [(tmp_path / "r.fq", None)], database, read_type="sr", threads=1
-            )
-        )
-    assert rows == [legacy]
-    assert "legacy and gseek results differ" in caplog.text
-
-
-def test_run_blastn_shadow_falls_back_on_gseek_failure(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    query = tmp_path / "q.fa"
-    query.write_text(">contig1\nACGT\n")
-    database = _database(tmp_path)
-    params = ScreeningParams(db="test")
-    monkeypatch.setenv("GSPEC_ENGINE", "shadow")
-
-    def _legacy(*args: object, **kwargs: object) -> str:
-        return _blast_line()
-
-    def _fail(*args: object, **kwargs: object) -> object:
-        raise blast.GspecError("boom", code="GSEEK_FAILED")
-
-    monkeypatch.setattr(blast, "_pipeline", _legacy)
-    monkeypatch.setattr(blast, "run_blast_gseek", _fail)
-    with caplog.at_level(logging.WARNING, logger="gspec.gseek"):
-        rows = blast.run_blastn(query, database, params, dbtype="nucl")
-    assert rows[0].sseqid.startswith("gspec|")
-    assert "gseek path failed" in caplog.text
-
-
-def test_iter_minimap2_shadow_falls_back_on_gseek_failure(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    database = _database(tmp_path)
-    expected = PafRecord(
-        qname="read1",
-        qlen=100,
-        qstart=0,
-        qend=99,
-        strand="+",
-        tname="gene1",
-        tlen=100,
-        tstart=1,
-        tend=100,
-        nmatch=99,
-        alen=100,
-        mapq=60,
-    )
-    monkeypatch.setenv("GSPEC_ENGINE", "shadow")
-
-    def _legacy(*args: object, **kwargs: object) -> object:
-        return iter([expected])
-
-    def _fail(*args: object, **kwargs: object) -> object:
-        raise minimap2_run.GspecError("boom", code="GSEEK_FAILED")
-
-    monkeypatch.setattr(minimap2_run, "_iter_legacy", _legacy)
-    monkeypatch.setattr(minimap2_run, "iter_paf_gseek", _fail)
-    with caplog.at_level(logging.WARNING, logger="gspec.gseek"):
-        rows = list(
-            minimap2_run.iter_minimap2(
-                [(tmp_path / "r.fq", None)], database, read_type="sr", threads=1
-            )
-        )
-    assert rows == [expected]
-    assert "gseek path failed" in caplog.text
 
 
 def test_minimap2_long_target_names_disable_index(
@@ -569,31 +376,6 @@ def test_minimap2_long_target_names_disable_index(
     )
     assert rows == []
     assert fake.kwargs["index"] == "none"
-
-
-def test_legacy_engine_does_not_import_gseek() -> None:
-    import subprocess
-    import sys
-
-    code = """
-import sys
-class Blocker:
-    def find_spec(self, fullname, path=None, target=None):
-        if fullname == "gseek" or fullname.startswith("gseek."):
-            raise ImportError("gseek blocked")
-sys.meta_path.insert(0, Blocker())
-from gspec.align.blast import run_blastn
-from gspec.align.gseek import engine
-assert engine().mode.value == "legacy"
-assert callable(run_blastn)
-"""
-    result = subprocess.run(
-        [sys.executable, "-c", code],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stderr
 
 
 def test_index_policy_cache_invalidates_when_target_changes(
@@ -618,7 +400,7 @@ def test_gseek_missing_minimap2_maps_to_dependency_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Given gseek reports a missing minimap2, When the bridge runs, Then the
-    legacy MISSING_DEPENDENCY contract (exit 3) is preserved."""
+    MISSING_DEPENDENCY contract (exit 3) is preserved."""
     errors = pytest.importorskip("gseek.errors")
 
     class MissingTool:
@@ -633,3 +415,30 @@ def test_gseek_missing_minimap2_maps_to_dependency_error(
     assert excinfo.value.code == "MISSING_DEPENDENCY"
     assert excinfo.value.exit_code == 3
     assert excinfo.value.context["binary"] == "minimap2"
+
+
+def test_gseek_batch_input_error_maps_to_invalid_input(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given gseek rejects a batch query as malformed input, When the batch
+    bridge runs, Then gspec raises INVALID_INPUT (exit 5), not GSEEK_FAILED."""
+    errors = pytest.importorskip("gseek.errors")
+    from gspec.align.gseek import run_blast_many_gseek
+
+    class BadBatch:
+        def align_many(self, *, annotate_batch: bool, **kwargs: object) -> object:
+            assert annotate_batch is True
+            raise errors.InputError("input stream is truncated or corrupt")
+
+    monkeypatch.setattr("gspec.align.gseek._gseek", lambda: BadBatch())
+    with pytest.raises(InputError) as excinfo:
+        run_blast_many_gseek(
+            [tmp_path / "a.fa"],
+            _database(tmp_path),
+            ScreeningParams(db="test"),
+            dbtype="nucl",
+        )
+
+    assert excinfo.value.code == "INVALID_INPUT"
+    assert excinfo.value.exit_code == 5
+    assert "truncated or corrupt" in str(excinfo.value)

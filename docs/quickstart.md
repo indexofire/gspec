@@ -59,7 +59,10 @@ $ gspec screen tests/data/contigs/full.fa --db tinyamr
 tests/data/contigs/full.fa	contig1	1	79	+	tetA	1-79/79	===============	0/0	100.00	100.00	tinyamr	NC_000913.3:100-900	tetracycline efflux pump TetA	TETRACYCLINE
 ```
 
-The TSV is abricate-compatible, drop it into any pipeline that already parses abricate.
+The TSV keeps the abricate 15-column shape, so it drops into pipelines that parse
+abricate. gspec adds its own behavior (full product text, protein `--minid`
+enforcement, optional sidecars); `gspec screen --compat abricate` opts into the
+frozen abricate quirks and legacy output surface.
 `Processing:` progress lines go to stderr; stdout carries data only. The columns:
 
 | Column | Meaning |
@@ -213,7 +216,7 @@ presence call: `+` when the report has a hit for the gene, `.` when absent (pass
 Gene **cluster** databases are a second database kind: instead of individual genes, one
 record is a whole locus (Kaptive-style antigen loci, capsule clusters), built from
 GenBank/GFF input. The fixture `tests/data/cluster/screening.gbk` holds two synthetic
-loci; `--typing` installs a `gspec.typing/1` phenotype scoring spec alongside:
+loci; `--typing` installs a `gspec.typing/2` phenotype scoring spec alongside:
 
 ```bash
 gspec db build tinykps tests/data/cluster/screening.gbk \

@@ -1,10 +1,11 @@
 """Unit tests for the abricate-byte-compatible TSV/CSV formatter (SPEC.md §5)."""
 
 from gspec.align.blast import BlastRow
+from gspec.dbcodec import encode_seqid
 from gspec.formats.tsv import HEADER, format_tsv
 from gspec.report import Report, process_rows
 
-TET_ID = "tinyamr~~~tetA~~~NC_000913.3:100-900~~~TETRACYCLINE"
+TET_ID = encode_seqid("tinyamr", "tetA", "NC_000913.3:100-900", ["TETRACYCLINE"])
 
 
 def row(

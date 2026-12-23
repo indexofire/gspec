@@ -67,6 +67,11 @@ def md_row(cells: Sequence[str]) -> str:
     return "| " + " | ".join(md_cell(cell) for cell in cells) + " |"
 
 
+def md_table(columns: Sequence[str], rows: Iterable[Sequence[str]]) -> list[str]:
+    """A complete Markdown table: escaped header, separator, and body rows."""
+    return [*md_table_head(columns), *(md_row(row) for row in rows)]
+
+
 def frontmatter(schema: str, *, now: datetime, extra: Iterable[str] = ()) -> list[str]:
     """The YAML frontmatter block every Markdown document opens with: schema,
     tool and timestamp, then the caller's pre-rendered ``key: value`` lines,
@@ -109,25 +114,28 @@ def md_report_chunk(report: Report) -> str:
         lines.append("_No hits._")
         lines.append("")
         return "\n".join(lines) + "\n"
-    lines += md_table_head(_COLUMNS)
-    for hit in report.hits:
-        cells = (
-            hit.sequence,
-            str(hit.start),
-            str(hit.end),
-            hit.strand,
-            hit.gene,
-            f"{hit.s_start}-{hit.s_end}/{hit.s_len}",
-            hit.coverage_map,
-            f"{hit.gap_openings}/{hit.gaps}",
-            f"{hit.coverage_pct:.2f}",
-            f"{hit.identity_pct:.2f}",
-            hit.database,
-            hit.accession,
-            hit.product,
-            hit.function,
-        )
-        lines.append(md_row(cells))
+    lines += md_table(
+        _COLUMNS,
+        (
+            (
+                hit.sequence,
+                str(hit.start),
+                str(hit.end),
+                hit.strand,
+                hit.gene,
+                f"{hit.s_start}-{hit.s_end}/{hit.s_len}",
+                hit.coverage_map,
+                f"{hit.gap_openings}/{hit.gaps}",
+                f"{hit.coverage_pct:.2f}",
+                f"{hit.identity_pct:.2f}",
+                hit.database,
+                hit.accession,
+                hit.product,
+                hit.function,
+            )
+            for hit in report.hits
+        ),
+    )
     for hit in report.hits:
         if not hit.merged:
             continue
@@ -144,7 +152,6 @@ def render_markdown(reports: Iterable[Report], params: ScreeningParams, *, now: 
     """Render screening results as deterministic Markdown: static YAML
     frontmatter, then one section per file, stable table columns. The
     preamble + section chunks concatenate to exactly this document."""
-    reports = list(reports)
     return md_report_preamble(params, now=now) + "".join(
         md_report_chunk(report) for report in reports
     )
@@ -175,22 +182,24 @@ def _reads_md_section(report: ReadsReport, columns: tuple[str, ...], with_identi
         lines.append("_No genes detected._")
         lines.append("")
         return "".join(f"{line}\n" for line in lines)
-    lines += md_table_head(columns)
-    for gene in report.genes:
-        cells = (
-            gene.gene,
-            f"{gene.breadth_pct:.2f}",
-            f"{gene.mean_depth:.2f}",
-            str(gene.reads_mapped),
-            "yes" if gene.present else "no",
-            gene.database,
-            gene.accession,
-            gene.product,
-            gene.function,
-        )
-        if with_identity:
-            cells += (f"{gene.mean_identity_pct:.2f}",)
-        lines.append(md_row(cells))
+    lines += md_table(
+        columns,
+        (
+            (
+                gene.gene,
+                f"{gene.breadth_pct:.2f}",
+                f"{gene.mean_depth:.2f}",
+                str(gene.reads_mapped),
+                "yes" if gene.present else "no",
+                gene.database,
+                gene.accession,
+                gene.product,
+                gene.function,
+                *((f"{gene.mean_identity_pct:.2f}",) if with_identity else ()),
+            )
+            for gene in report.genes
+        ),
+    )
     lines.append("")
     return "".join(f"{line}\n" for line in lines)
 
@@ -204,7 +213,7 @@ def _render_reads_markdown(
     columns: tuple[str, ...],
     with_identity: bool,
 ) -> str:
-    """Shared reads-report Markdown core; gspec.reads/2 adds the two filter
+    """Shared reads-report Markdown core; gspec.reads/2 adds filter/depth
     lines to the frontmatter and an Identity% cell per gene."""
     files = list(reports)
     genes_found = sum(1 for report in files for gene in report.genes if gene.present)
@@ -216,6 +225,8 @@ def _render_reads_markdown(
     ]
     if with_identity:
         extra += [f"min_identity: {params.min_identity}", f"min_mapq: {params.min_mapq}"]
+    if params.min_depth > 0.0:
+        extra.append(f"min_depth: {params.min_depth}")
     extra += [f"files: {len(files)}", f"genes_found: {genes_found}"]
     lines = frontmatter(schema, now=now, extra=extra)
     lines += ["# gspec read screening report", ""]
@@ -272,6 +283,8 @@ def reads_md_preamble(params: ReadsParams, *, now: datetime, reads2: bool = Fals
     ]
     if reads2:
         extra += [f"min_identity: {params.min_identity}", f"min_mapq: {params.min_mapq}"]
+        if params.min_depth > 0.0:
+            extra.append(f"min_depth: {params.min_depth}")
     lines = frontmatter("gspec.reads/2" if reads2 else "gspec.reads/1", now=now, extra=extra)
     lines += ["# gspec read screening report", ""]
     return "\n".join(lines) + "\n"

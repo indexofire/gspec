@@ -1,11 +1,10 @@
-"""MCP tool implementations (protocol: gspec.mcp; declarations: gspec.mcp_schemas).
+"""MCP tool implementations (protocol: gspec.mcp; declarations: gspec.mcp.schemas).
 
 Every tool mirrors its CLI twin by calling the SAME shared callables —
 never a reimplementation. Failures raise typed errors; the protocol layer
 renders them as isError envelopes.
 """
 
-import json
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -24,7 +23,7 @@ from gspec.db.query_ops import (
 )
 from gspec.db.setup_ops import perform_setup
 from gspec.errors import usage_fail
-from gspec.formats.schemas import SCHEMA_MODELS
+from gspec.formats.schemas import schema_json
 from gspec.formats.summary import render_summary_json
 from gspec.screening.cluster import reject_cluster_engine_flags
 from gspec.screening.contigs import (
@@ -158,6 +157,12 @@ def _tool_screen(arguments: dict[str, Any]) -> str:
     min_mapq = _integer(arguments, "min_mapq", 0)
     all_genes = _flag(arguments, "all_genes")
     merge_fragments = _flag(arguments, "merge_fragments")
+    compat = _optional_string(arguments, "compat")
+    if compat is not None and compat != "abricate":
+        usage_fail(f"compat must be 'abricate': got {compat!r}")
+    compat_abricate = compat == "abricate"
+    if compat_abricate and (aligner is AlignerEnum.minimap2 or merge_fragments):
+        usage_fail("compat abricate applies to gene-database contig screening only")
     min_gene_cov = _number(arguments, "min_gene_cov", 90.0)
     min_gene_id = _number(arguments, "min_gene_id", 90.0)
     min_cluster_cov = _number(arguments, "min_cluster_cov", 96.0)
@@ -221,6 +226,7 @@ def _tool_screen(arguments: dict[str, Any]) -> str:
         mash_library=mash_library,
         no_mash=no_mash,
         mash_neighbours=mash_neighbours,
+        compat_abricate=compat_abricate,
     )
 
 
@@ -301,10 +307,7 @@ def _tool_typing(arguments: dict[str, Any]) -> str:
 
 def _tool_schema(arguments: dict[str, Any]) -> str:
     name = _string(arguments, "name", "")
-    model = SCHEMA_MODELS.get(name)
-    if model is None:
-        usage_fail(f"unknown schema name: {name} (choose from: {', '.join(SCHEMA_MODELS)})")
-    return json.dumps(model.model_json_schema(by_alias=True), indent=2)
+    return schema_json(name)
 
 
 def _tool_db_list(arguments: dict[str, Any]) -> str:

@@ -2,8 +2,7 @@
 
 import pytest
 
-from gspec.db.core import parse_db_header
-from gspec.dbcodec import decode_seqid, encode_seqid, is_gspec_header
+from gspec.dbcodec import decode_build_header, decode_seqid, encode_seqid, is_gspec_header
 from gspec.errors import DatabaseError
 
 
@@ -94,7 +93,7 @@ def test_decode_accepts_uppercase_hex_escapes() -> None:
 
 def test_decode_db_fallback() -> None:
     """Given a new-format header whose db key is present but empty, When decoded,
-    Then database falls back to default_db (symmetric with legacy)."""
+    Then database falls back to default_db."""
     empty = decode_seqid("gspec|db=|gene=tetA|acc=", default_db="megares")
     assert empty.database == "megares"
 
@@ -176,23 +175,34 @@ def test_decode_error_carries_seqid_context() -> None:
     assert excinfo.value.context["reason"]
 
 
-def test_decode_legacy_tilde_header_delegates() -> None:
-    """Given a legacy ~~~ header (full and partial), When decoded, Then the
-    result matches db.py parse_db_header exactly."""
-    full = "ncbi~~~tetA~~~NC_000913.3~~~TETRACYCLINE"
-    partial = "vfdb~~~toxA"
-    assert decode_seqid(full, default_db="ncbi") == parse_db_header(full, "ncbi")
-    assert decode_seqid(partial, default_db="ncbi") == parse_db_header(partial, "ncbi")
+def test_decode_rejects_legacy_tilde_header() -> None:
+    """Given a legacy ~~~ header, When decoded, Then HEADER_MALFORMED fires
+    instead of silently delegating to removed compatibility rules."""
+    for seqid in (
+        "ncbi~~~tetA~~~NC_000913.3~~~TETRACYCLINE",
+        "vfdb~~~toxA",
+        "tetA(1)",
+    ):
+        with pytest.raises(DatabaseError) as excinfo:
+            decode_seqid(seqid, default_db="ncbi")
+        assert excinfo.value.code == "HEADER_MALFORMED"
+        assert excinfo.value.context["reason"] == "missing_gspec_prefix"
 
 
-def test_decode_legacy_no_separator_delegates() -> None:
-    """Given a seqid with no separator at all, When decoded, Then the whole id
-    is the gene under the default database (legacy rule)."""
-    header = decode_seqid("tetA(1)", default_db="resfinder")
-    assert header.gene == "tetA(1)"
-    assert header.database == "resfinder"
-    assert header.accession == ""
-    assert header.function == ""
+def test_build_header_accepts_plain_and_native_but_rejects_tilde() -> None:
+    """Given a db-build input id: plain decodes as gene-only, native decodes
+    strictly, and legacy ~~~ is rejected."""
+    plain = decode_build_header("tetA(1)", default_db="resfinder")
+    assert plain.gene == "tetA(1)"
+    assert plain.database == "resfinder"
+    assert plain.accession == ""
+    assert plain.function == ""
+    native = decode_build_header("gspec|db=x|gene=tetA|acc=NC_1|func=AMP", "resfinder")
+    assert native.gene == "tetA" and native.function == "AMP"
+    with pytest.raises(DatabaseError) as excinfo:
+        decode_build_header("olddb~~~tetA~~~NC_1~~~AMP", "resfinder")
+    assert excinfo.value.code == "HEADER_MALFORMED"
+    assert excinfo.value.context["reason"] == "legacy_tilde_header"
 
 
 def test_is_gspec_header_sniff() -> None:

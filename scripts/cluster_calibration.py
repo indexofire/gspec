@@ -2,8 +2,8 @@
 """Cluster-typing calibration harness — a DEVELOPER tool, not a CLI surface.
 
 Runs the cluster screen for every labeled sample, scores the database's
-gspec.typing/1 rules, and prints three reports for tuning cutoff /
-ambiguity_margin / rule weights (the v1 loop the future learned_linear
+gspec.typing/2-or-/3 scheme, and prints three reports for tuning cutoff /
+ambiguity_margin / rule weights (the loop the future learned_linear
 training flow will consume):
 
   1. per-expected-phenotype score distribution (n/min/median/max over the

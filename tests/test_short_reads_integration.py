@@ -1,8 +1,8 @@
 """Integration tests: real bwa-mem2 / bowtie2 read screening on committed fixtures.
 
-The two short-read aligners have no legacy recipe; they run through gseek and
-must reach the same gene call as minimap2 on the tiled tetX reads. Each
-aligner is skipped when its binary (or gseek) is missing.
+The two short-read aligners run through gseek and must reach the same gene call
+as minimap2 on the tiled tetX reads. Each aligner is skipped when its binary
+(or gseek) is missing.
 """
 
 from __future__ import annotations
@@ -38,7 +38,6 @@ def _tetx(
 ) -> GeneCoverage:
     """Screen the tiled tetX reads with *aligner* and return the tetX entry."""
     monkeypatch.setenv("GSPEC_READS_ALIGNER", aligner)
-    monkeypatch.setenv("GSPEC_ENGINE", "gseek")
     monkeypatch.setenv("GSEEK_CACHE_DIR", str(tmp_path / "gseek-cache"))
     assert reads_aligner() == aligner
     (entry,) = screen_reads(

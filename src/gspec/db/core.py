@@ -1,4 +1,4 @@
-"""Database layer: discovery, ``~~~`` header parsing, makeblastdb/blastdbcmd wrappers."""
+"""Database layer: manifest-backed discovery and makeblastdb/blastdbcmd wrappers."""
 
 import os
 import re
@@ -12,20 +12,17 @@ from typing import Literal
 from pydantic import BaseModel
 
 from gspec.db.txn import TXN_PREFIX, database_lock
-from gspec.errors import DatabaseError, DependencyError, InputError, UsageError
-from gspec.fasta import iter_fasta, iter_fasta_headers
+from gspec.errors import DatabaseError, DependencyError, UsageError
+from gspec.fasta import iter_fasta
 from gspec.paths import manifest_path
 from gspec.proctools import run_tool
 
-IDSEP = "~~~"
-
 
 class DbHeader(BaseModel, frozen=True):
-    """Parsed ``~~~`` fields of a database sequence id (SPEC.md §4 step 5).
+    """Decoded fields of a database sequence id (gspec/v1, dbcodec).
 
-    ``function`` carries functional categories (AMR classes, virulence, ...):
-    the legacy ``~~~`` branch fills it with abricate's 4th resistance field
-    verbatim — same bytes, better name (Wave F1).
+    ``function`` carries functional categories (AMR classes, virulence, ...),
+    serialized in the table's frozen ``RESISTANCE`` column.
     """
 
     database: str
@@ -45,8 +42,7 @@ class BlastDbInfo(BaseModel, frozen=True):
 
 class Database(BaseModel, frozen=True):
     """One discovered database directory under the datadir. ``kind`` comes
-    from the gspec manifest (cluster databases declare it); legacy/abricate
-    directories without a manifest are gene databases.
+    from the gspec manifest; directories without a manifest are not databases.
 
     ``kind="composite"`` is an analysis composite: the directory carries a
     ``composite.json`` (several panels, methods and fusion rules) instead of a
@@ -92,26 +88,6 @@ def validate_database_name(name: str) -> None:
         )
 
 
-def parse_db_header(seqid: str, default_db: str) -> DbHeader:
-    """Split a seqid on ``~~~`` into (database, gene, accession, function).
-
-    Without any ``~~~`` the whole seqid is the gene and the default database is
-    used; partial headers leave trailing fields empty; an empty database field
-    also falls back to ``default_db`` (SPEC.md §4 step 5).
-    """
-    fields = seqid.split(IDSEP)
-    if len(fields) == 1:
-        return DbHeader(database=default_db, gene=seqid, accession="", function="")
-    fields += [""] * (4 - len(fields))
-    database, gene, accession, function = fields[:4]
-    return DbHeader(
-        database=database or default_db,
-        gene=gene,
-        accession=accession,
-        function=function,
-    )
-
-
 _AGTC_TABLE = str.maketrans("", "", "AGTCagtc")
 
 
@@ -131,10 +107,10 @@ def make_blast_db(
 ) -> None:
     """(Re)build the BLAST index for one database directory.
 
-    ``dbtype=None`` (the default) keeps the abricate ``mol_type`` heuristic;
-    an explicit ``"nucl"``/``"prot"`` — e.g. from a gspec manifest, which
-    declares the type — skips the heuristic entirely. With ``debug``, echo
-    the makeblastdb argv to stderr (abricate --debug parity).
+    ``dbtype=None`` (test/tooling fallback) infers the type with the letter
+    heuristic; an explicit ``"nucl"``/``"prot"`` — always supplied from a
+    gspec manifest on managed paths — skips the heuristic entirely. With
+    ``debug``, echo the makeblastdb argv to stderr.
     """
     if dbtype is None:
         letters = "".join(record.sequence for record in iter_fasta(sequences_path))
@@ -180,56 +156,6 @@ def make_blast_db(
             os.replace(index_file, sequences_path.parent / index_file.name)
 
 
-def minimap2_target_names_safe(sequences_path: Path) -> bool:
-    """Whether every target name survives minimap2's ``.mmi`` index.
-
-    minimap2 replaces names longer than 255 characters with numeric sequence
-    indices in ``.mmi``; a cluster DB with such ids must keep using the FASTA
-    target so the locus ids in PAF stay stable.
-    """
-    return all(len(seqid) <= 255 for seqid, _ in iter_fasta_headers(sequences_path))
-
-
-def make_minimap2_index(
-    sequences_path: Path, preset: str = "asm20", *, debug: bool = False
-) -> Path | None:
-    """Build/replace the ``sequences.<preset>.mmi`` target index.
-
-    Cluster DBs can use a prebuilt minimap2 index in legacy mode; without it
-    every input file reindexes the locus FASTA in memory. The index is
-    derived data (``db setup`` rebuilds it) and optional: when minimap2 is
-    absent, or any target name exceeds minimap2's 255-character index limit
-    (the index would replace names with numeric ids), return None and let
-    legacy fall back to the FASTA target. A minimap2 present but failing to
-    index is a build error, not a silent fallback — the same binary is
-    required to screen the DB.
-    """
-    if shutil.which("minimap2") is None:
-        return None
-    if not minimap2_target_names_safe(sequences_path):
-        return None
-    target = sequences_path.parent / f"{sequences_path.name}.{preset}.mmi"
-    with tempfile.TemporaryDirectory(dir=sequences_path.parent, prefix=".gspec-mmi.") as tmp:
-        temp = Path(tmp) / target.name
-        argv = ["minimap2", "-x", preset, "-d", str(temp), str(sequences_path)]
-        if debug:
-            print(f"gspec: run: {shlex.join(argv)}", file=sys.stderr)
-        result = run_tool(argv)
-        if result.returncode != 0:
-            raise DatabaseError(
-                f"minimap2 failed to build the {preset} index for {sequences_path.name}:"
-                f" {result.stderr.strip()}",
-                code="MINIMAP2_INDEX_FAILED",
-            )
-        if not temp.is_file():
-            raise DatabaseError(
-                f"minimap2 produced no {preset} index for {sequences_path.name}",
-                code="MINIMAP2_INDEX_FAILED",
-            )
-        os.replace(temp, target)
-    return target
-
-
 _SEQUENCES_RE = re.compile(r"([\d,]+)\s+sequences;")
 _TITLE_RE = re.compile(r"^Database:[ \t]*(.*)$", re.MULTILINE)
 _DATE_RE = re.compile(r"Date:\s*([A-Za-z]{3})\s+(\d{1,2}),\s+(\d{4})")
@@ -254,6 +180,14 @@ def parse_blastdbcmd_info(text: str) -> BlastDbInfo:
     )
 
 
+def has_blast_index(sequences_path: Path) -> bool:
+    """Whether either BLAST index family exists for this sequences file."""
+    return any(
+        (sequences_path.parent / f"{sequences_path.name}{suffix}").exists()
+        for suffix in (".nin", ".pin")
+    )
+
+
 def blast_db_info(db_prefix: Path) -> BlastDbInfo:
     """Introspect a built BLAST database via ``blastdbcmd -info``."""
     result = run_tool(["blastdbcmd", "-info", "-db", str(db_prefix)])
@@ -268,9 +202,12 @@ def blast_db_info(db_prefix: Path) -> BlastDbInfo:
 
 def discover_databases(datadir: Path) -> list[Database]:
     """Immediate subdirectories of the datadir holding a readable ``sequences``
-    file, sorted by name, each tagged gene/cluster from its manifest. A
+    file (or a composite document) AND a gspec manifest, sorted by name. A
     missing datadir yields no databases: catalog listing (``db list``) must
-    work on a fresh install before any datadir exists."""
+    work on a fresh install before any datadir exists. Manifest-less legacy or
+    abricate directories are ignored; a malformed manifest propagates."""
+    from gspec.records import read_manifest
+
     if not datadir.is_dir():
         return []
     databases: list[Database] = []
@@ -278,62 +215,44 @@ def discover_databases(datadir: Path) -> list[Database]:
         if child.name.startswith(TXN_PREFIX):
             # hidden siblings are transactional build/backup/lock entries
             continue
-        composite = child / "composite.json"
-        if child.is_dir() and composite.is_file():
-            databases.append(
-                Database(
-                    name=child.name,
-                    path=child,
-                    sequences_path=child / "sequences",
-                    kind="composite",
-                    document_path=composite,
+        if not child.is_dir():
+            continue
+        manifest_file = manifest_path(child)
+        if not manifest_file.is_file():
+            continue
+        manifest = read_manifest(manifest_file)
+        if manifest.kind == "composite":
+            composite = child / "composite.json"
+            if composite.is_file():
+                databases.append(
+                    Database(
+                        name=child.name,
+                        path=child,
+                        sequences_path=child / "sequences",
+                        kind="composite",
+                        document_path=composite,
+                    )
                 )
-            )
             continue
         sequences = child / "sequences"
-        if child.is_dir() and sequences.is_file() and os.access(sequences, os.R_OK):
+        if sequences.is_file() and os.access(sequences, os.R_OK):
             databases.append(
                 Database(
                     name=child.name,
                     path=child,
                     sequences_path=sequences,
-                    kind=_manifest_kind(child),
+                    kind=manifest.kind,
                 )
             )
     return sorted(databases, key=lambda database: database.name)
 
 
-def _manifest_kind(db_dir: Path) -> Literal["gene", "cluster", "composite"]:
-    """The kind declared by the database's gspec manifest, ``"gene"`` for
-    legacy (manifest-less) directories. Same propagation contract as
-    :func:`_manifest_dbtype` (a malformed manifest is never swallowed)."""
+def manifest_dbtype(db_dir: Path) -> Literal["nucl", "prot"]:
+    """The dbtype declared by a database's gspec manifest (always present:
+    manifest-less directories are not discovered as databases)."""
     from gspec.records import read_manifest
 
-    try:
-        return read_manifest(manifest_path(db_dir)).kind
-    except InputError as exc:
-        if exc.code != "INPUT_NOT_FOUND":
-            raise
-        return "gene"
-
-
-def _manifest_dbtype(db_dir: Path) -> Literal["nucl", "prot"] | None:
-    """The dbtype declared by a database's gspec manifest, or ``None`` when the
-    directory has none (abricate-built) — the caller then falls back to the
-    ``mol_type`` heuristic. A malformed manifest propagates (no silent
-    degradation).
-
-    Lazy import: records -> formats.json -> reads -> db is a cycle at module
-    level (Wave C-a notepad hazard).
-    """
-    from gspec.records import read_manifest
-
-    try:
-        return read_manifest(manifest_path(db_dir)).dbtype
-    except InputError as exc:
-        if exc.code != "INPUT_NOT_FOUND":
-            raise
-        return None
+    return read_manifest(manifest_path(db_dir)).dbtype
 
 
 def list_databases(
@@ -360,16 +279,11 @@ def list_databases(
                 make_blast_db(
                     database.sequences_path,
                     database.name,
-                    dbtype=_manifest_dbtype(database.path),
+                    dbtype=manifest_dbtype(database.path),
                     debug=debug,
                 )
-                if database.kind == "cluster":
-                    make_minimap2_index(database.sequences_path, "asm20", debug=debug)
         sequences = database.sequences_path
-        index_exists = any(
-            (sequences.parent / f"{sequences.name}{suffix}").exists() for suffix in (".nin", ".pin")
-        )
-        if not index_exists:
+        if not has_blast_index(sequences):
             raise DatabaseError(
                 f"Database {database.name} is not indexed, please try:"
                 f" gspec db setup {database.name}",
