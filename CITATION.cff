@@ -7,8 +7,8 @@ authors:
 repository-code: "https://github.com/indexofire/gspec"
 url: "https://indexofire.github.io/gspec/"
 license: MIT
-version: "0.11.2"
-date-released: "2026-12-06"
+version: "0.12.0"
+date-released: "2026-12-26"
 keywords:
   - bacterial typing
   - serotyping

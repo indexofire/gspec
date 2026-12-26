@@ -3,7 +3,7 @@
 # external binaries mirror pixi.toml's conda dependencies. sha256 below hashes
 # the official PyPI sdist (verified against the release-workflow upload log).
 {% set name = "gspec" %}
-{% set version = "0.11.2" %}
+{% set version = "0.12.0" %}
 
 package:
   name: {{ name|lower }}
@@ -11,7 +11,7 @@ package:
 
 source:
   url: https://pypi.org/packages/source/{{ name[0] }}/{{ name }}/{{ name }}-{{ version }}.tar.gz
-  sha256: 8909129deb785389f4d033d7eb4448e0e90f65b8ecc1af869b4a73cccd01229a
+  sha256: 4a1bfda683d8104db87aea62d380c8fff21798879d6e3310773d44fd3f6df04b
 
 build:
   number: 0

@@ -173,7 +173,9 @@ is constant for one invocation.
 A serotype call's `PHENOTYPE` is the serovar name for *S.* enterica subsp. enterica
 (`Kapemba` — the same bare name SISTR and SeqSero2 print) and the Kauffmann-White
 formula/numeral for the other subspecies (`IIIb 47:l,v:-`, whose rows mostly carry no
-serovar name). `FORMULA` carries the observed `O:H1:H2`: the numeric O when the WHO
+bare serovar name). The screen's differential k-mer signature identifies the subspecies
+as a synthetic `subspecies_<name>` row; typing combines it with the antigen formula so
+non-enterica subspecies use their own formula rows. `FORMULA` carries the observed `O:H1:H2`: the numeric O when the WHO
 table pins one (`D1` → `9,12`), the serovar's own Kauffmann-White O string when the
 joint key confirms ONE serovar (`B:l,v:e,n,z15` → `4,[5],12`; brackets kept), and the
 serogroup letter when the formula names several serovars whose O rows differ

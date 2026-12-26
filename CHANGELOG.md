@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.12.0] - 2026-12-26
 
 ### Changed
 
@@ -65,6 +65,12 @@
 
 ### Fixed
 
+- **`sen_sero` documentation covers all six *S. enterica* subspecies.** The
+  `scripts/salmonella/README.md` scope and `docs/databases.*` now describe the
+  panel as spanning *S. enterica* enterica and non-enterica subspecies: antigen
+  genes carry the O:H1:H2 formula, the differential k-mer signature sidecar
+  distinguishes the subspecies, and typing reports non-enterica calls as
+  `NUMERAL O:H1:H2` from their own formula rows.
 - **Third audit cleanup: typed I/O, cache correctness, and output/fidelity fixes.**
   Screen JSON inputs keep alignment-start and strand evidence; clustering rule scores
   preserve `best_hit.rank`; learned-linear rules validate duplicate/missing/unused feature

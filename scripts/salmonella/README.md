@@ -1,15 +1,22 @@
-# sen_sero curation — Salmonella enterica subsp. enterica serotyping panel
+# sen_sero curation — Salmonella enterica serotyping panel
 
-`sen_sero` is a **gspec-curated gene panel** for *Salmonella enterica* subsp.
-*enterica* molecular serotyping, built from annotated INSDC CDS records.
+`sen_sero` is a **gspec-distributed serotyping panel** for *Salmonella enterica*,
+built from a converted SISTR O/H antigen database and annotated INSDC CDS
+records. It covers all six subspecies of *S. enterica*.
 
-## Scope (deliberate)
+## Scope
 
-Only **subsp. enterica** is targeted. The antigenic formula of the other five
-subspecies (salamae, arizonae, diarizonae, houtenae, indica) can be read the
-same way, but *which* subspecies a genome belongs to cannot be decided from
-antigen genes — it needs biochemical tests. A panel that claimed to type them
-would be wrong about the subspecies it printed, so nothing here does.
+The antigen genes (`wzx`/`wzy`, `fliC`, `fljB`) determine the Kauffmann-White
+O:H1:H2 formula. Subspecies is a whole-genome property that antigen genes alone
+cannot decide, so the bundle also ships a differential 31-mer signature sidecar
+(`subspecies_kmers.json`) for the six *S. enterica* subspecies. Screening emits
+the winning signature as a synthetic `subspecies_<name>` row (not a gene), and
+typing uses it together with the antigen formula:
+
+- subsp. *enterica* calls report the serovar name where the formula table has one;
+- non-enterica subspecies (salamae II, arizonae IIIa, diarizonae IIIb, houtenae
+  IV, indica VI) are reported as `NUMERAL O:H1:H2` (for example `IIIb
+  47:l,v:-`), using the panel's non-enterica formula rows.
 
 ## Full port route: importing an upstream antigen database
 
@@ -67,7 +74,8 @@ The port was run against a local SISTR install
 | H1 alleles (fliC) | 62 |
 | H2 alleles (fljB) | 25 |
 | antigen reference sequences | 1,441 (+15 standalone markers; 1,456 records) |
-| subsp. enterica formula rows | 2,779 (2,670 serovars) |
+| formula rows (all subspecies) | 2,779 (2,670 serovar strings) |
+| ↳ enterica / salamae / arizonae (IIIa) / diarizonae (IIIb) / houtenae (IV) / bongori (V) / indica (VI) | 1,588 / 596 / 101 / 376 / 81 / 24 / 13 rows |
 | **reachable formula rows** | **2,621 (94.3 %)** |
 
 The importer also embeds `serovar_names_zh.tsv` — a gspec-curated English → Simplified

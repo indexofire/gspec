@@ -143,7 +143,9 @@ $ gspec screen 1.fna --db eco_dec --quiet | gspec typing --quiet
 
 血清型判定的 `PHENOTYPE` 对肠道亚种（*S.* enterica subsp. enterica）是血清型名
 （`Kapemba`，与 SISTR、SeqSero2 输出的裸名一致），对其他亚种是 Kauffmann-White 抗原式
-/罗马数字（`IIIb 47:l,v:-`，这些行大多没有血清型名）。`FORMULA` 对所有亚种都给出观测到的
+/罗马数字（`IIIb 47:l,v:-`，这些行大多没有血清型名）。筛查的差示 k-mer 签名以合成的
+`subspecies_<name>` 行给出亚种判定，分型再将其与抗原式结合，使非肠道亚种使用各自的抗原式行。
+`FORMULA` 对所有亚种都给出观测到的
 `O:H1:H2`：WHO 表能唯一确定数字 O 时写数字（`D1` → `9,12`）；联合键唯一确定一个血清型时写
 该血清型自己的 KW O 式（`B:l,v:e,n,z15` → `4,[5],12`，保留括号）；联合键对应多个 O 式不同的
 血清型时保留群字母（Litchfield/Pakistan、Hindmarsh/Bovismorbificans）——回填双胞胎中任一个的

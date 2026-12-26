@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes are applied to the current `0.11.x` line. Older releases are
+Security fixes are applied to the current `0.12.x` line. Older releases are
 best-effort; users should upgrade with `pip install -U gspec`.
 
 ## Reporting a vulnerability

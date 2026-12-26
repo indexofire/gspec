@@ -296,7 +296,7 @@ wheel 发布，因为它们的再分发条款和来源风险不应由 MIT 包承
 | `sag_sero` | GBS 荚膜血清型，10 型 + III 亚型（14 条，GBS-SBG） | 2026-11-06 | `gspec.typing/2`（`serotype`、`serotype_iii`） |
 | `sau_ent` | 金黄色葡萄球菌肠毒素面板：SEA-SEE、SEG-SEY、SEl26-28、SEl30-33、SElV/X/Z、SE02、SEU、SEO、SElU2、TSST-1 + `nuc` 物种内参 + SEC/SEI/SEN/SEU/TSST-1 变异等位基因（41 条；`indexofire/enterotoxin` 的 MIT 转换 + 策展 INSDC 补充，含审计后的 sel26/27/28 与 SElU2/SElW 命名） | 2026-11-17 | -（仅筛查） |
 | `pau_sero` | 铜绿假单胞菌 OSA 血清群 O1-O17 + wzyB（14 位点，pasty；cluster 类） | 2026-11-06 | `gspec.typing/2`（`osa_serogroup`、`wzyb`） |
-| `sen_sero` | 肠道沙门氏菌 SISTR O/H 抗原等位基因 + 抗原式表（1,456 条记录；2026-11-16 将 `g,m`/`g,q` 交叉标记并入相似群；抗原没有参考序列的行保留并标记 `unreachable`——四个 gspec 整理的扩展类又让 69 行变为可达，现为 158 行——并按 White-Kauffmann-Le Minor 方案第 9 版补入 12 行，2026-11-30；随包携带 3,405 个带标签参考基因组的 mash sketch 库，gzip 压缩，首次使用时解压——2026-12-01） | 2026-11-30 | `gspec.serotype/2` |
+| `sen_sero` | 肠道沙门氏菌（全部六个亚种）SISTR O/H 抗原等位基因 + 抗原式表（1,456 条记录；2026-11-16 将 `g,m`/`g,q` 交叉标记并入相似群；抗原没有参考序列的行保留并标记 `unreachable`——四个 gspec 整理的扩展类又让 69 行变为可达，现为 158 行——并按 White-Kauffmann-Le Minor 方案第 9 版补入 12 行，2026-11-30；随包携带 3,405 个带标签参考基因组的 mash sketch 库（gzip 压缩、首次使用时解压）以及六亚种差示 k-mer 签名 sidecar——2026-12-01） | 2026-11-30 | `gspec.serotype/2` |
 | `vpa_vf` | 副溶血性弧菌溶血素标记：`tlh` 种内对照 + `tdh` + `trh` TRH1/TRH2 等位基因（4 条记录，INSDC） | 2026-11-13 | -（仅筛查） |
 
 **许可证来源声明。** `eco_dec` 的每条记录都取自公共领域的一级提交（NCBI
@@ -541,7 +541,8 @@ Newport）引起炎症性胃肠炎，多经食物传播，通常自限；伤寒�
 Paratyphi A/B/C）穿过肠壁并在巨噬细胞内存活，引起肠热症。**血清型（serovar）**是监测
 的基本单位：宿主范围和储存宿主随它而定（Typhi 只感染人；Enteritidis——禽类和蛋；
 Dublin——牛；Choleraesuis——猪；Gallinarum（含其生物型 Pullorum）——禽类），大多数参考实验室
-和公共卫生系统都按名称报告。
+和公共卫生系统都按名称报告。该面板覆盖 *S. enterica* 的全部六个亚种：抗原面板和抗原式表
+同时包含肠道亚种与非肠道亚种行，差示 k-mer 签名 sidecar 则在分型时判定亚种。
 
 血清型就是一个抗原式 **`O:H1:H2`**，面板为每个抗原各备一套参考序列（SISTR 的等位
 基因；2,779 条抗原式记录，覆盖 2,670 个血清型名，其中 2,621 行可以叫出）。记录分三类：
@@ -574,7 +575,7 @@ Claibornei、Detmold 和 Typhimurium 单相变异株的判定，所以面板不�
 | **O**——菌体抗原 | 46 个血清群共 331 条参考（各群 `rfb` 簇的 `wzx`/`wzy` 基因） | 脂多糖的 O 多糖。耐热，三者中最保守，因此定义血清群：A 为 O:2，B 为 O:1,4,[5],12，C1 为 O:6,7，C2-C3 为 O:6,8，D1 为 O:9,12。 | 抗原式的第一根轴。溶源性转换可以增加一个因子（O:1、O:14、O:15、O:20、O:34 以及 H 群的 O:6 印作 `_n_`），方括号里的因子是可选的。 |
 | **H1**——1 相鞭毛蛋白 | 651 条 `fliC` 参考，62 个抗原 | 1 相表达的鞭毛蛋白（`i`、`g,m`、`d`、`z10`、`r`）。 | 第二根轴。1 相鞭毛蛋白是 TLR5 的配体，驱动肠道炎症。 |
 | **H2**——2 相鞭毛蛋白 | 470 条 `fljB` 参考，25 个抗原 | 第二种鞭毛蛋白 `fljB`，当可倒置的 `hin` 启动子处于"开"的方向时表达（`1,2`、`1,5`、`e,n,x`、`z6`）。 | 第三根轴。没有功能性 `fljB` 的血清型是**单相**的，抗原式以 `-` 结尾（Enteritidis 的 `g,m:-`、Typhimurium 单相变异株的 `i:-`）。 |
-| **亚种特征** | 60,000 个差示 31-mer，不是基因 | 基因组属于六个亚种中的哪一个（*enterica*、*salamae*、*arizonae*、*diarizonae*、*houtenae*、*indica*）。 | 抗原面板决定不了这件事。只有 *enterica* 携带大多数人源血清型；其余亚种报告为 `罗马数字 O:H1:H2`。 |
+| **亚种特征** | 60,000 个差示 31-mer，不是基因 | 基因组属于六个亚种中的哪一个（*enterica*、*salamae*、*arizonae*、*diarizonae*、*houtenae*、*indica*）。 | 仅靠抗原基因决定不了亚种；面板随附的 k-mer 签名可区分六个亚种，筛查把胜出者记为合成的 `subspecies_<name>` 行。分型将其与抗原式结合：肠道亚种报告血清型名，非肠道亚种则用各自的抗原式行报告 `罗马数字 O:H1:H2`。 |
 
 有几对血清群共用整个抗原簇、只差一个酶，面板把这些酶作为裁决标记：
 
@@ -1189,7 +1190,7 @@ manifest，来自 plasmidfinder 数据库：
   "upstream_version": "",
   "tool": {
     "name": "gspec",
-    "version": "0.11.2"
+    "version": "0.12.0"
   },
   "makeblastdb_version": "blastn: 2.17.0+",
   "minimap2_version": "2.31-r1302"

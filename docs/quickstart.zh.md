@@ -92,7 +92,7 @@ gspec screen tests/data/contigs/full.fa --db tinyamr --format json
   "schema": "gspec.report/1",
   "tool": {
     "name": "gspec",
-    "version": "0.11.2"
+    "version": "0.12.0"
   },
   "created_at": "2026-09-19T01:11:06Z",
   "params": {

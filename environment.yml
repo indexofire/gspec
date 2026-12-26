@@ -22,4 +22,4 @@ dependencies:
   - gseek>=0.10.6
   - pip
   - pip:
-      - gspec>=0.11.2
+      - gspec>=0.12.0

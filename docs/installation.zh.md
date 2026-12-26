@@ -63,9 +63,9 @@ gspec --version
 
 ```console
 $ gspec --version
-gspec 0.11.2
+gspec 0.12.0
 $ gspec --version --json
-{"schema":"gspec.version/1","name":"gspec","version":"0.11.2"}
+{"schema":"gspec.version/1","name":"gspec","version":"0.12.0"}
 ```
 
 ## gseek 对齐引擎

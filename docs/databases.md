@@ -317,7 +317,7 @@ Nothing to download, nothing to accept: a bundled database works out of the box.
 | `sag_sero` | GBS capsular serotyping, 10 serotypes + III subtypes (14 records, GBS-SBG) | 2026-11-06 | `gspec.typing/2` (schemes `serotype`, `serotype_iii`) |
 | `sau_ent` | S. aureus enterotoxin panel: SEA-SEE, SEG-SEY, SEl26-28, SEl30-33, SElV/X/Z, SE02, SEU, SEO, SElU2, TSST-1 + `nuc` species control + SEC/SEI/SEN/SEU/TSST-1 variant alleles (41 records; MIT conversion of `indexofire/enterotoxin` + curated INSDC additions incl. the audited sel26/27/28 and SElU2/SElW nomenclature) | 2026-11-17 | - (screen-only) |
 | `pau_sero` | P. aeruginosa OSA serogroups O1-O17 + wzyB (14 loci, pasty; cluster kind) | 2026-11-06 | `gspec.typing/2` (schemes `osa_serogroup`, `wzyb`) |
-| `sen_sero` | S. enterica SISTR O/H antigen alleles + formula table (1,456 records; `g,m`/`g,q` cross-label folded into the similarity groups 2026-11-16; rows whose antigen no reference resolves kept and marked `unreachable` — 158, after four curated widening classes reached 69 more — and 12 rows added from the White-Kauffmann-Le Minor scheme, 9th edition — 2026-11-30; ships the mash sketch library of 3,405 labelled reference genomes, gzipped, unpacked on first use — 2026-12-01) | 2026-11-30 | `gspec.serotype/2` |
+| `sen_sero` | S. enterica (all six subspecies) SISTR O/H antigen alleles + formula table (1,456 records; `g,m`/`g,q` cross-label folded into the similarity groups 2026-11-16; rows whose antigen no reference resolves kept and marked `unreachable` — 158, after four curated widening classes reached 69 more — and 12 rows added from the White-Kauffmann-Le Minor scheme, 9th edition — 2026-11-30; ships the mash sketch library of 3,405 labelled reference genomes, gzipped and unpacked on first use, plus the six-subspecies differential k-mer signature sidecar — 2026-12-01) | 2026-11-30 | `gspec.serotype/2` |
 | `vpa_vf` | V. parahaemolyticus haemolysin markers: `tlh` species control + `tdh` + `trh` TRH1/TRH2 alleles (4 records, INSDC) | 2026-11-13 | - (screen-only) |
 
 **License provenance.** Every `eco_dec` record was re-sourced from primary
@@ -617,7 +617,10 @@ survive in macrophages, causing enteric fever. The **serovar** is the unit of su
 host range and reservoir follow it (Typhi is human-restricted; Enteritidis — poultry and
 eggs; Dublin — cattle; Choleraesuis — pigs; Gallinarum, its biovar Pullorum included —
 poultry), and most
-reference laboratories and public-health systems report it by name.
+reference laboratories and public-health systems report it by name. The panel covers all six
+subspecies of *S. enterica*: the antigen panel and formula table carry enterica and
+non-enterica rows, and the differential k-mer signature sidecar identifies the subspecies
+for typing.
 
 A serovar is an antigenic **formula, `O:H1:H2`**, and the panel holds one reference set per
 antigen (SISTR's alleles; 2,779 formula rows naming 2,670 serovars; 2,621 rows callable).
@@ -656,7 +659,7 @@ in through `import_upstream.py --antigen-references` or `scripts/salmonella/add_
 | **O** — somatic antigen | 331 references over 46 serogroups (the `wzx`/`wzy` genes of each serogroup's `rfb` cluster) | The lipopolysaccharide O-polysaccharide. Heat-stable, the most conserved of the three, so it defines the serogroup: A is O:2, B is O:1,4,[5],12, C1 O:6,7, C2-C3 O:6,8, D1 O:9,12. | The first axis of the formula. Lysogenic conversion can add a factor (O:1, O:14, O:15, O:20, O:34 and the O:6 of group H are printed `_n_`), and a factor in brackets is optional. |
 | **H1** — phase-1 flagellin | 651 `fliC` references, 62 antigens | The flagellin expressed in phase 1 (`i`, `g,m`, `d`, `z10`, `r`). | The second axis. Phase-1 flagellin is the TLR5 ligand that drives intestinal inflammation. |
 | **H2** — phase-2 flagellin | 470 `fljB` references, 25 antigens | A second flagellin, `fljB`, expressed when the invertible `hin` promoter is in the "on" orientation (`1,2`, `1,5`, `e,n,x`, `z6`). | The third axis. A serovar without a functional `fljB` is **monophasic** and its formula ends `-` (Enteritidis `g,m:-`, the monophasic variant of Typhimurium `i:-`). |
-| **Subspecies signature** | 60,000 differential 31-mers, not a gene | Which of the six subspecies (*enterica*, *salamae*, *arizonae*, *diarizonae*, *houtenae*, *indica*) the genome belongs to. | The antigen panel cannot decide this. Only *enterica* carries most human serovars; the other subspecies are reported as `NUMERAL O:H1:H2`. |
+| **Subspecies signature** | 60,000 differential 31-mers, not a gene | Which of the six subspecies (*enterica*, *salamae*, *arizonae*, *diarizonae*, *houtenae*, *indica*) the genome belongs to. | Antigen genes alone cannot decide this; the panel's bundled k-mer signature distinguishes the six subspecies and screening records the winner as a synthetic `subspecies_<name>` row. Typing combines it with the formula: *enterica* calls report serovar names, while non-enterica subspecies report `NUMERAL O:H1:H2` using their own formula rows. |
 
 A few serogroup pairs share their whole antigen cluster and differ in one enzyme, so the
 panel carries those enzymes as tie-breakers:
@@ -1352,7 +1355,7 @@ versions. A real one, from the plasmidfinder database:
   "upstream_version": "",
   "tool": {
     "name": "gspec",
-    "version": "0.11.2"
+    "version": "0.12.0"
   },
   "makeblastdb_version": "blastn: 2.17.0+",
   "minimap2_version": "2.31-r1302"

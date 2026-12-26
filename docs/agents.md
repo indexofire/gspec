@@ -13,7 +13,7 @@ Version, as one JSON line:
 
 ```console
 $ gspec --version --json
-{"schema":"gspec.version/1","name":"gspec","version":"0.11.2"}
+{"schema":"gspec.version/1","name":"gspec","version":"0.12.0"}
 ```
 
 Output schemas. Twenty-one documents are introspectable: `report`, `typing_result`,
