@@ -217,7 +217,7 @@ def perform_outdated(
             # A composite is a recipe over panels, not a snapshot with its own
             # upstream: its fixed build date says nothing about freshness.
             continue
-        fetched = _utc_timestamp(manifest.fetched_at, str(manifest_path))
+        fetched = _utc_timestamp(manifest.fetched_at, str(manifest_file))
         age = (now - fetched).total_seconds() / 86400
         status: Literal["ok", "stale"] = "stale" if age > days else "ok"
         entries.append(

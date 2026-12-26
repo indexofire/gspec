@@ -29,7 +29,7 @@ from pathlib import Path
 from gspec.align.sketch import allele_sketches, end_kmers, phase_affinity
 from gspec.cluster.core import GeneCall
 from gspec.db.core import Database
-from gspec.fasta import iter_fasta
+from gspec.fasta import contigs_from_fasta_text
 from gspec.tables import STDIN_LABEL
 from gspec.typing.input import FileGeneCalls
 
@@ -85,9 +85,13 @@ def annotate_phase_calls(entry: FileGeneCalls, database: Database) -> FileGeneCa
     genome = Path(entry.file)
     if not genome.is_file():
         return entry
+    from gspec.align.blast import normalize_query
+    from gspec.errors import InputError
+
     try:
-        contigs = {record.id.split()[0]: record.sequence for record in iter_fasta(genome)}
-    except OSError:
+        fasta_text, _fmt = normalize_query(genome)
+        contigs = contigs_from_fasta_text(fasta_text)
+    except (OSError, InputError):
         return entry
     cache: dict[tuple[str, int, int, str], float | None] = {}
     calls: dict[str, GeneCall] = {}

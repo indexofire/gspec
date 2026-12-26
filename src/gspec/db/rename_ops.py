@@ -82,6 +82,8 @@ def _rename_cluster(source: Path, target: Path, manifest: Manifest, quiet: bool)
     with staged_database(target) as build_dir:
         shutil.copyfile(source / "sequences", build_dir / "sequences")
         copy_sidecars(source, build_dir, sidecars=CLUSTER_SIDECARS)
+        if (source / "kmers").is_dir():
+            shutil.copytree(source / "kmers", build_dir / "kmers")
         carry_library(source, build_dir)
         make_blast_db(build_dir / "sequences", manifest.name, dbtype=manifest.dbtype)
         note(quiet, f"BLAST index built ({manifest.dbtype})")

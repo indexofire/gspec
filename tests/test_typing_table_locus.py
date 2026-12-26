@@ -10,6 +10,8 @@ parse so the table and the JSON screen document type identically.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from gspec.errors import InputError
@@ -63,3 +65,45 @@ def test_non_numeric_coordinates_are_rejected() -> None:
     with pytest.raises(InputError) as excinfo:
         parse_table("screen.tsv", text)
     assert excinfo.value.code == "SCREEN_TABLE_MALFORMED"
+
+
+def test_json_screen_input_preserves_alignment_start_and_strand(tmp_path: Path) -> None:
+    import json
+
+    from gspec.typing.input import read_typing_input
+
+    document = {
+        "schema": "gspec.report/1",
+        "tool": {"name": "gspec", "version": "0.0.0"},
+        "created_at": "2026-01-01T00:00:00Z",
+        "params": {"db": "db", "minid": 80.0, "mincov": 80.0, "threads": 1},
+        "files": [
+            {
+                "file": "g.fna",
+                "hits": [
+                    {
+                        "sequence": "ctg1",
+                        "start": 10,
+                        "end": 100,
+                        "strand": "-",
+                        "gene": "g1",
+                        "coverage": "21-100/100",
+                        "coverage_map": "=",
+                        "gaps": "0/0",
+                        "coverage_pct": 80.0,
+                        "identity_pct": 99.0,
+                        "database": "db",
+                        "accession": "acc",
+                        "product": "p",
+                        "resistance": "r",
+                    }
+                ],
+            }
+        ],
+    }
+    path = tmp_path / "screen.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    parsed = read_typing_input([path])
+    call = parsed.files[0].calls["g1"]
+    assert call.alignment_start_pct == 20.0
+    assert call.strand == "-"

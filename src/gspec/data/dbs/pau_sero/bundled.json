@@ -6,6 +6,7 @@
   "kind": "cluster",
   "snapshotted": "2026-11-06",
   "license": "Apache-2.0 (pasty, Robert Petit 2021); sequences INSDC",
+  "attribution": "pasty 2021 (Robert Petit, Apache-2.0), https://github.com/rpetit3/pasty; pa-osa.fasta (same references as PAst 2.0, Thomassen 2016); converted 2026-11-06",
   "note": "14 O-specific antigen gene cluster references (pasty pa-osa.fasta, Apache-2.0; same references as PAst 2.0, Thomassen 2016 doi:10.1128/JCM.00349-16): 13 serogroups (O1-O4, O6-O13, O15, O17) plus wzyB B-band marker. KNOWN LIMITATION: O5 absent; O5 strains cross-react with O2 (documented). Dual schemes: osa_serogroup + wzyb.",
   "guidance": {
     "references": [

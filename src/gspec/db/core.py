@@ -261,6 +261,7 @@ def list_databases(
     reindex: bool,
     debug: bool = False,
     names: frozenset[str] | None = None,
+    skip_reindex: frozenset[str] = frozenset(),
 ) -> list[DatabaseInfo]:
     """Enumerate databases (rebuilding indices first when ``reindex``), requiring
     every database to be indexed; returns one DatabaseInfo per database.
@@ -274,7 +275,7 @@ def list_databases(
     for database in databases:
         if database.kind == "composite":
             continue
-        if reindex:
+        if reindex and database.name not in skip_reindex:
             with database_lock(database.path):
                 make_blast_db(
                     database.sequences_path,

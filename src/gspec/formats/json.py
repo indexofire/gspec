@@ -75,11 +75,14 @@ class ParamsDocument(BaseModel, frozen=True):
     mincov: float
     threads: int
     merge_fragments: bool | None = None
-    # gspec.screen/2 evidence model; omitted when at the parity default so
-    # existing report documents stay byte-identical.
+    # gspec.screen/2 evidence/search model; omitted when at the parity
+    # default so existing report documents stay byte-identical.
     coverage: str | None = None
     dedup: str | None = None
     min_aligned_len: int | None = None
+    allele_sketch: bool | None = None
+    blast_task: str | None = None
+    blast_word_size: int | None = None
 
 
 class ToolDocument(BaseModel, frozen=True):
@@ -165,6 +168,9 @@ def render_json(reports: Iterable[Report], params: ScreeningParams, *, now: date
             coverage=params.coverage if params.coverage != "best_hsp" else None,
             dedup=params.dedup if params.dedup != "query" else None,
             min_aligned_len=params.min_aligned_len,
+            allele_sketch=True if params.allele_sketch else None,
+            blast_task=params.blast_task if params.blast_task != "blastn" else None,
+            blast_word_size=params.blast_word_size,
         ),
         files=[
             FileDocument(

@@ -9,6 +9,7 @@ minimap2; the engine (gspec.cluster) owns invocation and verdict assembly.
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Literal
 
 from gspec.align.paf import union_length
@@ -45,6 +46,7 @@ class CsStep:
 PARTIAL_MIN_COV = 50.0
 
 
+@lru_cache(maxsize=4096)
 def parse_cs_steps(cs: str) -> tuple[CsStep, ...]:
     """Parse a short-form cs string into query/target walk steps.
 

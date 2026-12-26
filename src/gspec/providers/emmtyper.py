@@ -28,6 +28,7 @@ _SOURCE_FILES = ("emm.fna",)
 
 # tuf from str_lancefield (INSDC NC_007296, public domain)
 _TUF_PATH = Path(__file__).parent / "data" / "tuf.fna"
+_TYPING_PATH = Path(__file__).parent / "data" / "spy_emm_typing.json"
 
 
 def transform(workdir: Path) -> Iterable[Record]:
@@ -73,12 +74,8 @@ def transform(workdir: Path) -> Iterable[Record]:
 
 
 def finalize(workdir: Path, build_dir: Path) -> None:
-    """Write typing, screen, and floors sidecars from committed assets."""
-    typing_path = Path(__file__).parent / "data" / "spy_emm_typing.json"
-    if typing_path.is_file():
-        (build_dir / "typing.json").write_text(
-            typing_path.read_text(encoding="utf-8"), encoding="utf-8"
-        )
+    """Write screen and floors sidecars (typing.json is copied from the
+    provider's committed ``typing`` asset by the fetch pipeline)."""
     screen = {
         "schema": "gspec.screen/1",
         "reads": {
@@ -104,6 +101,7 @@ PROVIDER = Provider(
     dbtype="nucl",
     transform=transform,
     finalize=finalize,
+    typing=_TYPING_PATH,
     license="GPL-3.0 (emmtyper/CDC emm database)",
     guidance=DbGuidance(
         references=(

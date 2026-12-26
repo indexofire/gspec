@@ -34,7 +34,8 @@ are we?** A modern, typed, testable Python tool that:
   `shell=True`. Input normalization (fa/fq/gbk/embl, gz/bz2) is native (`seqconvert.py`);
   abricate's own `any2fasta` exists only inside the opt-in `parity` env, for the oracle.
 - **Core libraries**: `click` (CLI), `pydantic` v2 (data models / JSON schema), `rich` (terminal
-  output). No biopython — FASTA I/O is a small streaming parser we own.
+  output), `pyrodigal` (prokaryotic CDS prediction for the Seroba/protein-FASTA provider
+  preprocessor). No biopython — FASTA I/O is a small streaming parser we own.
 - **Alignment engine**: `gseek` (required Python dependency, `>=0.10.6`) plans and parses
   every BLAST/minimap2/read alignment. There is no `GSPEC_ENGINE` switch or legacy
   subprocess path. External binaries remain required and are invoked by gseek.
@@ -193,13 +194,14 @@ Every new bundle passes three gates, in order:
 
 1. **Curation gate** (hard): the content must be gspec-owned, gspec-curated from
    public-domain sources, **or a converted copy of an upstream dataset whose licence
-   permits redistribution** (public domain, Apache-2.0, BSD, MIT). A dataset that is
+   permits redistribution** (public domain, Apache-2.0, BSD, MIT, CC BY 4.0 with attribution). A dataset that is
    merely downloadable is not enough: the licence must allow redistribution, and the
    conversion must be recorded. A bundle that is not gspec-curated carries
    `"license"`, `"note"` and `"attribution"` in `bundled.json` naming the upstream
-   project, version, URL and the conversion date, and `gspec db info` surfaces them.
+   project, version, URL and the conversion date, and `gspec db info` surfaces them
+   (CC BY 4.0 conversions such as `cje_cpsv2` are allowed only with that attribution).
 2. **License gate** (hard, independent of location): only public-domain or permissive
-   content (PD, Apache-2.0, BSD, MIT), provenance-audited. GPL (Kaptive, SeqSero2) and
+   content (PD, Apache-2.0, BSD, MIT, CC BY 4.0 with attribution), provenance-audited. GPL (Kaptive, SeqSero2) and
    non-commercial terms (CARD, VFDB) never ride the MIT distribution — moving files
    cannot fix this. An Apache-2.0 dataset may be bundled only with its NOTICE/
    attribution preserved, and a *conversion* of it must not imply endorsement by the

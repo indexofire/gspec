@@ -21,5 +21,5 @@ site/
 # development
 dev/
 
-# sen_sero curation cache (regenerate with build_sen_sero.py)
+# sen_sero curation cache (regenerate with scripts/salmonella/import_upstream.py)
 scripts/salmonella/.cache/

@@ -456,7 +456,7 @@ def run_blast_gseek(
         target_kwargs = _target_kwargs(gseek, database)
         index_policy = _configure_blast_db(gseek_params, database)
         session_kwargs = _session_kwargs()
-        from gseek.errors import ToolNotFoundError
+        from gseek.errors import ToolNotFoundError, ToolVersionError
 
         try:
             result = gseek.align(
@@ -477,6 +477,13 @@ def run_blast_gseek(
                 f"required binary not found on PATH: {binary}",
                 code="MISSING_DEPENDENCY",
                 context={"binary": binary, "backend": "blast"},
+            ) from exc
+        except ToolVersionError as exc:
+            binary = "blastx" if dbtype == "prot" else "blastn"
+            raise DependencyError(
+                f"required binary has an unusable version: {binary}: {exc}",
+                code="MISSING_DEPENDENCY",
+                context={"binary": binary, "backend": "blast", "reason": "tool_version"},
             ) from exc
         except Exception as exc:
             raise GspecError(
@@ -518,7 +525,7 @@ def run_blast_many_gseek(
         )
     from gseek.errors import InputError as GseekInputError
     from gseek.errors import ParseError as GseekParseError
-    from gseek.errors import ToolNotFoundError
+    from gseek.errors import ToolNotFoundError, ToolVersionError
 
     try:
         result = gseek.align_many(
@@ -545,6 +552,13 @@ def run_blast_many_gseek(
             f"required binary not found on PATH: {binary}",
             code="MISSING_DEPENDENCY",
             context={"binary": binary, "backend": "blast"},
+        ) from exc
+    except ToolVersionError as exc:
+        binary = "blastx" if dbtype == "prot" else "blastn"
+        raise DependencyError(
+            f"required binary has an unusable version: {binary}: {exc}",
+            code="MISSING_DEPENDENCY",
+            context={"binary": binary, "backend": "blast", "reason": "tool_version"},
         ) from exc
     except Exception as exc:
         raise GspecError(
@@ -588,7 +602,7 @@ def iter_paf_gseek(
     filters non-primary rows in its readers/cluster consumers later.
     """
     gseek = _gseek()
-    from gseek.errors import ToolNotFoundError
+    from gseek.errors import ToolNotFoundError, ToolVersionError
 
     supports_stream = callable(getattr(gseek, "iter_align", None))
     target_kwargs = _target_kwargs(gseek, database)
@@ -638,11 +652,21 @@ def iter_paf_gseek(
                 )
                 for record in result.records:
                     yield _paf_record(record)
+        except GspecError:
+            # Mapping a malformed gseek record is already typed
+            # (GSEEK_RECORD_INVALID); never demote it to GSEEK_FAILED.
+            raise
         except ToolNotFoundError as exc:
             raise DependencyError(
                 "required binary not found on PATH: minimap2",
                 code="MISSING_DEPENDENCY",
                 context={"binary": "minimap2", "backend": "minimap2"},
+            ) from exc
+        except ToolVersionError as exc:
+            raise DependencyError(
+                f"required binary has an unusable version: minimap2: {exc}",
+                code="MISSING_DEPENDENCY",
+                context={"binary": "minimap2", "backend": "minimap2", "reason": "tool_version"},
             ) from exc
         except Exception as exc:
             raise GspecError(
@@ -744,7 +768,7 @@ def iter_short_reads(
             context={READS_ALIGNER_ENV: backend},
         )
     gseek = _gseek()
-    from gseek.errors import ToolNotFoundError
+    from gseek.errors import ToolNotFoundError, ToolVersionError
 
     target_kwargs = _target_kwargs(gseek, database)
     session_kwargs = _session_kwargs()
@@ -772,6 +796,12 @@ def iter_short_reads(
                 f"required binary not found on PATH: {backend}",
                 code="MISSING_DEPENDENCY",
                 context={"binary": backend, "backend": backend},
+            ) from exc
+        except ToolVersionError as exc:
+            raise DependencyError(
+                f"required binary has an unusable version: {backend}: {exc}",
+                code="MISSING_DEPENDENCY",
+                context={"binary": backend, "backend": backend, "reason": "tool_version"},
             ) from exc
         except Exception as exc:
             raise GspecError(

@@ -186,30 +186,43 @@ def _reads_present(cell: str, label: str, line_number: int) -> bool:
     raise _malformed(label, line_number, f"PRESENT must be yes or no, got {cell!r}")
 
 
-def _coverage_range(cell: str, label: str, line_number: int) -> tuple[float, int]:
-    """The COVERAGE cell as ``(5' start percent, subject length)``.
+def parse_coverage_range(
+    cell: str, label: str, line_number: int | None = None
+) -> tuple[float, int]:
+    """Parse ``s_start-s_end/s_len`` into ``(5' start percent, subject length)``.
 
     ``1-831/957`` → ``(0.0, 957)`` (3' truncation), ``253-957/957`` →
-    ``(26.33, 957)`` (5' truncation).  Anything that is not ascending,
-    in-range marker coordinates is a malformed row, never a silent 0.0.
-    The length is the reference the row aligned to — the ranking metric a
-    ``best_hit.rank`` rule needs.
+    ``(26.33, 957)`` (5' truncation). Anything that is not ascending,
+    in-range marker coordinates is a typed ``SCREEN_TABLE_MALFORMED`` error,
+    never a silent 0.0. Shared by the frozen TSV table parser and the
+    ``gspec.report/1`` JSON input so both preserve alignment-start and
+    reference-length evidence identically.
     """
     match = _COVERAGE_RANGE.fullmatch(cell.strip())
     if match is None:
-        raise _malformed(
-            label,
-            line_number,
-            f"COVERAGE must be START-END/LENGTH, got {cell!r}",
-        )
+        detail = f"COVERAGE must be START-END/LENGTH, got {cell!r}"
+        if line_number is None:
+            raise InputError(
+                f"screen result {label}: {detail}",
+                code="SCREEN_TABLE_MALFORMED",
+                context={"file": label},
+            )
+        raise _malformed(label, line_number, detail)
     start, end, length = (int(value) for value in match.groups())
     if length <= 0 or not 1 <= start <= end <= length:
-        raise _malformed(
-            label,
-            line_number,
-            f"COVERAGE coordinates out of range: {cell!r}",
-        )
+        detail = f"COVERAGE coordinates out of range: {cell!r}"
+        if line_number is None:
+            raise InputError(
+                f"screen result {label}: {detail}",
+                code="SCREEN_TABLE_MALFORMED",
+                context={"file": label},
+            )
+        raise _malformed(label, line_number, detail)
     return 100.0 * (start - 1) / length, length
+
+
+def _coverage_range(cell: str, label: str, line_number: int) -> tuple[float, int]:
+    return parse_coverage_range(cell, label, line_number)
 
 
 def _numeric_detail(header: _Columns) -> str:

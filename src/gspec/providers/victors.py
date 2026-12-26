@@ -112,9 +112,9 @@ PROVIDER = Provider(
             DbReference(
                 citation=(
                     "VICTORS: a curated virulence factor database maintained by the"
-                    " University of Chicago (Saylers lab)."
+                    " University of Chicago (Salyers lab)."
                 ),
-                url="http://www.mgc.ac.cn/VFs/",
+                url="https://phidias.us/victors/",
                 note="The provider's upstream catalogue; no single canonical paper covers"
                 " the current release.",
             ),

@@ -24,6 +24,7 @@ from gspec.screening.cmd_reads_args import (
     reject_reads_mode_flags,
     split_read_list,
 )
+from gspec.screening.compat import validate_compat_abricate
 from gspec.screening.contigs import (
     AlignerEnum,
     OutputFormat,
@@ -336,28 +337,27 @@ def screen_command(
         ctx = click.get_current_context()
         compat_abricate = compat is CompatMode.abricate
         if compat_abricate:
-            if r1 is not None or r2 is not None or all_reads or aligner is AlignerEnum.minimap2:
-                usage_fail("--compat abricate applies to gene-database contig screening only")
-            if output_format is not None and output_format not in (
-                OutputFormat.tsv,
-                OutputFormat.csv,
-            ):
-                usage_fail("--compat abricate supports --format tsv or csv only")
-            if (
-                ctx.get_parameter_source("merge_fragments") is ParameterSource.COMMANDLINE
-                and merge_fragments
-            ):
-                usage_fail("--merge-fragments is not available with --compat abricate")
-            if (
-                ctx.get_parameter_source("mash_library") is ParameterSource.COMMANDLINE
-                and mash_library is not None
-            ) or (
-                ctx.get_parameter_source("mash_neighbours") is ParameterSource.COMMANDLINE
-                and mash_neighbours is not None
-            ):
-                usage_fail(
-                    "--mash-library/--mash-neighbours are not available with --compat abricate"
-                )
+            validate_compat_abricate(
+                reads_mode=(
+                    r1 is not None or r2 is not None or all_reads or aligner is AlignerEnum.minimap2
+                ),
+                output_format=output_format,
+                merge_fragments=(
+                    ctx.get_parameter_source("merge_fragments") is ParameterSource.COMMANDLINE
+                    and merge_fragments
+                ),
+                mash_library=(
+                    ctx.get_parameter_source("mash_library") is ParameterSource.COMMANDLINE
+                    and mash_library is not None
+                ),
+                mash_neighbours=(
+                    ctx.get_parameter_source("mash_neighbours") is ParameterSource.COMMANDLINE
+                    and mash_neighbours is not None
+                ),
+                no_mash=(
+                    ctx.get_parameter_source("no_mash") is ParameterSource.COMMANDLINE and no_mash
+                ),
+            )
         defaults = None if compat_abricate else screen_defaults_for(db, datadir)
 
         T = TypeVar("T")

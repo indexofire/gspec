@@ -28,7 +28,7 @@ from gspec.paths import manifest_path
 from gspec.progress import screen_progress
 from gspec.providers import REGISTRY
 from gspec.providers.cluster_common import ClusterProvider, fetch_cluster_provider
-from gspec.providers.common import Dbtype, fetch_provider
+from gspec.providers.common import Dbtype, Provider, fetch_provider
 from gspec.records import read_manifest
 
 # `gspec db fetch -d all` installs these, in order — the two headline
@@ -249,6 +249,7 @@ def _extra_entries(root: Path, bundled: frozenset[str]) -> list[DbListEntry]:
                     records=manifest.n_records,
                     kind="composite",
                     typing=True,
+                    license=manifest.license,
                     source="local",
                 )
             )
@@ -264,6 +265,7 @@ def _extra_entries(root: Path, bundled: frozenset[str]) -> list[DbListEntry]:
                 records=manifest.n_records,
                 kind=database.kind,
                 typing=_has_typing(database.path),
+                license=manifest.license,
                 source="local",
             )
         )
@@ -276,9 +278,8 @@ def _has_typing(path: Path) -> bool:
 
 
 def _provider_has_typing(provider: object) -> bool:
-    """Whether an unfetched provider would install a typing scheme (only
-    cluster providers can declare the asset; gene providers never do)."""
-    return isinstance(provider, ClusterProvider) and provider.typing is not None
+    """Whether an unfetched provider declares a committed typing scheme."""
+    return isinstance(provider, (Provider, ClusterProvider)) and provider.typing is not None
 
 
 def _bundled_entries(bundled: Sequence[BundledDatabase], root: Path) -> list[DbListEntry]:

@@ -44,12 +44,14 @@ import os
 import shutil
 from collections.abc import Iterable, Mapping
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from gspec.cluster.core import GeneCall
 from gspec.errors import DatabaseError, DependencyError, InputError, ensure_input_file
+from gspec.filecache import Stamp, path_stamp
 from gspec.jsonio import read_json
 from gspec.proctools import run_tool
 from gspec.report import Hit
@@ -229,8 +231,16 @@ def read_labels(path: Path, label_column: str) -> dict[str, str]:
         }
 
 
+_LIBRARY_CACHE: dict[Path, tuple[tuple[tuple[Path, Stamp | None], ...], SketchLibrary]] = {}
+
+
 def load_sketch_library(path: Path) -> SketchLibrary:
-    """Read ``mash.json`` (``path`` itself, or the directory holding it) and its labels."""
+    """Read ``mash.json`` (``path`` itself, or the directory holding it) and its labels.
+
+    Cached on the freshness stamps of the document, label table and sketch
+    file, so repeated stage resolution never re-parses the 3,405-label table
+    while any file edit still invalidates the cache.
+    """
     document_path = path / SKETCH_FILENAME if path.is_dir() else path
     if not document_path.is_file():
         raise DatabaseError(
@@ -238,6 +248,9 @@ def load_sketch_library(path: Path) -> SketchLibrary:
             code="SKETCHLIB_NOT_FOUND",
             context={"file": str(document_path)},
         )
+    cached = _LIBRARY_CACHE.get(document_path)
+    if cached is not None and all(stamp == path_stamp(file) for file, stamp in cached[0]):
+        return cached[1]
     # the label table is read before the document is validated against it: the
     # labels are content the document only names
     document = read_sketch_document(document_path)
@@ -251,18 +264,22 @@ def load_sketch_library(path: Path) -> SketchLibrary:
                 code="SKETCHLIB_NOT_FOUND",
                 context={"file": str(required), "library": document.name},
             )
-    return SketchLibrary(
+    labels = read_labels(labels_path, document.label_column)
+    library = SketchLibrary(
         name=document.name,
         sketches=str(sketches_path),
         k=document.k,
         hashes=document.hashes,
-        labels=read_labels(labels_path, document.label_column),
+        labels=labels,
         label_table=str(labels_path),
         note=document.note,
         license=document.license,
         attribution=document.attribution,
         directory=str(directory),
     )
+    stamps = tuple((file, path_stamp(file)) for file in (document_path, labels_path, sketches_path))
+    _LIBRARY_CACHE[document_path] = (stamps, library)
+    return library
 
 
 def read_sketch_document(path: Path) -> SketchDocument:
@@ -375,8 +392,19 @@ def screen_neighbours(
     *,
     top: int = DEFAULT_NEIGHBOURS,
     threads: int = 1,
+    query_text: str | None = None,
 ) -> list[Neighbour]:
-    """The nearest labelled sketches of one genome, one per label."""
-    return nearest_per_label(
-        parse_dist(mash_dist(library, genome, threads=threads), library.labels), top
-    )
+    """The nearest labelled sketches of one genome, one per label.
+
+    ``query_text`` is the already-normalized FASTA text of a non-FASTA input
+    (GBK/EMBL/FASTQ): mash gets a temporary FASTA instead of a file it cannot
+    parse, and the source is never re-read.
+    """
+    if query_text is not None:
+        with TemporaryDirectory(prefix="gspec-mash-") as tmp:
+            normalized = Path(tmp) / genome.name
+            normalized.write_text(query_text, encoding="utf-8")
+            distance = mash_dist(library, normalized, threads=threads)
+    else:
+        distance = mash_dist(library, genome, threads=threads)
+    return nearest_per_label(parse_dist(distance, library.labels), top)

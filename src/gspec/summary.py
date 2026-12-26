@@ -154,7 +154,7 @@ def build_summary(
         SummaryRow(
             file=PurePath(row_key).name if params.nopath else row_key,
             num_found=len(data[row_key]),
-            cells={gene: tuple(data[row_key][gene]) for gene in genes if gene in data[row_key]},
+            cells={gene: tuple(values) for gene, values in sorted(data[row_key].items())},
         )
         for row_key in sorted(data)
     )

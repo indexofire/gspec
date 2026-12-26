@@ -3876,6 +3876,7 @@ packages:
   - click>=8.2
   - gseek>=0.10.6
   - pydantic>=2.7
+  - pyrodigal>=3.7.1,<4
   - rich>=13
   requires_python: '>=3.12,<3.13'
 - pypi: https://files.pythonhosted.org/packages/02/36/ecc85bc96c273dc8a11273ed4782272975e6338d4a3e9228621175edf0e3/jaraco_functools-4.6.0-py3-none-any.whl

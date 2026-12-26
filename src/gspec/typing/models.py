@@ -259,6 +259,13 @@ def read_typing_document(path: Path) -> TypingDocument:
             context={"file": str(path)},
         )
     data = _parse_json(_read_text(path), path)
+    tag = data.get("schema")
+    if tag not in ("gspec.typing/2", "gspec.typing/3"):
+        raise DatabaseError(
+            f"malformed typing document {path}: unknown schema tag {tag!r}",
+            code="TYPING_MALFORMED",
+            context={"file": str(path)},
+        )
     try:
         return _document_adapter.validate_python(data)
     except ValidationError as exc:

@@ -134,6 +134,9 @@ def test_tools_list_advertises_twelve_tools_with_schemas() -> None:
     assert by_name["screen"]["inputSchema"]["properties"]["db"] == {"type": "string"}
     assert by_name["screen_reads"]["inputSchema"]["required"] == ["r1", "db"]
     assert by_name["summary"]["inputSchema"]["required"] == ["files"]
+    assert "coverage" in by_name["summary"]["inputSchema"]["properties"]
+    assert "min_depth" in by_name["screen"]["inputSchema"]["properties"]
+    assert "min_relative_depth" in by_name["screen_reads"]["inputSchema"]["properties"]
     assert by_name["typing"]["inputSchema"]["required"] == ["table"]
     assert by_name["schema"]["inputSchema"]["required"] == ["name"]
     assert by_name["db_build"]["inputSchema"]["required"] == ["name", "fasta"]
@@ -284,6 +287,26 @@ def test_summary_call_returns_summary_json() -> None:
     document = json.loads(response["result"]["content"][0]["text"])
     assert document["schema"] == "gspec.summary/1"
     assert len(document["rows"]) == 2
+
+
+def test_summary_call_forwards_identity_and_coverage() -> None:
+    """Given identity+coverage composite metrics, When summary runs, Then the
+    document carries both metrics and joined cells."""
+    (response,) = exchange(
+        tool_call(
+            "summary",
+            {
+                "files": [str(SUMMARY / "sample_a.tsv"), str(SUMMARY / "sample_b.tsv")],
+                "identity": True,
+                "coverage": True,
+            },
+        )
+    )
+    assert response["result"]["isError"] is False
+    document = json.loads(response["result"]["content"][0]["text"])
+    assert document["params"]["metrics"] == ["%IDENTITY", "%COVERAGE"]
+    first_values = next(iter(document["rows"][0]["cells"].values()))
+    assert "/" in first_values[0]
 
 
 def _typed_datadir(tmp_path: Path) -> Path:

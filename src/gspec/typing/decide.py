@@ -1,8 +1,7 @@
 """The typing decision layer — what a scheme CALLS.
 
-Split from typing_engine at the 250-LOC ceiling (typing/2 stage 2): this
-module owns the decision (ranking, cutoff/ambiguity-margin, the stage-2
-scheme gates, and compose-scheme rendering), while typing_engine owns how
+Owns the decision layer (ranking, cutoff/ambiguity-margin, the scheme gates,
+and compose-scheme rendering), while :mod:`gspec.typing.engine` owns how
 each rule scores. Both evaluation paths funnel through
 :func:`decide_scheme`: the cluster path
 (:func:`gspec.typing.engine.evaluate_typing`), the gene path

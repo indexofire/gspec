@@ -1,0 +1,136 @@
+{
+  "schema": "gspec.typing/2",
+  "schemes": [
+    {
+      "name": "men_serogroup",
+      "rules": [
+        {
+          "model": "exact_set",
+          "phenotype": "A",
+          "requires": [
+            "SERO_A"
+          ],
+          "excludes": [
+            "SERO_B",
+            "SERO_C",
+            "SERO_W",
+            "SERO_X",
+            "SERO_Y"
+          ],
+          "identity_floor": 90.0,
+          "coverage_floor": 90.0,
+          "notes": []
+        },
+        {
+          "model": "exact_set",
+          "phenotype": "B",
+          "requires": [
+            "SERO_B"
+          ],
+          "excludes": [
+            "SERO_A",
+            "SERO_C",
+            "SERO_W",
+            "SERO_X",
+            "SERO_Y"
+          ],
+          "identity_floor": 90.0,
+          "coverage_floor": 90.0,
+          "notes": []
+        },
+        {
+          "model": "exact_set",
+          "phenotype": "C",
+          "requires": [
+            "SERO_C"
+          ],
+          "excludes": [
+            "SERO_A",
+            "SERO_B",
+            "SERO_W",
+            "SERO_X",
+            "SERO_Y"
+          ],
+          "identity_floor": 90.0,
+          "coverage_floor": 90.0,
+          "notes": []
+        },
+        {
+          "model": "exact_set",
+          "phenotype": "W",
+          "requires": [
+            "SERO_W"
+          ],
+          "excludes": [
+            "SERO_A",
+            "SERO_B",
+            "SERO_C",
+            "SERO_X",
+            "SERO_Y"
+          ],
+          "identity_floor": 90.0,
+          "coverage_floor": 90.0,
+          "notes": []
+        },
+        {
+          "model": "exact_set",
+          "phenotype": "X",
+          "requires": [
+            "SERO_X"
+          ],
+          "excludes": [
+            "SERO_A",
+            "SERO_B",
+            "SERO_C",
+            "SERO_W",
+            "SERO_Y"
+          ],
+          "identity_floor": 90.0,
+          "coverage_floor": 90.0,
+          "notes": []
+        },
+        {
+          "model": "exact_set",
+          "phenotype": "Y",
+          "requires": [
+            "SERO_Y"
+          ],
+          "excludes": [
+            "SERO_A",
+            "SERO_B",
+            "SERO_C",
+            "SERO_W",
+            "SERO_X"
+          ],
+          "identity_floor": 90.0,
+          "coverage_floor": 90.0,
+          "notes": []
+        },
+        {
+          "model": "exact_set",
+          "phenotype": "W/Y",
+          "requires": [
+            "SERO_W",
+            "SERO_Y"
+          ],
+          "excludes": [
+            "SERO_A",
+            "SERO_B",
+            "SERO_C",
+            "SERO_X"
+          ],
+          "identity_floor": 90.0,
+          "coverage_floor": 90.0,
+          "notes": [
+            "W/Y co-detection is not a final serogroup.",
+            "NEXT STEP [EX7E]: run menwy (MDU-PHL/meningotype) on the assembly; it aligns synG and translates reference positions 919-945 (synG-relative, not genome coordinates); P=W, G=Y, S=W/Y. Do not report W/Y as final."
+          ]
+        }
+      ],
+      "cutoff": 1.0,
+      "ambiguity_margin": 0.0,
+      "fallback": "untypeable (atypical or non-meningitidis)",
+      "control_gene": "sodC"
+    }
+  ]
+}

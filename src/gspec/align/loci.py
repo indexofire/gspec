@@ -51,6 +51,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from gspec.dbcodec import decode_seqid
+from gspec.filecache import Stamp, path_stamp
 from gspec.typing.serotype_models import SEROTYPE_FILENAME, SerotypeDocumentV2, load_serotype
 
 if TYPE_CHECKING:  # `blast` imports this module for the union fold; the alias is lazy
@@ -384,7 +385,7 @@ def _reallocate(segments: list[Segment]) -> list[Segment]:
 
 
 @cache
-def _assigner(db_dir: Path, default_db: str, _stamp: int) -> Assigner | None:
+def _assigner(db_dir: Path, default_db: str, _stamp: Stamp | None) -> Assigner | None:
     document = load_serotype(db_dir)
     if not isinstance(document, SerotypeDocumentV2):
         return None
@@ -395,8 +396,7 @@ def _assigner(db_dir: Path, default_db: str, _stamp: int) -> Assigner | None:
 def phase_assigner(db_dir: Path, default_db: str) -> Assigner | None:
     """The assigner for the typing document beside a database, or ``None`` when the
     database has none that declares both phase families."""
-    path = db_dir / SEROTYPE_FILENAME
-    stamp = path.stat().st_mtime_ns if path.is_file() else 0
+    stamp = path_stamp(db_dir / SEROTYPE_FILENAME)
     return _assigner(db_dir, default_db, stamp)
 
 

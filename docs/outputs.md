@@ -144,7 +144,7 @@ Real document, same run as the TSV above:
   "schema": "gspec.report/1",
   "tool": {
     "name": "gspec",
-    "version": "0.10.0"
+    "version": "0.11.2"
   },
   "created_at": "2026-09-19T01:12:20Z",
   "params": {
@@ -236,7 +236,7 @@ row by `(%IDENTITY, %COVERAGE)`. Real document (trimmed):
 ```json
 {
   "schema": "gspec.typing_result/1",
-  "tool": {"name": "gspec", "version": "0.10.0"},
+  "tool": {"name": "gspec", "version": "0.11.2"},
   "created_at": "2026-10-02T10:04:55Z",
   "source": ["dec.tsv"],
   "db": "eco_dec",
@@ -299,7 +299,9 @@ Each call carries `phenotype` (null on an ambiguous call), `score`, `confidence`
 pins one, `-` for an unresolved/absent phase), the optional `runner_up`,
 `ambiguous[]` (the tied pair), `neighbours[]` (the mash prescreen's nearest labels, when
 the screen recorded any), and `notes[]` — the same bodies the evaluator produces on
-the cluster path. The TSV/Markdown projection flattens each call to the nine `FILE`,
+the cluster path. Serotype names in these fields are English by default; `gspec typing
+--serovar-lang zh` localizes them with the panel's `serovar_names_zh` table where present
+(unmapped names stay English; the schema and field shape do not change). The TSV/Markdown projection flattens each call to the nine `FILE`,
 `SCHEME`, `PHENOTYPE`, `FORMULA`, `GENES`, `CONFIDENCE`, `SCORE`, `RUNNER_UP`, `NOTES`
 columns: `SCHEME` is the scheme declared by the typing document (one row per
 `(FILE, scheme)`; the database itself is the root `db` field and the screen table's
@@ -470,7 +472,7 @@ summarizing two report files, one with a `tetA` hit and one with none:
   "schema": "gspec.summary/1",
   "tool": {
     "name": "gspec",
-    "version": "0.10.0"
+    "version": "0.11.2"
   },
   "created_at": "2026-09-19T01:11:09Z",
   "params": {
@@ -594,16 +596,16 @@ An agent can discover the whole contract from the binary alone.
 
 ```console
 $ gspec --version --json
-{"schema":"gspec.version/1","name":"gspec","version":"0.10.0"}
+{"schema":"gspec.version/1","name":"gspec","version":"0.11.2"}
 ```
 
-`gspec schema <name>` prints the JSON Schema for each document. The eighteen names:
-`report`, `typing_result`, `reads`, `reads2`, `cluster`, `cluster2`, `summary`, `error`,
-`version`, `dblist`, `dbsetup`, `dboutdated`, `datadir`, `dbinfo`, plus the database-side
-documents `features` (gspec.features/1, a cluster db's feature table), `typing`
-(gspec.typing/2 or /3, a db's declarative scoring spec), `floors`
-(gspec.floors/1, per-gene identity floors for reads + contigs), and `screen`
-(gspec.screen/1, per-database screening defaults). A trimmed fragment of
+`gspec schema <name>` prints the JSON Schema for each document. The twenty-one names:
+`report`, `typing_result`, `reads`, `reads2`, `cluster`, `cluster2`, `composite_result`,
+`locus_map`, `summary`, `error`, `version`, `dblist`, `dbsetup`, `dboutdated`, `datadir`,
+`dbinfo`, plus the database-side documents `features` (gspec.features/1, a cluster db's
+feature table), `typing` (gspec.typing/2 or /3, a db's declarative scoring spec), `floors`
+(gspec.floors/1, per-gene identity floors for reads + contigs), `screen`
+(gspec.screen/1, per-database screening defaults), and `serotype` (gspec.serotype/1 or /2). A trimmed fragment of
 `gspec schema report`:
 
 ```json

@@ -347,10 +347,7 @@ def _same_class(
     `g,p,s`/`g,p,u`), so an exact score tie between class mates is a labelling
     artefact, not two antigens at identical evidence.
     """
-    for group in document.similarity_groups.get(family, ()):
-        if first in group and second in group:
-            return True
-    return False
+    return serotype_index(document).same_class(family, first, second)
 
 
 def _family_call(
@@ -927,11 +924,15 @@ def _lookup_formula(
             members.extend(member for member in tables.widen(family, name) if member not in members)
         return tuple(members)
 
+    o_tokens = tokens("o", o, missing_all=True)
+    h1_tokens = tokens("h1", h1, missing_all=False)
+    h2_tokens = tokens("h2", h2, missing_all=False)
+
     def search(keys_alias: bool) -> set[str]:
         found: set[str] = set()
-        for o_token in tokens("o", o, missing_all=True):
-            for h1_token in tokens("h1", h1, missing_all=False):
-                for h2_token in tokens("h2", h2, missing_all=False):
+        for o_token in o_tokens:
+            for h1_token in h1_tokens:
+                for h2_token in h2_tokens:
                     keys = _formula_keys(o_token, h1_token, h2_token, alias_h2_absent=keys_alias)
                     for key in keys:
                         found.update(tables.exact_rows.get((subspecies, *key), ()))
@@ -1222,10 +1223,17 @@ def _loci(
     """
     groups: dict[tuple[str, int], dict[str, tuple[float, list[str], float | None]]] = {}
     spans: dict[tuple[str, int], tuple[int, int]] = {}
+    # Pre-filter before sorting: a screen table carries every panel gene, most
+    # of them outside the phase families or without locus coordinates.
+    phase_calls = [
+        (gene, call)
+        for gene, call in calls.items()
+        if gene.partition("_")[0] in _PHASE_FAMILIES and call.contig is not None
+    ]
     # Single-contig hits first, so a hit unioned across contigs finds the locus
     # of its anchor already in ``spans`` (see ``_locus_key``).
     for gene, call in sorted(
-        calls.items(),
+        phase_calls,
         key=lambda item: (
             "," in (item[1].contig or ""),
             item[1].contig or "",
@@ -1234,9 +1242,7 @@ def _loci(
         ),
     ):
         family = gene.partition("_")[0]
-        if family not in _PHASE_FAMILIES or call.contig is None:
-            continue
-        joined = "," in call.contig
+        joined = "," in (call.contig or "")
         score = _antigen_score(call, document)
         for key in _locus_keys(call, spans):
             if key not in spans:

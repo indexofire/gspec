@@ -98,7 +98,7 @@ def _antigen_of(document: SerotypeDocumentV2) -> Mapping[str, tuple[FamilyKey, s
     return serotype_index(document).antigen_of
 
 
-def _candidate_antigens(
+def candidate_antigens(
     forward: list[str], document: SerotypeDocumentV2
 ) -> frozenset[tuple[FamilyKey, str]]:
     """The antigens the candidates' formulas name, each with its similarity class
@@ -111,7 +111,8 @@ def _candidate_antigens(
     def add(family: FamilyKey, token: str) -> None:
         if token == FALLBACK_PHASE:
             return
-        antigens.update((family, member) for member in tables.widen(family, token))
+        antigens.add((family, token))
+        antigens.update((family, member) for member in tables.class_members(family, token))
 
     for label in wanted:
         for row in tables.rows_by_serovar.get(label, ()):
@@ -230,7 +231,7 @@ def _agreed_group(
     group = next(iter(groups))
     if group not in tables.o_declared:
         members = sorted(
-            member for member in tables.widen("o", group) if member in tables.o_declared
+            member for member in tables.class_members("o", group) if member in tables.o_declared
         )
         if not members:
             return None
@@ -314,7 +315,7 @@ def evaluate_with_neighbours(
     forward = _forward(near, rules, document)
     cut_note: str | None = None
     if forward:
-        cut_calls = _cut(calls, document, _candidate_antigens(forward, document))
+        cut_calls = _cut(calls, document, candidate_antigens(forward, document))
         cut = core(cut_calls, document)
         cut_note = (
             "named from the antigens of the serovars the nearest reference genomes put"

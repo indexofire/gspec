@@ -24,6 +24,7 @@ call pass through unannotated.
 """
 
 import math
+from collections.abc import Mapping, Sequence
 
 from gspec.cluster.core import ClusterReport, GeneCall, LocusCall
 from gspec.errors import DatabaseError
@@ -110,11 +111,11 @@ def score_best_hit(
             value = identity * coverage
     value = _clamp01(value)
     rank: float | None = None
-    if rule.rank is not None:
+    if rule.rank is not None and call.subject_len:
         # Reference length in kb: GeneCall carries the subject length only when
         # the caller supplies it (the screen table's COVERAGE column does);
         # absent, the eligible-but-unrankable rule keeps a None rank.
-        kb = (call.subject_len / 1000.0) if call.subject_len else 0.0
+        kb = call.subject_len / 1000.0
         if rule.rank == "identity_coverage_length":
             rank = identity * coverage * kb
         else:  # aligned_identity
@@ -133,27 +134,28 @@ def score_exact_set(
     component carries that gene's constraint satisfaction (1.0 met / 0.0
     missed), required genes first, then the any-of set, then excludes."""
 
-    def satisfied(gene_id: str) -> bool:
+    referenced = (*rule.requires, *rule.requires_any, *rule.excludes)
+    satisfied: dict[str, bool] = {}
+    for gene_id in referenced:
         call = genes.get(gene_id)
-        return (
+        satisfied[gene_id] = (
             call is not None
             and call.verdict == "present"
             and call.identity_pct >= rule.identity_floor
             and call.coverage_pct >= rule.coverage_floor
         )
-
     ok = (
-        all(satisfied(gene_id) for gene_id in rule.requires)
-        and (not rule.requires_any or any(satisfied(gene_id) for gene_id in rule.requires_any))
-        and all(not satisfied(gene_id) for gene_id in rule.excludes)
+        all(satisfied[gene_id] for gene_id in rule.requires)
+        and (not rule.requires_any or any(satisfied[gene_id] for gene_id in rule.requires_any))
+        and all(not satisfied[gene_id] for gene_id in rule.excludes)
     )
     components = (
-        tuple(_component(gene_id, 1.0 if satisfied(gene_id) else 0.0) for gene_id in rule.requires)
+        tuple(_component(gene_id, 1.0 if satisfied[gene_id] else 0.0) for gene_id in rule.requires)
         + tuple(
-            _component(gene_id, 1.0 if satisfied(gene_id) else 0.0) for gene_id in rule.requires_any
+            _component(gene_id, 1.0 if satisfied[gene_id] else 0.0) for gene_id in rule.requires_any
         )
         + tuple(
-            _component(gene_id, 1.0 if not satisfied(gene_id) else 0.0) for gene_id in rule.excludes
+            _component(gene_id, 1.0 if not satisfied[gene_id] else 0.0) for gene_id in rule.excludes
         )
     )
     return (1.0 if ok else 0.0), components
@@ -172,7 +174,7 @@ def locus_evidence(locus: LocusCall) -> LocusEvidence:
     )
 
 
-def _key_gene_fraction(calls: dict[str, GeneCall], key_genes: KeyGenesComponent) -> float:
+def _key_gene_fraction(calls: Mapping[str, GeneCall], key_genes: KeyGenesComponent) -> float:
     """Fraction of the best key-gene set present in this locus.
 
     ``groups`` models mutually exclusive alternative loci (O1 Inaba vs
@@ -197,7 +199,10 @@ def _key_gene_fraction(calls: dict[str, GeneCall], key_genes: KeyGenesComponent)
 
 
 def score_cluster_match(
-    rule: ClusterMatchRule, report: ClusterReport
+    rule: ClusterMatchRule,
+    report: ClusterReport,
+    *,
+    locus_calls: Sequence[Mapping[str, GeneCall]] | None = None,
 ) -> tuple[float, tuple[ScoreComponent, ...], LocusEvidence | None]:
     """Best covered locus's weighted component sum (raw, not normalized):
     below-floor coverage or identity zeroes THAT locus's score; key genes
@@ -207,10 +212,14 @@ def score_cluster_match(
     evidence (None when no locus cleared the floors) — what the
     gspec.cluster/2 per-scheme columns surface."""
     winner: tuple[float, tuple[ScoreComponent, ...], LocusEvidence] | None = None
-    for locus in report.loci:
+    for index, locus in enumerate(report.loci):
         if locus.coverage_pct < rule.coverage.floor or locus.identity_pct < rule.identity.floor:
             continue
-        calls = {call.gene_id: call for call in locus.genes}
+        calls = (
+            locus_calls[index]
+            if locus_calls is not None
+            else {call.gene_id: call for call in locus.genes}
+        )
         key_fraction = _key_gene_fraction(calls, rule.key_genes)
         coverage = locus.coverage_pct / 100.0
         identity = locus.identity_pct / 100.0
@@ -269,6 +278,7 @@ def score_learned_linear(
     total = rule.bias
     components = [_component("bias", rule.bias)]
     for feature in rule.features:
+        kind, name, metric = parse_feature_name(feature)
         weight = rule.weights.get(feature)
         if weight is None:
             raise DatabaseError(
@@ -276,7 +286,6 @@ def score_learned_linear(
                 code="TYPING_MALFORMED",
                 context={"feature": feature},
             )
-        kind, name, metric = parse_feature_name(feature)
         contribution = weight * value(kind, name, metric)
         components.append(_component(feature, contribution))
         total += contribution
@@ -315,10 +324,12 @@ def score_rules(
     may be a precomputed gene index from :func:`gene_calls`."""
     if genes is None:
         genes = gene_calls(report)
+    locus_calls: tuple[dict[str, GeneCall], ...] | None = None
     scored: list[ScoredRule] = []
     for rule in scheme.rules:
         exact = False
         winner: LocusEvidence | None = None
+        rank: float | None = None
         match rule:
             case WeightedGenesRule():
                 score, components = score_weighted_genes(rule, genes)
@@ -326,13 +337,27 @@ def score_rules(
                 score, components = score_exact_set(rule, genes)
                 exact = True
             case ClusterMatchRule():
-                score, components, winner = score_cluster_match(rule, report)
+                if locus_calls is None:
+                    locus_calls = tuple(
+                        {call.gene_id: call for call in locus.genes} for locus in report.loci
+                    )
+                score, components, winner = score_cluster_match(
+                    rule, report, locus_calls=locus_calls
+                )
             case BestHitRule():
-                score, components, _best_detail = score_best_hit(rule, genes)
+                score, components, rank = score_best_hit(rule, genes)
             case LearnedLinearRule():
                 score, components = score_learned_linear(rule, report, genes)
         scored.append(
-            ScoredRule(rule.phenotype, score, components, tuple(rule.notes), exact, winner)
+            ScoredRule(
+                rule.phenotype,
+                score,
+                components,
+                tuple(rule.notes),
+                exact,
+                winner,
+                rank=rank,
+            )
         )
     return scored
 

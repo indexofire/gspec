@@ -16,6 +16,7 @@ discarded — a no-op.
 
 import os
 import re
+import shutil
 import sys
 import urllib.request
 import zipfile
@@ -28,7 +29,7 @@ from typing import IO, Literal, Protocol
 from urllib.parse import urlparse
 
 from gspec import __version__
-from gspec.db.build import build_database, validate_records
+from gspec.db.build import build_database, validate_gene_sidecars, validate_records
 from gspec.db.info_models import DbGuidance
 from gspec.db.txn import staged_database
 from gspec.errors import DatabaseError
@@ -87,12 +88,17 @@ class Provider:
     dbtype: Dbtype
     transform: Callable[[Path], Iterable[Record]]
     license: str | None = None
+    note: str = ""
     kind: Literal["gene"] = "gene"
     # What `gspec db info` reports beyond the catalog row: the literature the
     # content derives from and the caveats its interpretation depends on. The
     # usage recipe is synthesized from the database kind, so providers usually
     # declare references + caveats only.
     guidance: DbGuidance = field(default_factory=DbGuidance)
+    # Optional committed gspec.typing/2 or /3 asset: validated against the
+    # fetched records and copied to typing.json, with its schema tag recorded
+    # in the manifest (the cluster-provider contract, gene path).
+    typing: Path | None = None
     # Optional post-transform hook: (download workdir, staged db dir) -> None.
     # Providers that need non-record sidecars (typing/screen/floors documents,
     # raw protein FASTA for a companion command) write them here BEFORE the
@@ -350,6 +356,22 @@ def fetch_provider(
                 context={"db": provider.name},
             )
         validate_records(kept)
+        gene_ids = frozenset(record.gene for record in kept)
+        typing_source = provider.typing
+        if typing_source is None and (build_dir / "typing.json").is_file():
+            typing_source = build_dir / "typing.json"
+        floors_file = build_dir / "floors.json"
+        screen_file = build_dir / "screen.json"
+        typing_schema = validate_gene_sidecars(
+            gene_ids,
+            typing=typing_source,
+            floors=floors_file if floors_file.is_file() else None,
+            screen=screen_file if screen_file.is_file() else None,
+        )
+        if typing_source is not None:
+            destination = build_dir / "typing.json"
+            if typing_source != destination:
+                shutil.copyfile(typing_source, destination)
         write_records(
             sorted(kept, key=lambda record: natural_key(record.gene)),
             build_dir / "records.jsonl",
@@ -361,6 +383,8 @@ def fetch_provider(
             source_urls=provider.source_urls,
             fetched_at=fetched_at,
             content_license=provider.license or "",
+            content_note=provider.note or "",
+            typing_schema=typing_schema,
             quiet=quiet,
             debug=debug,
         )

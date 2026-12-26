@@ -275,6 +275,20 @@ def test_db_list_does_not_call_a_manifest_only_dir_installed(tmp_path: Path) -> 
     assert "records" not in by_name["card"]
 
 
+def test_db_list_and_info_surface_gene_provider_typing(tmp_path: Path) -> None:
+    """Gene providers with a committed typing asset list TYPING=command and
+    db info reports the schema tag even before fetch."""
+    from gspec.db.info_ops import collect_db_info
+
+    datadir = tmp_path / "datadir"
+    datadir.mkdir()
+    entries = {entry.name: entry for entry in db_list_entries(datadir)}
+    assert entries["nme_sero"].typing is True
+    assert entries["spy_emm"].typing is True
+    assert collect_db_info("nme_sero", datadir).typing_schema == "gspec.typing/2"
+    assert collect_db_info("spy_emm", datadir).typing_schema == "gspec.typing/2"
+
+
 def test_db_list_reports_installed_but_unindexed(tmp_path: Path) -> None:
     """Given a manifest with sequences but no BLAST index, When db list runs,
     Then installed is true but indexed is false (screen still needs db setup)."""

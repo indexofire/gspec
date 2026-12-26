@@ -1,6 +1,7 @@
 """Composite result rendering: the gspec.composite_result/1 document and its table."""
 
 from datetime import UTC, datetime
+from pathlib import PurePath
 
 from gspec.composite.calls import Call, FileCall
 from gspec.composite.models import CompositeDocument
@@ -12,6 +13,7 @@ from gspec.formats.composite_result import (
     CompositeResultDocument,
     CompositeStageResult,
 )
+from gspec.formats.csvutil import delimited_line
 from gspec.formats.json import utc_timestamp
 
 
@@ -25,28 +27,36 @@ def evidence_cell(value: Call | str | None) -> str:
 
 
 def render_composite_tsv(
-    results: list[FileCall], document: CompositeDocument, *, noheader: bool = False
+    results: list[FileCall],
+    document: CompositeDocument,
+    *,
+    noheader: bool = False,
+    nopath: bool = False,
+    as_csv: bool = False,
 ) -> str:
-    """One row per file: the fused call plus every stage's raw call as evidence."""
-    lines: list[str] = []
-    if not noheader:
-        lines.append("FILE\tPIPELINE\tPHENOTYPE\tTIER\tSTAGE\tSCORE\tEVIDENCE")
+    """One row per file: the fused call plus every stage's raw call as evidence.
+
+    ``as_csv`` renders RFC 4180 CSV rows; the default remains raw TSV.
+    """
+    columns = ("FILE", "PIPELINE", "PHENOTYPE", "TIER", "STAGE", "SCORE", "EVIDENCE")
+    lines = [] if noheader else [delimited_line(columns, as_csv=as_csv)]
     for result in results:
         evidence = "|".join(f"{name}={evidence_cell(value)}" for name, value in result.evidence)
         lines.append(
-            "\t".join(
-                [
-                    result.file,
+            delimited_line(
+                (
+                    PurePath(result.file).name if nopath else result.file,
                     document.name,
                     result.phenotype,
                     result.tier,
                     result.stage,
                     f"{result.score:.4f}",
                     evidence,
-                ]
+                ),
+                as_csv=as_csv,
             )
         )
-    return "\n".join(lines) + "\n"
+    return "".join(lines)
 
 
 def evidence_document(

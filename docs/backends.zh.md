@@ -216,7 +216,7 @@ key_kmers）上评估完全一致。SNP 级对（6A/6B、9A/9V、15B/15C、
 
 每个自定义数据库必须在 manifest 中写明来源元数据，在 `info.json`
 中写简短描述。完整规则见
-[自定义数据库 → 来源与许可](./custom-db.zh.md#来源与许可元数据强制)。
+[自定义数据库 → 来源与许可](./custom-db.zh.md#provenance-and-license-metadata-mandatory)。
 
 ## 延伸阅读
 

@@ -12,7 +12,7 @@ Database setup is covered in [./databases.md](./databases.md); a full walk-throu
 
 ## Options
 
-Transcribed from `gspec screen --help` (gspec 0.10.0). Flags marked *reads mode* apply only when
+Transcribed from `gspec screen --help` (gspec 0.11.2). Flags marked *reads mode* apply only when
 you pass `--r1`/`--r2`; they are documented in [./reads.md](./reads.md).
 
 Every option also accepts the single-dash short form listed in the **Short** column (e.g.
@@ -119,7 +119,7 @@ $ gspec screen tests/data/contigs/full.fa --db tinyamr --format json
   "schema": "gspec.report/1",
   "tool": {
     "name": "gspec",
-    "version": "0.10.0"
+    "version": "0.11.2"
   },
   "created_at": "2026-09-19T01:12:04Z",
   "params": {
@@ -529,13 +529,13 @@ result. It is not screened panel by panel; `screen` sees `KIND=composite`, refus
 single-panel flags and runs the whole plan:
 
 ```console
-$ gspec db build NAME -C scheme.json          # or --install ... --bundle
-$ gspec screen -d cje_penner_quad -t 16 -j 8 *.fna
+$ gspec db build NAME -C scheme.json [--bundle]
+$ gspec screen -d cje_penner -t 16 -j 8 *.fna
 FILE                  PHENOTYPE  TIER  STAGE     SCORE    EVIDENCE
 GCF_000009085.1.fna   HS2        A     marker_a  1.0000   marker_a=HS2(1.0000)|…
-$ gspec screen -d cje_penner_quad -f json *.fna       # gspec.composite_result/1
-$ gspec screen -d cje_penner_quad -i 95 *.fna
-gspec.error/1 USAGE_ERROR  --minid apply to database screening; 'cje_penner_quad'
+$ gspec screen -d cje_penner -f json *.fna       # gspec.composite_result/1
+$ gspec screen -d cje_penner -i 95 *.fna
+gspec.error/1 USAGE_ERROR  --minid apply to database screening; 'cje_penner'
 is an analysis scheme — configure its stages in its own document
 ```
 
@@ -570,8 +570,10 @@ How it works:
 
 ### Input: assembly FASTA only (no FASTQ) {#cluster-input}
 
-Cluster screening takes **assembly FASTA** only. `--r1/--r2` and `--aligner minimap2`
-are usage errors against a cluster database: v1 has no calibrated reads path.
+Cluster alignment takes **assembly FASTA** only. `--aligner minimap2` and `--r1/--r2`
+are usage errors against a cluster database without the optional k-mer substrate; a
+cluster database carrying `kmer.json` accepts `--r1/--r2` through the alignment-free
+k-mer containment path (see [custom databases](./custom-db.md#fastq-reads-for-cluster-databases)).
 
 The reason is the locus itself, not a missing flag. Cluster loci are often tens to hundreds
 of kilobases and repeat-rich; the locus coverage/identity thresholds are calibrated on
@@ -632,7 +634,7 @@ gene-database contig screening with `--format tsv` or `csv`:
   `blastn` path.
 - It strips commas from `PRODUCT` and ignores `--minid` on protein databases (printing
   the legacy note below), matching abricate byte-for-byte.
-- `--merge-fragments`, `--mash-library`/`--mash-neighbours`, reads mode,
+- `--merge-fragments`, `--mash-library`/`--mash-neighbours`, `--no-mash`, reads mode,
   `--aligner minimap2`, cluster/composite databases, and `--format json|md` are usage
   errors under this flag.
 

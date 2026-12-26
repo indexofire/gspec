@@ -136,6 +136,31 @@ def test_screen_scheme_json_is_the_pipeline_result(
     assert document["files"][0]["phenotype"] == "TypeA"
 
 
+def test_screen_scheme_csv_quotes_fields(tmp_path: Path, datadir: Path, scheme: str) -> None:
+    import csv
+    import io
+
+    sample = tmp_path / "sample,comma.fna"
+    sample.write_text(f">ctg1\n{SEQ_DEMO}\n", encoding="utf-8")
+    result = CliRunner().invoke(
+        app,
+        ["screen", "-d", scheme, str(sample), "-D", str(datadir), "--format", "csv"],
+    )
+    assert result.exit_code == 0, result.output
+    rows = list(csv.reader(io.StringIO(result.stdout)))
+    assert rows[0] == [
+        "FILE",
+        "PIPELINE",
+        "PHENOTYPE",
+        "TIER",
+        "STAGE",
+        "SCORE",
+        "EVIDENCE",
+    ]
+    assert rows[1][0] == str(sample)
+    assert rows[1][2] == "TypeA"
+
+
 def test_screen_rejects_database_flags_for_a_scheme(
     tmp_path: Path, datadir: Path, scheme: str
 ) -> None:
@@ -248,3 +273,24 @@ def test_composite_rejects_mash_prescreen_flags(tmp_path: Path, datadir: Path, s
     assert result.exit_code == 2
     assert "USAGE_ERROR" in result.stderr
     assert "--mash-library" in result.stderr
+
+
+def test_screen_composite_honors_nopath(tmp_path: Path, datadir: Path, scheme: str) -> None:
+    sample = _sample(tmp_path)
+    result = CliRunner().invoke(
+        app, ["screen", "-d", scheme, str(sample), "-D", str(datadir), "-p"]
+    )
+    assert result.exit_code == 0, result.stderr
+    assert result.stdout.splitlines()[1].split("\t")[0] == sample.name
+
+
+def test_composite_rejects_invalid_threads_and_jobs(
+    tmp_path: Path, datadir: Path, scheme: str
+) -> None:
+    for flag, value in (("-t", "0"), ("-j", "0")):
+        result = CliRunner().invoke(
+            app,
+            ["screen", "-d", scheme, str(_sample(tmp_path)), "-D", str(datadir), flag, value],
+        )
+        assert result.exit_code == 2
+        assert "must be" in result.stderr

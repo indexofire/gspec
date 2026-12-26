@@ -13,12 +13,18 @@ is persisted: reads mode indexes the ``sequences`` FASTA in memory only
 import hashlib
 import os
 import shutil
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from functools import lru_cache
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Literal
 
-from gspec.cluster.kmerdb import KmerDbDocument, KmerSetSpec, materialize_kmer_sets
+from gspec.cluster.kmerdb import (
+    KmerDbDocument,
+    KmerSetSpec,
+    materialize_kmer_sets,
+    read_kmerdb_document,
+)
 from gspec.db.core import DbHeader, make_blast_db
 from gspec.db.sketch_library import carry_library
 from gspec.db.txn import staged_database
@@ -30,11 +36,18 @@ from gspec.proctools import note, run_tool
 from gspec.records import (
     Manifest,
     Record,
-    count_records,
     read_records,
     write_manifest,
     write_records,
 )
+from gspec.screening.defaults import (
+    SCREEN_FILENAME,
+    read_screen_defaults,
+    validate_screen_defaults,
+)
+from gspec.screening.floors import FLOORS_FILENAME, read_floors, validate_floors
+from gspec.typing.gene import validate_gene_typing
+from gspec.typing.models import read_typing_document, typing_schema_of
 
 _WRAP_COLUMNS = 60
 _CHUNK_BYTES = 1 << 20
@@ -61,8 +74,35 @@ SIDECARS = (
 KMERDB_SIDECAR = "kmer.json"
 
 
-def generate_sequences(records_path: Path, sequences_path: Path) -> None:
-    """Stream ``records.jsonl`` into the ``sequences`` FASTA projection.
+def validate_gene_sidecars(
+    genes: frozenset[str],
+    *,
+    typing: Path | None = None,
+    floors: Path | None = None,
+    screen: Path | None = None,
+) -> str:
+    """Validate the optional typing/floors/screen sidecars of a gene build
+    against its record gene set; returns the typing schema tag (or "").
+
+    Shared by ``db build``, provider fetches (including finalize-written
+    sidecars), and the ``records.jsonl`` re-projection so a curation edit or
+    provider asset cannot drift into a ghost-gene reference unnoticed.
+    """
+    typing_schema = ""
+    if typing is not None:
+        document = read_typing_document(typing)
+        validate_gene_typing(document, genes)
+        typing_schema = typing_schema_of(typing)
+    if floors is not None:
+        validate_floors(read_floors(floors), genes, source=floors)
+    if screen is not None:
+        validate_screen_defaults(read_screen_defaults(screen), genes, source=screen)
+    return typing_schema
+
+
+def generate_sequences(records_path: Path, sequences_path: Path) -> int:
+    """Stream ``records.jsonl`` into the ``sequences`` FASTA projection and
+    return the number of records written.
 
     One header line per record (``encode_seqid(...)`` + space + product),
     sequence wrapped at 60 columns, LF endings, UTF-8. Bytes land in a temp
@@ -104,6 +144,7 @@ def generate_sequences(records_path: Path, sequences_path: Path) -> None:
             )
         assert temp_path is not None
         os.replace(temp_path, sequences_path)
+        return n_written
     finally:
         if temp_path is not None:
             temp_path.unlink(missing_ok=True)
@@ -229,13 +270,18 @@ def sha256_file(path: Path) -> str:
     return hasher.hexdigest()
 
 
-def tool_version_line(argv: list[str]) -> str:
+def tool_version_line(argv: Sequence[str]) -> str:
     """First line of a version command's stdout ('' when it printed nothing)."""
-    stdout = run_tool(argv).stdout
+    return _tool_version_line_cached(tuple(argv))
+
+
+@lru_cache(maxsize=32)
+def _tool_version_line_cached(argv: tuple[str, ...]) -> str:
+    stdout = run_tool(list(argv)).stdout
     return stdout.splitlines()[0].strip() if stdout else ""
 
 
-def optional_tool_version_line(argv: list[str]) -> str:
+def optional_tool_version_line(argv: Sequence[str]) -> str:
     """Like :func:`tool_version_line`, but a missing binary yields ``""``.
 
     Gene/cluster database builds do not need minimap2; recording its version
@@ -261,6 +307,7 @@ def build_database(
     source: Literal["bundled"] | None = None,
     quiet: bool = True,
     debug: bool = False,
+    stage_extra: Callable[[Path], None] | None = None,
 ) -> Manifest:
     """Build every gspec-native artifact in ``db_dir`` from its records.jsonl.
 
@@ -285,19 +332,21 @@ def build_database(
     """
     records_path = db_dir / "records.jsonl"
     sequences_path = db_dir / "sequences"
-    generate_sequences(records_path, sequences_path)
+    n_records = generate_sequences(records_path, sequences_path)
     note(quiet, f"generated {sequences_path}")
     verify_sequences(sequences_path, records_path, name)
     note(quiet, f"self-check passed for {name}")
     sha256 = sha256_file(sequences_path)
     make_blast_db(sequences_path, name, dbtype=dbtype, debug=debug)
     note(quiet, f"BLAST index built ({dbtype})")
+    if stage_extra is not None:
+        stage_extra(db_dir)
     manifest = Manifest(
         name=name,
         source_urls=tuple(source_urls),
         fetched_at=fetched_at,
         sha256=sha256,
-        n_records=count_records(records_path),
+        n_records=n_records,
         dbtype=dbtype,
         upstream_version=upstream_version,
         typing_schema=typing_schema or None,
@@ -336,7 +385,7 @@ def _kmerdb_for_reprojection(
     path = source / KMERDB_SIDECAR
     if not path.is_file():
         return None
-    document = KmerDbDocument.model_validate_json(path.read_text(encoding="utf-8"))
+    document = read_kmerdb_document(path)
     if name is None:
         return document
 
@@ -393,8 +442,23 @@ def rebuild_from_records(
         copy_sidecars(source, build_dir)
         # mash.json travels as a sidecar; the library files it names follow it
         carry_library(source, build_dir)
+        genes = frozenset(record.gene for record in records)
+        typing_file = build_dir / "typing.json"
+        floors_file = build_dir / FLOORS_FILENAME
+        screen_file = build_dir / SCREEN_FILENAME
+        validated_schema = validate_gene_sidecars(
+            genes,
+            typing=typing_file if typing_file.is_file() else None,
+            floors=floors_file if floors_file.is_file() else None,
+            screen=screen_file if screen_file.is_file() else None,
+        )
         kmerdb = _kmerdb_for_reprojection(source, manifest, name=name)
-        build_database(
+
+        def stage_kmerdb(staged: Path) -> None:
+            if kmerdb is not None:
+                materialize_kmer_sets(staged, kmerdb, staged / "sequences")
+
+        built = build_database(
             build_dir,
             name=db_name,
             dbtype=manifest.dbtype,
@@ -403,10 +467,9 @@ def rebuild_from_records(
             upstream_version=manifest.upstream_version,
             content_license=manifest.license or "",
             content_note=manifest.note or "",
-            typing_schema=manifest.typing_schema or "",
+            typing_schema=validated_schema or manifest.typing_schema or "",
             source=manifest.source,
             quiet=quiet,
+            stage_extra=stage_kmerdb,
         )
-        if kmerdb is not None:
-            materialize_kmer_sets(build_dir, kmerdb, build_dir / "sequences")
-        return count_records(build_dir / "records.jsonl")
+        return built.n_records

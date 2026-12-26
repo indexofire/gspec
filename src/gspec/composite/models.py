@@ -239,10 +239,6 @@ class CompositeDocument(BaseModel, frozen=True):
     # read from, not what the file says).
     source_dir: Path | None = Field(default=None, exclude=True)
 
-    @property
-    def schema_tag(self) -> str:
-        return self.schema_name
-
     def validate_stages(self) -> None:
         """Stage names label evidence columns, so they must be unique."""
         names = [stage.name for stage in self.stages]

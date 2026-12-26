@@ -55,7 +55,7 @@ Row = dict[str, Any]
 #: the caveats this script owns; they are replaced, never duplicated
 OWNED = (
     "serovar rows were dropped",
-    "serovar rows carry an antigen",
+    "carry an antigen without a reference sequence",
     "are gspec-curated, not upstream",
 )
 
@@ -129,19 +129,27 @@ def complete(
     typed = SerotypeDocumentV2.model_validate(document)  # the marks must be true
     path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
 
-    unreachable = sorted({row.serovar for row in typed.formulas if row.unreachable})
+    unreachable_rows = [row for row in typed.formulas if row.unreachable]
+    unreachable = sorted({row.serovar for row in unreachable_rows})
     sentence = (
         f"Formula table completed on {datetime.now(UTC).strftime('%Y-%m-%d')} by"
         " scripts/salmonella/complete_formulas.py:"
-        f" {len(unreachable)} serovar rows carry an antigen without a reference sequence"
-        " and are kept, marked unreachable, never called (they used to be dropped at"
+        f" {len(unreachable_rows)} serovar rows ({len(unreachable)} serovars) carry an"
+        " antigen without a reference sequence and are kept, marked unreachable, never"
+        " called (they used to be dropped at"
         f" conversion); {len(supplemented)} curated row(s) from the White-Kauffmann-Le"
         " Minor scheme, 9th edition (2007), appended after the upstream rows."
         if supplemented
         else ""
     )
     _update_info(dest / "info.json", len(typed.formulas), sentence)
-    _update_bundle(dest / "bundled.json", unreachable, supplemented, source_line)
+    _update_bundle(
+        dest / "bundled.json",
+        unreachable,
+        supplemented,
+        source_line,
+        unreachable_rows=len(unreachable_rows),
+    )
     return {
         "formulas": len(typed.formulas),
         "restored": len(restored),
@@ -164,7 +172,14 @@ def _update_info(path: Path, formulas: int, sentence: str) -> None:
     path.write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
 
 
-def _update_bundle(path: Path, unreachable: list[str], added: list[str], source_line: str) -> None:
+def _update_bundle(
+    path: Path,
+    unreachable: list[str],
+    added: list[str],
+    source_line: str,
+    *,
+    unreachable_rows: int | None = None,
+) -> None:
     """Replace the caveats this script owns with what the panel carries now; the dates stay."""
     if not path.is_file():
         return
@@ -176,11 +191,11 @@ def _update_bundle(path: Path, unreachable: list[str], added: list[str], source_
         if not any(mark in str(text) for mark in OWNED)
     ]
     if unreachable:
+        rows = unreachable_rows if unreachable_rows is not None else len(unreachable)
         caveats.append(
-            f"{len(unreachable)} serovar rows carry an antigen without a reference sequence;"
-            " they are kept, marked `unreachable`, and can never be called: "
-            + ", ".join(unreachable[:10])
-            + ("…" if len(unreachable) > 10 else "")
+            f"{rows} serovar rows ({len(unreachable)} serovars) carry an antigen without a"
+            " reference sequence; they are kept, marked `unreachable`, and can never be"
+            " called: " + ", ".join(unreachable[:10]) + ("…" if len(unreachable) > 10 else "")
         )
     if added:
         caveats.append(

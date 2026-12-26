@@ -16,6 +16,7 @@ dependencies = [
   "click>=8.2",
   "gseek>=0.10.6",
   "pydantic>=2.7",
+  "pyrodigal>=3.7.1,<4",
   "rich>=13",
 ]
 

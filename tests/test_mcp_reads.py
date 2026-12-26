@@ -121,6 +121,26 @@ def test_screen_reads_paired_fastq_returns_reads1_json(reads_datadir: Path) -> N
     assert genes == {"tetX": True}
 
 
+def test_screen_reads_accepts_depth_and_relative_depth(reads_datadir: Path) -> None:
+    """Given screen_reads with min_depth/min_relative_depth/relative_to, When
+    served, Then the reads/2 parameters carry every supplied gate."""
+    is_error, text = call_tool(
+        "screen_reads",
+        reads_args(
+            reads_datadir,
+            min_depth=1.0,
+            min_relative_depth=0.1,
+            relative_to="tetX",
+        ),
+    )
+    assert is_error is False
+    document = json.loads(text)
+    assert document["schema"] == "gspec.reads/2"
+    assert document["params"]["min_depth"] == 1.0
+    assert document["params"]["min_relative_depth"] == 0.1
+    assert document["params"]["relative_to"] == "tetX"
+
+
 def test_screen_reads_min_identity_emits_reads2(reads_datadir: Path) -> None:
     """Given screen_reads with min_identity > 0, When served, Then the
     document is the filtered gspec.reads/2 schema."""
@@ -212,6 +232,29 @@ def test_screen_aligner_minimap2_surveys_assembly(amr_datadir: Path) -> None:
     document = json.loads(text)
     assert document["schema"] == "gspec.reads/1"
     assert document["params"]["read_type"] == "map-ont"
+
+
+def test_screen_aligner_minimap2_forwards_depth_gates(amr_datadir: Path) -> None:
+    """Given aligner minimap2 with min_depth/min_relative_depth/relative_to,
+    When served, Then the reads/2 document reflects those thresholds."""
+    is_error, text = call_tool(
+        "screen",
+        {
+            "files": [str(CONTIGS / "full.fa")],
+            "db": "tinyamr",
+            "datadir": str(amr_datadir),
+            "aligner": "minimap2",
+            "min_depth": 1.0,
+            "min_relative_depth": 0.1,
+            "relative_to": "tetA",
+        },
+    )
+    assert is_error is False, text
+    document = json.loads(text)
+    assert document["schema"] == "gspec.reads/2"
+    assert document["params"]["min_depth"] == 1.0
+    assert document["params"]["min_relative_depth"] == 0.1
+    assert document["params"]["relative_to"] == "tetA"
 
 
 def test_screen_aligner_blastn_rejects_reads_parameters(amr_datadir: Path) -> None:

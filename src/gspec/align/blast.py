@@ -2,7 +2,8 @@
 
 import re
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
@@ -14,12 +15,14 @@ from gspec.align.loci import Assigner, phase_assigner
 from gspec.align.sketch import (
     allele_sketches,
     end_kmers,
+    split_gene,
     window_kmers,
 )
 from gspec.align.snp import annotate_snp
 from gspec.db.core import Database
 from gspec.errors import DependencyError, InputError
-from gspec.fasta import iter_fasta
+from gspec.fasta import contigs_from_fasta_text, iter_fasta
+from gspec.filecache import path_stamp
 from gspec.proctools import run_tool
 from gspec.report import (
     Hit,
@@ -78,10 +81,11 @@ def ensure_blast() -> None:
         )
 
 
-def _normalize(query: Path) -> tuple[str, SeqFormat]:
-    """Convert one input file to FASTA text in-process (seqconvert), wrapping
-    any parser failure in the blast-path error shape
-    ``invalid input file {query}: <reason>``."""
+@lru_cache(maxsize=16)
+def _normalize_query_cached(
+    path_str: str, _mtime_ns: int, _size: int, _ctime_ns: int
+) -> tuple[str, SeqFormat]:
+    query = Path(path_str)
     try:
         fmt = detect_format(query)
         text = "".join(to_fasta_lines(query, fmt))
@@ -92,6 +96,53 @@ def _normalize(query: Path) -> tuple[str, SeqFormat]:
             context={"file": str(query)},
         ) from exc
     return text, fmt
+
+
+def normalize_query(query: Path) -> tuple[str, SeqFormat]:
+    """Convert one input file to FASTA text in-process (seqconvert), wrapping
+    any parser failure in the blast-path error shape
+    ``invalid input file {query}: <reason>``.
+
+    Shared by the per-file and batch paths so both send gseek the same
+    uppercase, wrapped FASTA bytes; cached on the file's freshness stamps so
+    the annotation sidecars reuse the normalized text instead of re-reading
+    the source file.
+    """
+    stamp = path_stamp(query)
+    if stamp is None:
+        try:
+            fmt = detect_format(query)
+            text = "".join(to_fasta_lines(query, fmt))
+        except InputError as exc:
+            raise InputError(
+                f"invalid input file {query}: {exc}",
+                code="INVALID_INPUT",
+                context={"file": str(query)},
+            ) from exc
+        return text, fmt
+    return _normalize_query_cached(*stamp)
+
+
+def filter_blast_rows(
+    rows: Iterable[BlastRow],
+    params: ScreeningParams,
+    *,
+    dbtype: Literal["nucl", "prot"],
+    compat_abricate: bool = False,
+    note: bool = True,
+) -> list[BlastRow]:
+    """Apply gspec's protein ``--minid`` post-filter (or compat's ignore note).
+
+    The per-file and batch screening paths share this so batch execution does
+    not silently bypass the default protein identity floor.
+    """
+    if dbtype != "prot":
+        return list(rows)
+    if compat_abricate:
+        if note:
+            sys.stderr.write("--minid is not applied to protein databases (abricate parity)\n")
+        return list(rows)
+    return [row for row in rows if row.pident >= params.minid]
 
 
 def run_blastn(
@@ -114,16 +165,11 @@ def run_blastn(
     the caller resolving it once per run, so dependency/index errors surface
     before any per-file work.
     """
-    fasta_text, fmt = _normalize(query)
+    fasta_text, fmt = normalize_query(query)
     if debug:
         sys.stderr.write(f"gspec: normalize: {query} ({fmt.value})\n")
     rows = run_blast_gseek(fasta_text, database, params, dbtype=dbtype, debug=debug)
-    if dbtype == "prot":
-        if compat_abricate:
-            sys.stderr.write("--minid is not applied to protein databases (abricate parity)\n")
-            return rows
-        return [row for row in rows if row.pident >= params.minid]
-    return rows
+    return filter_blast_rows(rows, params, dbtype=dbtype, compat_abricate=compat_abricate)
 
 
 #: Two blocks of one reference whose reference spans overlap by more than this
@@ -390,6 +436,7 @@ def report_from_rows(
     *,
     merge_fragments: bool = False,
     compat_abricate: bool = False,
+    contigs: Mapping[str, str] | None = None,
 ) -> Report:
     """Fold typed BLAST rows into one sorted Report.
 
@@ -431,14 +478,20 @@ def report_from_rows(
         if floors is not None:
             hits = apply_hit_floors(hits, floors)
     if params.allele_sketch and not compat_abricate:
-        hits = _annotate_sketch(hits, query, database)
+        hits = _annotate_sketch(hits, query, database, contigs=contigs)
     if not compat_abricate:
-        hits = annotate_snp(hits, query, database.path)
+        hits = annotate_snp(hits, query, database.path, contigs=contigs)
     ordered = sorted(hits, key=lambda hit: (hit.sequence, hit.start))
     return Report(file=str(query), hits=tuple(ordered))
 
 
-def _annotate_sketch(hits: list[Hit], query: Path, database: Database) -> list[Hit]:
+def _annotate_sketch(
+    hits: list[Hit],
+    query: Path,
+    database: Database,
+    *,
+    contigs: Mapping[str, str] | None = None,
+) -> list[Hit]:
     """Attach each hit's anchored allele-sketch score (``align/sketch.py``).
 
     A database without the k-mer substrate leaves the hits untouched, so the
@@ -450,10 +503,16 @@ def _annotate_sketch(hits: list[Hit], query: Path, database: Database) -> list[H
     windows, and recomputing per hit spent 62 s of a 68 s screen. Caching per
     window+family makes the work proportional to the loci, not the hits.
     """
+    if not hits:
+        return hits
     index = allele_sketches(database.path)
     if index is None:
         return hits
-    contigs = {record.id.split()[0]: record.sequence for record in iter_fasta(query)}
+    sequence_map = (
+        contigs
+        if contigs is not None
+        else {record.id.split()[0]: record.sequence for record in iter_fasta(query)}
+    )
     # (window, family) -> (antigen scores, phase affinity); the affinity is None
     # outside the phase families.
     cache: dict[tuple[str, int, int, str], tuple[dict[str, float], float | None]] = {}
@@ -467,17 +526,17 @@ def _annotate_sketch(hits: list[Hit], query: Path, database: Database) -> list[H
         key = (hit.sequence, hit.start, hit.end, family)
         cached = cache.get(key)
         if cached is None:
-            window = window_kmers(contigs, hit.sequence, hit.start, hit.end, index.k)
+            window = window_kmers(sequence_map, hit.sequence, hit.start, hit.end, index.k)
             phase: float | None = None
             if family in {"h1", "h2"}:
                 # Only the phase families need the end signal: `l,v` exists in
                 # both pools, and a locus's ends say which one it belongs to.
-                ends = end_kmers(contigs, hit.sequence, hit.start, hit.end, index.k)
+                ends = end_kmers(sequence_map, hit.sequence, hit.start, hit.end, index.k)
                 phase = index.affinity(family, ends)
             cached = (index.scores(family, window), phase)
             cache[key] = cached
         scores, phase = cached
-        antigen = hit.gene[len(family) + 1 :].replace("_", ",")
+        antigen = split_gene(hit.gene)[1]
         update: dict[str, float] = {}
         score = scores.get(antigen)
         if score is not None:
@@ -505,12 +564,13 @@ def screen_file(
     ``merge_fragments`` (opt-in gspec extension), sub-mincov dedup survivors
     are folded into one hit per gene when their union coverage reaches mincov.
     """
-    rows = run_blastn(
-        query,
-        database,
+    fasta_text, fmt = normalize_query(query)
+    if debug:
+        sys.stderr.write(f"gspec: normalize: {query} ({fmt.value})\n")
+    rows = filter_blast_rows(
+        run_blast_gseek(fasta_text, database, params, dbtype=dbtype, debug=debug),
         params,
         dbtype=dbtype,
-        debug=debug,
         compat_abricate=compat_abricate,
     )
     return report_from_rows(
@@ -520,4 +580,5 @@ def screen_file(
         params,
         merge_fragments=merge_fragments,
         compat_abricate=compat_abricate,
+        contigs=contigs_from_fasta_text(fasta_text),
     )

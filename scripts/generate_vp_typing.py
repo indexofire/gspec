@@ -4,7 +4,7 @@
 A DEVELOPER tool, not a CLI surface: recomputes the discriminating-gene
 analysis over the vpautils OAgc + CPSgc GenBank files (nothing is hardcoded
 from the development matrix — the matrix only documents the method) and
-emits the three-scheme document installed by the vp_ok cluster bundle
+emits the three-scheme document installed by the vpa_ok cluster bundle
 (o_group + k_group + serotype compose). Support helpers (homology pass,
 name pairing, JSON/split writers) live in scripts/vp_typing_support.py.
 
@@ -31,7 +31,7 @@ vpautils reference defines 12 O groups (no OL13), so O3 stays plain O3.
 
 Usage:
     python scripts/generate_vp_typing.py OAgc.gbk CPSgc.gbk \
-        --output src/gspec/data/dbs/vp_ok/typing.json \
+        --output src/gspec/data/dbs/vpa_ok/typing.json \
         --matrix scripts/vp_rules_matrix.tsv \
         [--calibration-dir DIR]
     python scripts/add_vpa_klu_rules.py
@@ -264,10 +264,10 @@ def build_document(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="generate the vp_ok typing asset")
+    parser = argparse.ArgumentParser(description="generate the vpa_ok typing asset")
     parser.add_argument("o_gbk", type=Path, help="OAgc.gbk (vpautils serotype database)")
     parser.add_argument("k_gbk", type=Path, help="CPSgc.gbk (vpautils serotype database)")
-    parser.add_argument("--output", type=Path, required=True, help="merged vp_ok.json path")
+    parser.add_argument("--output", type=Path, required=True, help="merged vpa_ok.json path")
     parser.add_argument("--matrix", type=Path, default=None, help="development matrix (HARD flags)")
     parser.add_argument("--calibration-dir", type=Path, default=None, help="split-doc output dir")
     args = parser.parse_args(argv)

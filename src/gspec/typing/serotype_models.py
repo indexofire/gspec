@@ -32,6 +32,19 @@ FamilyKey = Literal["o", "h1", "h2"]
 FALLBACK_PHASE = "-"
 
 
+def _check_serovar_names_zh(names: dict[str, str]) -> None:
+    """The optional Chinese display names must be non-empty table-safe strings.
+
+    These names are rendered into TSV/Markdown cells and JSON strings, so a tab
+    or line break would corrupt the nine-column designation table.
+    """
+    for name_en, name_zh in names.items():
+        if not name_en or not name_zh:
+            raise ValueError("serovar_names_zh entries need non-empty English and Chinese names")
+        if any(char in name_en or char in name_zh for char in "\t\r\n"):
+            raise ValueError(f"serovar_names_zh entry {name_en!r} contains a tab or line break")
+
+
 class SerotypeRule(BaseModel, frozen=True):
     """One ordered marker-set rule; every matched rule is surfaced.
 
@@ -133,6 +146,14 @@ class SerotypeDocument(BaseModel, frozen=True):
     #: rule beneath it; incomparable matches stay ambiguous.
     decision: Literal["ambiguous", "most_specific"] = "ambiguous"
     rules: tuple[SerotypeRule, ...]
+    #: English serovar name -> Simplified Chinese display name (``--serovar-lang zh``).
+    #: Additive and optional; names absent from the table stay in English.
+    serovar_names_zh: dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _serovar_names_zh_table_safe(self) -> SerotypeDocument:
+        _check_serovar_names_zh(self.serovar_names_zh)
+        return self
 
 
 # ---------------------------------------------------------------------------
@@ -375,6 +396,8 @@ class SpecialCheck(BaseModel, frozen=True):
                 "special check without markers must name its serovar and leave"
                 " 'when' and 'versus' unset"
             )
+        if self.when == "absent" and self.versus:
+            raise ValueError("a special check with when='absent' cannot declare versus markers")
         return self
 
 
@@ -568,6 +591,9 @@ class SerotypeDocumentV2(BaseModel, frozen=True):
     #: How the mash neighbours a screen recorded steer the call (see
     #: :class:`NeighbourRules`). None: neighbour rows in a table are ignored.
     neighbours: NeighbourRules | None = None
+    #: English serovar name -> Simplified Chinese display name (``--serovar-lang zh``).
+    #: Additive and optional; names absent from the table stay in English.
+    serovar_names_zh: dict[str, str] = Field(default_factory=dict)
     #: Subspecies -> serogroup letter -> numeric O antigen (for the
     #: non-enterica ``NUMERAL O:H1:H2`` rendering). A serogroup letter is not
     #: consistent across subspecies (enterica ``F`` is O:11, indica ``F`` is
@@ -588,6 +614,11 @@ class SerotypeDocumentV2(BaseModel, frozen=True):
         keys = [family.key for family in self.antigens]
         if len(set(keys)) != len(keys):
             raise ValueError("an antigen family is declared twice")
+        return self
+
+    @model_validator(mode="after")
+    def _serovar_names_zh_table_safe(self) -> SerotypeDocumentV2:
+        _check_serovar_names_zh(self.serovar_names_zh)
         return self
 
     @model_validator(mode="after")
@@ -624,6 +655,21 @@ class _SchemaTag(BaseModel, frozen=True):
 AnySerotypeDocument = SerotypeDocument | SerotypeDocumentV2
 
 
+def serotype_schema_of(path: Path) -> str:
+    """The serotype document's schema tag (``/1`` or ``/2``); unknown tags are
+    a typed SEROTYPE_MALFORMED error, matching :func:`read_serotype_document`."""
+    tag = read_json(_SchemaTag, path, code="SEROTYPE_MALFORMED", noun="serotype profile")
+    if tag.schema_name == "gspec.serotype/2":
+        return "gspec.serotype/2"
+    if tag.schema_name in (None, "gspec.serotype/1"):
+        return "gspec.serotype/1"
+    raise DatabaseError(
+        f"unsupported serotype schema tag: {tag.schema_name!r}",
+        code="SEROTYPE_MALFORMED",
+        context={"file": str(path), "schema": str(tag.schema_name)},
+    )
+
+
 def read_serotype_document(path: Path) -> AnySerotypeDocument:
     """Read a serotype profile, dispatching on its schema tag.
 
@@ -631,18 +677,9 @@ def read_serotype_document(path: Path) -> AnySerotypeDocument:
     + formula-table shape. An unknown tag is a typed database error, never a
     silent fallback to the older shape.
     """
-    tag = read_json(_SchemaTag, path, code="SEROTYPE_MALFORMED", noun="serotype profile")
-    if tag.schema_name == "gspec.serotype/2":
-        return read_json(
-            SerotypeDocumentV2, path, code="SEROTYPE_MALFORMED", noun="serotype profile"
-        )
-    if tag.schema_name in (None, "gspec.serotype/1"):
-        return read_json(SerotypeDocument, path, code="SEROTYPE_MALFORMED", noun="serotype profile")
-    raise DatabaseError(
-        f"unsupported serotype schema tag: {tag.schema_name!r}",
-        code="SEROTYPE_MALFORMED",
-        context={"file": str(path), "schema": str(tag.schema_name)},
-    )
+    schema = serotype_schema_of(path)
+    model = SerotypeDocumentV2 if schema == "gspec.serotype/2" else SerotypeDocument
+    return read_json(model, path, code="SEROTYPE_MALFORMED", noun="serotype profile")
 
 
 def load_serotype(db_dir: Path) -> AnySerotypeDocument | None:
@@ -666,6 +703,12 @@ def validate_serotype_references(document: AnySerotypeDocument, gene_ids: frozen
     """Every marker a rule or antigen family references must exist."""
     if isinstance(document, SerotypeDocumentV2):
         serovar_names = {row.serovar for row in document.formulas}
+        if document.control_gene is not None and document.control_gene not in gene_ids:
+            raise DatabaseError(
+                f"serotype document control gene {document.control_gene!r} is not a known gene",
+                code="SEROTYPE_UNKNOWN_GENE",
+                context={"gene": document.control_gene, "role": "control"},
+            )
         for family in document.antigens:
             for entry in family.entries:
                 for gene in entry.genes:
@@ -684,8 +727,29 @@ def validate_serotype_references(document: AnySerotypeDocument, gene_ids: frozen
                         code="SEROTYPE_UNKNOWN_GENE",
                         context={"gene": gene},
                     )
+        declared_o = {
+            entry.name
+            for family in document.antigens
+            if family.key == "o"
+            for entry in family.entries
+        }
+        if document.o_subfactor is not None:
+            for pair in document.o_subfactor.pairs:
+                for serovar in pair:
+                    if serovar not in serovar_names:
+                        raise DatabaseError(
+                            f"o_subfactor pair names unknown serovar {serovar!r}",
+                            code="SEROTYPE_UNKNOWN_SEROVAR",
+                            context={"serovar": serovar},
+                        )
         for spec in o_discriminator_specs(document):
-            for genes in spec.favours.values():
+            for group, genes in spec.favours.items():
+                if group not in declared_o:
+                    raise DatabaseError(
+                        f"o_discriminator {spec.name or ''!r} favours unknown O antigen {group!r}",
+                        code="SEROTYPE_MALFORMED",
+                        context={"antigen": group, "discriminator": spec.name},
+                    )
                 for gene in genes:
                     if gene not in gene_ids:
                         raise DatabaseError(
@@ -703,9 +767,9 @@ def validate_serotype_references(document: AnySerotypeDocument, gene_ids: frozen
                         context={"serovar": name, "primary": rule.primary},
                     )
         for check in document.special_checks:
-            if not check.markers and check.serovar not in serovar_names:
-                # Keyed by the serovar alone: a name that is not a row of the
-                # table would never fire, and the note would vanish in silence.
+            if check.serovar != "*" and check.serovar not in serovar_names:
+                # A name that is not a row of the table would never fire, and the
+                # note would vanish in silence (with or without marker genes).
                 raise DatabaseError(
                     f"special check names unknown serovar {check.serovar!r}",
                     code="SEROTYPE_UNKNOWN_SEROVAR",
@@ -735,6 +799,12 @@ def validate_serotype_references(document: AnySerotypeDocument, gene_ids: frozen
                         context={"serovar": variant.positive, "gene": gene},
                     )
         return
+    if document.control_gene is not None and document.control_gene not in gene_ids:
+        raise DatabaseError(
+            f"serotype document control gene {document.control_gene!r} is not a known gene",
+            code="SEROTYPE_UNKNOWN_GENE",
+            context={"gene": document.control_gene, "role": "control"},
+        )
     for rule in document.rules:
         for gene in (
             *rule.requires,
@@ -765,5 +835,6 @@ __all__ = [
     "load_serotype",
     "o_discriminator_specs",
     "read_serotype_document",
+    "serotype_schema_of",
     "validate_serotype_references",
 ]

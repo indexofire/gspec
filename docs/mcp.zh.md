@@ -37,14 +37,16 @@ gspec 内置一个 Model Context Protocol（MCP）stdio 服务器，把 CLI 暴�
 
 `typing` 直接接受筛查表文本（`table` 参数），因此智能体可以把 `screen` 的
 `format: "tsv"` 输出直接传给 `typing`，不需要落盘。W/Y 判定时，`typing` 结果的
-`notes` 会提示下一步：用 `menwy` 做 synG EX7E 检查。
+`notes` 会提示下一步：用 `menwy` 做 synG EX7E 检查。传入 `serovar_lang: "zh"`
+可按面板的 `serovar_names_zh` 表输出中文血清型名（内置 `sen_sero` 自带该表）；
+未收录名称保持英文。
 
 | 工具 | 参数 | 返回 |
 |---|---|---|
-| `screen` | `files`（字符串数组，必填）、`db`（string，必填 —— 无默认值）、`minid`（number）、`mincov`（number）、`format`（string：`json` \| `tsv` \| `csv` \| `md`，默认 `json`）、`aligner`（string：`blastn` \| `minimap2`，默认 `blastn`）、`merge_fragments`（boolean，默认 `false`；仅 blastn：跨 contig 片段合并）、`compat`（string：`abricate`；仅基因库 contig 的 tsv/csv——冻结 abricate 怪癖并忽略边车）、`min_breadth`（number 0-100，默认 `90`；仅 minimap2）、`min_identity`（number 0-100，默认 `0`；仅 minimap2）、`min_mapq`（integer ≥ 0，默认 `0`；仅 minimap2）、`all_genes`（boolean；仅 minimap2）、`min_gene_cov`（number 0-100，默认 `90`；仅 cluster 数据库）、`min_gene_id`（number 0-100，默认 `90`；仅 cluster 数据库）、`min_cluster_cov`（number 0-100，默认 `96`；仅 cluster 数据库）、`mash_library`（string；仅 blastn —— sketch 库的 `mash.json` 或其目录，替换数据库自带的库）、`no_mash`（boolean，默认 `false`；仅 blastn —— 跳过自带库开启的 mash 初筛）、`mash_neighbours`（integer ≥ 1；仅 blastn —— 每个基因组的邻居标签上限）、`datadir`（string） | 报告文本：默认 `gspec.report/1` JSON，按 `format` 也可为 TSV、CSV 或 Markdown；`aligner minimap2` 跑 reads 引擎并输出 `gspec.reads/1`。cluster 类型的 `db` 输出 `gspec.cluster/1`：最佳位点判定、逐基因判定，数据库携带单 scheme `typing.json` 时还有带 `phenotype_detail` 分数分解的表型判定；多 scheme `typing.json` 则输出 `gspec.cluster/2`，携带每个 scheme 判定的 `phenotypes` 映射 |
-| `screen_reads` | `r1`（字符串数组，必填，每条 lane 一个路径）、`r2`（字符串数组，数量与 `r1` 相同）、`read_type`（string：`sr` \| `map-ont` \| `map-hifi`，默认 `sr`）、`min_breadth`（number 0-100，默认 `90`）、`min_identity`（number 0-100，默认 `0`）、`min_mapq`（integer ≥ 0，默认 `0`）、`all_genes`（boolean）、`format`（string：`json` \| `tsv` \| `csv` \| `md`，默认 `json`）、`db`（string，必填 —— 无默认值）、`datadir`（string） | 默认 `gspec.reads/1` JSON，按 `format` 可为 TSV、CSV 或 Markdown；`min_identity`/`min_mapq` > 0 切换为 `gspec.reads/2` |
-| `summary` | `files`（报告表路径数组，必填）、`identity`（boolean）、`nopath`（boolean） | `gspec.summary/1` JSON |
-| `typing` | `table`（string，必填——筛查结果 TSV/CSV 文本）、`datadir`（string）、`format`（string：`json` \| `tsv` \| `md`，默认 `json`） | 默认 `gspec.typing_result/1` JSON；`notes` 携带后续指引（W/Y → synG EX7E） |
+| `screen` | `files`（字符串数组，必填）、`db`（string，必填 —— 无默认值）、`minid`（number）、`mincov`（number）、`format`（string：`json` \| `tsv` \| `csv` \| `md`，默认 `json`）、`aligner`（string：`blastn` \| `minimap2`，默认 `blastn`）、`merge_fragments`（boolean，默认 `false`；仅 blastn：跨 contig 片段合并）、`compat`（string：`abricate`；仅基因库 contig 的 tsv/csv——冻结 abricate 怪癖并忽略边车）、`min_breadth`（number 0-100，默认 `90`；仅 minimap2）、`min_identity`（number 0-100，默认 `0`；仅 minimap2）、`min_mapq`（integer ≥ 0，默认 `0`；仅 minimap2）、`min_depth`（number ≥ 0，默认 `0`；仅 minimap2）、`min_relative_depth`（number 0-1，默认 `0`；仅 minimap2）、`relative_to`（string，默认 `lpxA`；仅 minimap2）、`all_genes`（boolean；仅 minimap2）、`min_gene_cov`（number 0-100，默认 `90`；仅 cluster 数据库）、`min_gene_id`（number 0-100，默认 `90`；仅 cluster 数据库）、`min_cluster_cov`（number 0-100，默认 `96`；仅 cluster 数据库）、`mash_library`（string；仅 blastn —— sketch 库的 `mash.json` 或其目录，替换数据库自带的库）、`no_mash`（boolean，默认 `false`；仅 blastn —— 跳过自带库开启的 mash 初筛）、`mash_neighbours`（integer ≥ 1；仅 blastn —— 每个基因组的邻居标签上限）、`datadir`（string） | 报告文本：默认 `gspec.report/1` JSON，按 `format` 也可为 TSV、CSV 或 Markdown；`aligner minimap2` 跑 reads 引擎并输出 `gspec.reads/1`。cluster 类型的 `db` 输出 `gspec.cluster/1`：最佳位点判定、逐基因判定，数据库携带单 scheme `typing.json` 时还有带 `phenotype_detail` 分数分解的表型判定；多 scheme `typing.json` 则输出 `gspec.cluster/2`，携带每个 scheme 判定的 `phenotypes` 映射 |
+| `screen_reads` | `r1`（字符串数组，必填，每条 lane 一个路径）、`r2`（字符串数组，数量与 `r1` 相同）、`read_type`（string：`sr` \| `map-ont` \| `map-hifi`，默认 `sr`）、`min_breadth`（number 0-100，默认 `90`）、`min_identity`（number 0-100，默认 `0`）、`min_mapq`（integer ≥ 0，默认 `0`）、`min_depth`（number ≥ 0，默认 `0`）、`min_relative_depth`（number 0-1，默认 `0`）、`relative_to`（string，默认 `lpxA`）、`all_genes`（boolean）、`format`（string：`json` \| `tsv` \| `csv` \| `md`，默认 `json`）、`db`（string，必填 —— 无默认值）、`datadir`（string） | 默认 `gspec.reads/1` JSON，按 `format` 可为 TSV、CSV 或 Markdown；任意非零的 `min_identity`/`min_mapq`/`min_depth`/`min_relative_depth` 切换为 `gspec.reads/2` |
+| `summary` | `files`（报告表路径数组，必填）、`identity`（boolean）、`coverage`（boolean —— 在 `%IDENTITY` 旁同时汇总 `%COVERAGE`）、`nopath`（boolean） | `gspec.summary/1` JSON |
+| `typing` | `table`（string，必填——筛查结果 TSV/CSV 文本）、`datadir`（string）、`format`（string：`json` \| `tsv` \| `md`，默认 `json`）、`serovar_lang`（string：`en` \| `zh`，默认 `en`——按面板的 `serovar_names_zh` 表输出中文血清型名） | 默认 `gspec.typing_result/1` JSON；`notes` 携带后续指引（W/Y → synG EX7E） |
 | `schema` | `name`（string，必填，取值 `report`、`reads`、`reads2`、`cluster`、`cluster2`、`summary`、`error`、`version`、`dblist`、`dbsetup`、`dboutdated`、`datadir`、`dbinfo`、`features`、`typing`、`typing_result`、`floors`、`screen` 之一） | 该输出文档的 JSON Schema |
 | `db_list` | `datadir`（string） | `gspec.dblist/1`：数据库名、安装状态、记录数、索引状态 |
 | `db_path` | `datadir`（string） | `gspec.datadir/1`：解析后的数据目录、是否存在、来源 |
@@ -55,9 +57,11 @@ gspec 内置一个 Model Context Protocol（MCP）stdio 服务器，把 CLI 暴�
 | `db_outdated` | `days`（integer ≥ 0，默认 `90`）、`datadir`（string） | TSV 行，列为 `NAME`、`FETCHED_AT`、`AGE_DAYS`、`STATUS` |
 
 省略的 `screen` 阈值回退到 CLI 默认值（`minid` 80、`mincov` 80；
-`aligner minimap2` 时：`min_breadth` 90、`min_identity` 0、`min_mapq` 0），与
-`gspec screen` 一致。`min_breadth`/`min_identity`/`min_mapq` 参数在默认 `blastn`
-路径上被拒绝（它们是 reads 引擎参数）；`minimap2` 忽略 `minid`/`mincov`。
+`aligner minimap2` 时：`min_breadth` 90、`min_identity` 0、`min_mapq` 0、
+`min_depth` 0、`min_relative_depth` 0、`relative_to` `lpxA`），与
+`gspec screen` 一致。`min_breadth`/`min_identity`/`min_mapq`/`min_depth`/
+`min_relative_depth`/`relative_to` 参数在默认 `blastn` 路径上被拒绝（它们是 reads
+引擎参数）；`minimap2` 忽略 `minid`/`mincov`。
 
 注意事项：
 
@@ -104,7 +108,7 @@ EOF
 响应第 1 行，原样：
 
 ```text
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"gspec","version":"0.8.1"}}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"gspec","version":"0.11.2"}}}
 ```
 
 响应第 2 行（真实输出，中段省略；每个工具携带完整的 `inputSchema`）：
@@ -125,7 +129,7 @@ EOF
 ```json
 {
   "schema": "gspec.report/1",
-  "tool": {"name": "gspec", "version": "0.8.1"},
+  "tool": {"name": "gspec", "version": "0.11.2"},
   "created_at": "2026-09-19T01:15:44Z",
   "params": {"db": "tinyamr", "minid": 80.0, "mincov": 80.0, "threads": 1},
   "files": [
@@ -187,7 +191,7 @@ EOF
 ```json
 {
   "schema": "gspec.reads/1",
-  "tool": {"name": "gspec", "version": "0.8.1"},
+  "tool": {"name": "gspec", "version": "0.11.2"},
   "created_at": "2026-09-22T00:07:35Z",
   "params": {
     "db": "tinyreads",
@@ -260,7 +264,7 @@ export GSPEC_DATADIR=/tmp/gspec-mcp-demo/datadir
 ```json
 {
   "schema": "gspec.report/1",
-  "tool": {"name": "gspec", "version": "0.8.1"},
+  "tool": {"name": "gspec", "version": "0.11.2"},
   "created_at": "2026-09-20T13:38:39Z",
   "params": {"db": "myamr", "minid": 80.0, "mincov": 80.0, "threads": 1},
   "files": [

@@ -204,6 +204,25 @@ def _reads_md_section(report: ReadsReport, columns: tuple[str, ...], with_identi
     return "".join(f"{line}\n" for line in lines)
 
 
+def _reads_frontmatter_extra(params: ReadsParams, *, reads2: bool) -> list[str]:
+    """The static reads-run threshold lines shared by the buffered and
+    streaming Markdown frontmatters; reads/2 lists only active gates."""
+    extra = [
+        f"db: {yaml_scalar(params.db)}",
+        f"read_type: {params.read_type}",
+        f"min_breadth: {params.min_breadth}",
+        f"threads: {params.threads}",
+    ]
+    if reads2:
+        extra += [f"min_identity: {params.min_identity}", f"min_mapq: {params.min_mapq}"]
+        if params.min_depth > 0.0:
+            extra.append(f"min_depth: {params.min_depth}")
+        if params.min_relative_depth > 0.0:
+            extra.append(f"min_relative_depth: {params.min_relative_depth}")
+            extra.append(f"relative_to: {yaml_scalar(params.relative_to)}")
+    return extra
+
+
 def _render_reads_markdown(
     reports: Iterable[ReadsReport],
     params: ReadsParams,
@@ -217,16 +236,7 @@ def _render_reads_markdown(
     lines to the frontmatter and an Identity% cell per gene."""
     files = list(reports)
     genes_found = sum(1 for report in files for gene in report.genes if gene.present)
-    extra = [
-        f"db: {yaml_scalar(params.db)}",
-        f"read_type: {params.read_type}",
-        f"min_breadth: {params.min_breadth}",
-        f"threads: {params.threads}",
-    ]
-    if with_identity:
-        extra += [f"min_identity: {params.min_identity}", f"min_mapq: {params.min_mapq}"]
-    if params.min_depth > 0.0:
-        extra.append(f"min_depth: {params.min_depth}")
+    extra = _reads_frontmatter_extra(params, reads2=with_identity)
     extra += [f"files: {len(files)}", f"genes_found: {genes_found}"]
     lines = frontmatter(schema, now=now, extra=extra)
     lines += ["# gspec read screening report", ""]
@@ -275,16 +285,7 @@ def reads_md_preamble(params: ReadsParams, *, now: datetime, reads2: bool = Fals
     completes. Run totals (files/genes_found) live in the JSON document; the
     buffered single-sample --r1/--r2 render keeps its totals-bearing
     frontmatter unchanged."""
-    extra = [
-        f"db: {yaml_scalar(params.db)}",
-        f"read_type: {params.read_type}",
-        f"min_breadth: {params.min_breadth}",
-        f"threads: {params.threads}",
-    ]
-    if reads2:
-        extra += [f"min_identity: {params.min_identity}", f"min_mapq: {params.min_mapq}"]
-        if params.min_depth > 0.0:
-            extra.append(f"min_depth: {params.min_depth}")
+    extra = _reads_frontmatter_extra(params, reads2=reads2)
     lines = frontmatter("gspec.reads/2" if reads2 else "gspec.reads/1", now=now, extra=extra)
     lines += ["# gspec read screening report", ""]
     return "\n".join(lines) + "\n"

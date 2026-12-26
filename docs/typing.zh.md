@@ -121,7 +121,7 @@ $ gspec screen 1.fna --db eco_dec --quiet | gspec typing --quiet
 管道输入的 JSON `source` 渲染为 `["-"]`。
 
 用法：`gspec typing RESULT.tsv [RESULT2.tsv ...] [-D datadir] [-f tsv|json|md] [-o FILE]
-[-q]`，或如上经管道输入（`-` 为显式 stdin）。默认 TSV 按 (FILE, scheme) 一行，列为
+[-l en|zh] [-q]`，或如上经管道输入（`-` 为显式 stdin）。默认 TSV 按 (FILE, scheme) 一行，列为
 `FILE`、`SCHEME`、`PHENOTYPE`、`FORMULA`、
 `GENES`、`CONFIDENCE`、`SCORE`、`RUNNER_UP`、`NOTES`——歧义判定的表型（与 runner-up）
 渲染为 `-`，候选对写入 NOTES；`FORMULA` 在血清型判定上给出抗原式，其他 scheme 为 `-`；
@@ -150,6 +150,16 @@ $ gspec screen 1.fna --db eco_dec --quiet | gspec typing --quiet
 O 都是猜。`oafA` 只作为备注报告（`O:5 may be positive`），不改写表里的 `[5]`。正式命名：肠道
 亚种为 `Salmonella enterica subsp. enterica serovar <PHENOTYPE>`，其余亚种为罗马数字加抗原式
 （`Salmonella enterica subsp. diarizonae 47:l,v:1,7`）。
+
+血清型名默认使用英文。`--serovar-lang zh`（别名 `--lang zh`）按面板可选的
+`serovar_names_zh` 对照表输出简体中文名——内置 `sen_sero` 携带 gspec 整理的对照表
+（`scripts/salmonella/serovar_names_zh.tsv`，332 个常见血清型及变种：`Typhimurium`
+→ `鼠伤寒`、`Enteritidis` → `肠炎`、`Heidelberg` → `海德堡`）。本地化覆盖
+`phenotype`、`runner_up`、`ambiguous`、`neighbours` 标签以及 `notes` 中出现的血清型名，
+对 TSV、JSON、Markdown 一致生效；备注其余英文说明与未收录名称保持英文。默认 `en`
+与不传该参数时逐字节相同，`gspec.typing_result/1` 的字段结构不变。
+`--serovar-lang` 对非血清型 scheme 和 cluster JSON 不生效（后者的判定已生成，不带
+面板名称表）。
 
 肠道亚种表里有一个没有血清型名的公式由面板命名：`1,4,[5],12:i:-`，即 Typhimurium 的单相变异株，
 报告为 `Typhimurium monophasic variant`（SeqSero2 只打印公式；RefSeq 的标签和 SISTR 都写作

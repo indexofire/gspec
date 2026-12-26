@@ -6,7 +6,7 @@ its WHO-2007 formula table, rewritten as gspec/v1 records plus a
 AGENTS.md §6 gate 1 a converted permissive dataset may ride the wheel, but it
 must carry `license`, `note` and a verbatim `attribution`, which these tests pin.
 
-Coverage is honest, not aspirational: 2,623 of the 2,781 formula rows are
+Coverage is honest, not aspirational: 2,621 of the 2,779 formula rows are
 reachable from the shipped antigen references. 69 of those are reached through
 widening classes gspec curated on 2026-11-30 for antigens whose reference is the
 same sequence under another label — the O:48 group, spelled `Y1` in SISTR's

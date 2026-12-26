@@ -1,7 +1,7 @@
 """Unit tests for cross-contig gene-fragment merging (gspec extension).
 
 The merge math is pure: interval unions over subject coordinates, the
-minimap.py 15-char binning applied to a union of spans, aligned-length
+gspec.report.minimap 15-char binning applied to a union of spans, aligned-length
 weighted identity, and the anchor rule for query coordinates.
 """
 
@@ -92,7 +92,7 @@ def test_union_coverage_pct_boundary_is_inclusive() -> None:
 
 def test_union_map_single_span_matches_minimap_exactly() -> None:
     """Given single spans, When rendered as a union map, Then the result is
-    byte-identical to minimap.py for the same span (incl. int() quirks and
+    byte-identical to gspec.report.minimap for the same span (incl. int() quirks and
     the broken '/' variant)."""
     for span, broken in (
         ((1, 600), 0),

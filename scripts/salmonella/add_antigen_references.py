@@ -62,7 +62,7 @@ from gspec.typing.serotype_models import (
 
 #: the caveats this script owns; they are replaced, never duplicated
 OWNED = (
-    "serovar rows carry an antigen",
+    "carry an antigen without a reference sequence",
     "antigen reference(s) are gspec-curated",
     "widening classes are gspec-curated",
 )
@@ -282,13 +282,15 @@ def add(
     _extend_kmerdb(dest, name, added, genes)  # the classes change no antigen
     path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
 
-    unreachable = sorted({row.serovar for row in typed.formulas if row.unreachable})
+    unreachable_rows = [row for row in typed.formulas if row.unreachable]
+    unreachable = sorted({row.serovar for row in unreachable_rows})
     _update_info(dest / "info.json", typed, curated, cross_labels)
     _update_bundle(
         dest / "bundled.json",
         unreachable,
         curated,
         classes=_classes(document, cross_labels) if cross_labels is not None else (),
+        unreachable_rows=len(unreachable_rows),
     )
     return {
         "references": [reference["accession"] for reference in added],
@@ -297,6 +299,7 @@ def add(
             reference["accession"] for reference, yes in zip(curated, present, strict=True) if yes
         ],
         "unreachable": unreachable,
+        "unreachable_rows": len(unreachable_rows),
         "rows": len(typed.formulas),
     }
 
@@ -331,12 +334,12 @@ def _update_info(
     if not path.is_file():
         return
     info: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
-    unreachable = len({row.serovar for row in typed.formulas if row.unreachable})
+    unreachable_rows = [row for row in typed.formulas if row.unreachable]
+    unreachable = len({row.serovar for row in unreachable_rows})
     note = str(info.get("note", ""))
     # an earlier count of the unreachable rows is brought up to date where it stands
-    note = re.sub(
-        r"\d+ serovar rows carry an antigen", f"{unreachable} serovar rows carry an antigen", note
-    )
+    replacement = f"{len(unreachable_rows)} serovar rows ({unreachable} serovars) carry an antigen"
+    note = re.sub(r"\d+ serovar rows(?: \(\d+ serovars\))? carry an antigen", replacement, note)
     # an earlier sentence of this script is replaced, so that a rerun does not stack them
     note = note.split(" Antigen references added on ")[0].rstrip()
     done = []
@@ -355,8 +358,8 @@ def _update_info(
         f"Antigen references added on {datetime.now(UTC).strftime('%Y-%m-%d')} by"
         " scripts/salmonella/add_antigen_references.py: "
         + "; ".join(done)
-        + f"; {unreachable} serovar rows carry an antigen without a reference sequence and"
-        " are kept, marked unreachable, never called."
+        + f"; {len(unreachable_rows)} serovar rows ({unreachable} serovars) carry an antigen"
+        " without a reference sequence and are kept, marked unreachable, never called."
         if done
         else ""
     )
@@ -370,6 +373,7 @@ def _update_bundle(
     references: Sequence[Mapping[str, str]],
     *,
     classes: Sequence[str] = (),
+    unreachable_rows: int | None = None,
 ) -> None:
     """Replace the caveats this script owns with what the panel carries now; the dates stay."""
     if not path.is_file():
@@ -392,11 +396,11 @@ def _update_bundle(
             " evidence — " + "; ".join(classes) + "."
         )
     if unreachable:
+        rows = unreachable_rows if unreachable_rows is not None else len(unreachable)
         own.append(
-            f"{len(unreachable)} serovar rows carry an antigen without a reference sequence;"
-            " they are kept, marked `unreachable`, and can never be called: "
-            + ", ".join(unreachable[:10])
-            + ("…" if len(unreachable) > 10 else "")
+            f"{rows} serovar rows ({len(unreachable)} serovars) carry an antigen without a"
+            " reference sequence; they are kept, marked `unreachable`, and can never be"
+            " called: " + ", ".join(unreachable[:10]) + ("…" if len(unreachable) > 10 else "")
         )
     own.extend(curated_reference_caveats(references))
     guidance["caveats"] = caveats[:position] + own + caveats[position:]

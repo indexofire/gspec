@@ -16,6 +16,7 @@ orchestration and rendering fan-out live in ``screening/cluster.py``.
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 from pydantic import BaseModel, Field, ValidationError
@@ -36,6 +37,7 @@ from gspec.cluster.math import (
 from gspec.cluster.profile import CoverageMode
 from gspec.db.core import Database
 from gspec.errors import DatabaseError, GspecError
+from gspec.filecache import path_stamp
 from gspec.typing.models import TypingDocument, read_typing_document
 from gspec.typing.results import PhenotypeDetail, SchemeCall
 
@@ -141,7 +143,8 @@ class ClusterReport(BaseModel, frozen=True):
 
 def load_features(database: Database) -> FeaturesDocument:
     """Read the cluster db's gspec.features/1 table; a cluster-kind dir
-    without a readable one is a database error (rebuild it)."""
+    without a readable one is a database error (rebuild it). Cached on the
+    file's freshness stamps so per-file workers share one parse."""
     path = database.path / "features.json"
     if not path.is_file():
         raise DatabaseError(
@@ -149,27 +152,48 @@ def load_features(database: Database) -> FeaturesDocument:
             code="FEATURES_MISSING",
             context={"db": database.name},
         )
+    stamp = path_stamp(path)
+    if stamp is None:
+        raise DatabaseError(
+            f"cluster database {database.name} lacks features.json (rebuild it: gspec db build)",
+            code="FEATURES_MISSING",
+            context={"db": database.name},
+        )
+    return _load_features_cached(database.name, *stamp)
+
+
+@lru_cache(maxsize=8)
+def _load_features_cached(
+    database_name: str, path: str, _mtime_ns: int, _size: int, _ctime_ns: int
+) -> FeaturesDocument:
     try:
-        return FeaturesDocument.model_validate_json(path.read_text(encoding="utf-8"))
+        return FeaturesDocument.model_validate_json(Path(path).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError) as exc:
         raise DatabaseError(
-            f"cluster database {database.name} has an unreadable features.json: {exc}",
+            f"cluster database {database_name} has an unreadable features.json: {exc}",
             code="FEATURES_MALFORMED",
-            context={"db": database.name},
+            context={"db": database_name},
         ) from exc
     except ValidationError as exc:
         raise DatabaseError(
-            f"cluster database {database.name} has a malformed features.json: {exc}",
+            f"cluster database {database_name} has a malformed features.json: {exc}",
             code="FEATURES_MALFORMED",
-            context={"db": database.name},
+            context={"db": database_name},
         ) from exc
 
 
 def load_typing(database: Database) -> TypingDocument | None:
     """The cluster db's typing.json as a validated document, or None when
-    the database carries none (untyped screening, stage-2 output)."""
+    the database carries none (untyped screening, stage-2 output). Cached on
+    the sidecar's freshness stamps so workers share one parse per database."""
     path = database.path / "typing.json"
-    return read_typing_document(path) if path.is_file() else None
+    stamp = path_stamp(path)
+    return None if stamp is None else _load_typing_cached(*stamp)
+
+
+@lru_cache(maxsize=8)
+def _load_typing_cached(path: str, _mtime_ns: int, _size: int, _ctime_ns: int) -> TypingDocument:
+    return read_typing_document(Path(path))
 
 
 def require_typing(database: Database) -> TypingDocument:
@@ -228,7 +252,7 @@ def _kmer_hit_fractions(
     to sets anchored on covered loci (absent loci keep an empty map).
     Databases without the sidecar return ``{}`` — the alignment-only path
     is unchanged."""
-    from gspec.cluster.kmerdb import count_fasta_kmers, load_kmer_set, read_kmerdb, set_hit_fraction
+    from gspec.cluster.kmerdb import count_fasta_kmers, read_kmerdb, set_fractions
 
     document = read_kmerdb(database.path)
     if document is None:
@@ -237,11 +261,8 @@ def _kmer_hit_fractions(
     if not relevant:
         return {}
     codes = count_fasta_kmers(query, document.k)
-    hits: dict[str, tuple[str, float]] = {}
-    for name, spec in relevant.items():
-        reference = load_kmer_set(database.path, name)
-        hits[name] = (spec.of, set_hit_fraction(codes, reference))
-    return hits
+    fractions = set_fractions(codes, database.path, relevant)
+    return {name: (spec.of, fractions[name]) for name, spec in relevant.items()}
 
 
 def _locus_call(
@@ -298,6 +319,7 @@ def screen_cluster_file(
     *,
     debug: bool = False,
     detail: bool = False,
+    with_kmers: bool = False,
 ) -> ClusterReport:
     """Screen one assembly file: one minimap2 asm20 --cs invocation (query =
     the file's contigs, target = the locus FASTA), per-gene/locus union math,
@@ -305,9 +327,10 @@ def screen_cluster_file(
     the database profile opts into ``primary_secondary`` coverage. With
     ``detail``, attach the rich best-locus map (alignment pieces, indels,
     quality) without changing compact renderers. When the database carries a
-    ``gspec.kmerdb/1`` sidecar the query's canonical k-mers are counted once
-    and every declared set's hit fraction is attached to its ``of`` locus —
-    the ``key_kmers`` typing component consumes these (SNP-level calls)."""
+    ``gspec.kmerdb/1`` sidecar and ``with_kmers`` is true, the query's
+    canonical k-mers are counted once and every declared set's hit fraction
+    is attached to its ``of`` locus — the ``key_kmers`` typing component
+    consumes these (SNP-level calls)."""
     row_stream = iter_minimap2(
         [(query, None)],
         database,
@@ -332,7 +355,11 @@ def screen_cluster_file(
             entry.call.locus, entry.call.coverage_pct, entry.call.identity_pct, entry.covered_bp
         )
     )
-    kmer_hits = _kmer_hit_fractions(query, database, {entry.call.locus for entry in stats})
+    kmer_hits = (
+        _kmer_hit_fractions(query, database, {entry.call.locus for entry in stats})
+        if with_kmers
+        else {}
+    )
     if kmer_hits:
         stats = [
             _LocusStats(

@@ -12,12 +12,13 @@ gspec 生来就是被程序驱动的。每个输出都以机器可读为设计�
 
 ```console
 $ gspec --version --json
-{"schema":"gspec.version/1","name":"gspec","version":"0.10.0"}
+{"schema":"gspec.version/1","name":"gspec","version":"0.11.2"}
 ```
 
-输出 schema。十八个文档可自省：`report`、`typing_result`、`reads`、`reads2`、
-`cluster`、`cluster2`、`summary`、`error`、`version`、`dblist`、`dbsetup`、`dbinfo`、
-`dboutdated`、`datadir`，外加数据库侧文档 `features`、`typing`、`floors` 和 `screen`。每个都
+输出 schema。二十一个文档可自省：`report`、`typing_result`、`reads`、`reads2`、
+`cluster`、`cluster2`、`composite_result`、`locus_map`、`summary`、`error`、`version`、
+`dblist`、`dbsetup`、`dbinfo`、`dboutdated`、`datadir`，外加数据库侧文档 `features`、
+`typing`、`floors`、`screen` 和 `serotype`。每个都
 打印完整的 JSON Schema：
 
 ```console
@@ -28,6 +29,8 @@ $ gspec schema reads2          # gspec.reads/2  (filtered FASTQ screening)
 $ gspec schema cluster         # gspec.cluster/1 (cluster-database screening)
 $ gspec schema cluster2        # gspec.cluster/2 (multi-scheme cluster screening)
 $ gspec schema composite_result # gspec.composite_result/1（复合流程结果）
+$ gspec schema locus_map       # gspec.locus_map/1（cluster 明细 JSON）
+$ gspec schema serotype        # gspec.serotype/1|2（血清型档案）
 $ gspec schema summary         # gspec.summary/1
 $ gspec schema error           # gspec.error/1
 $ gspec schema version         # gspec.version/1
@@ -70,7 +73,7 @@ $ gspec schema screen          # gspec.screen/1（数据库筛查默认值）
 }
 ```
 
-数据库：数据库目录与安装状态（`gspec db list --json`；真实输出，二十三个中的前两
+数据库：数据库目录与安装状态（`gspec db list --json`；真实输出，四十四个中的前两
 个，有删节）：
 
 ```console

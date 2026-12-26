@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from gspec.align.snp import annotate_snp, load_snp_spec
 from gspec.report import Hit
 
@@ -104,3 +106,14 @@ def test_no_sidecar_is_a_no_op(tmp_path: Path) -> None:
     genome = _genome(tmp_path, "A" * 60)
     hit = _hit(start=10, end=70, strand="+", s_start=1, s_end=REFERENCE_LEN)
     assert annotate_snp([hit], genome, tmp_path) == [hit]
+
+
+def test_malformed_snp_sidecar_is_typed(tmp_path: Path) -> None:
+    from gspec.errors import DatabaseError
+
+    db = tmp_path / "bad"
+    db.mkdir()
+    (db / "snp.json").write_text("{not json", encoding="utf-8")
+    with pytest.raises(DatabaseError) as excinfo:
+        load_snp_spec(db)
+    assert excinfo.value.code == "SNP_MALFORMED"

@@ -172,3 +172,10 @@ def test_unknown_relative_control_is_a_build_error(tmp_path: Path) -> None:
     with pytest.raises(DatabaseError) as exc_info:
         validate_screen_defaults(document, frozenset({"geneA"}), source=tmp_path / "screen.json")
     assert exc_info.value.code == "SCREEN_DEFAULTS_UNKNOWN_GENE"
+
+
+def test_screen_defaults_for_rejects_path_traversal(tmp_path: Path) -> None:
+    from gspec.errors import UsageError
+
+    with pytest.raises(UsageError):
+        screen_defaults_for("../escape", tmp_path)

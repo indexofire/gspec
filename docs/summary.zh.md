@@ -10,7 +10,7 @@ screen` 写出的格式。如何产生报告见 [./screen.md](./screen.md)；输
 
 ## 选项
 
-转写自 `gspec summary --help`（gspec 0.8.1）：
+转写自 `gspec summary --help`（gspec 0.11.2）：
 
 | 参数 | 类型 | 默认值 | 说明 |
 |---|---|---|---|
@@ -143,7 +143,7 @@ $ gspec summary tests/data/summary/sample_a.tsv tests/data/summary/sample_b.tsv 
   "schema": "gspec.summary/1",
   "tool": {
     "name": "gspec",
-    "version": "0.8.1"
+    "version": "0.11.2"
   },
   "created_at": "2026-09-19T01:12:48Z",
   "params": {

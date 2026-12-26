@@ -16,7 +16,7 @@ from typing import Literal
 
 import click
 
-from gspec.align.blast import ensure_blast, screen_file
+from gspec.align.blast import ensure_blast, normalize_query, screen_file
 from gspec.align.mash import (
     DEFAULT_NEIGHBOURS,
     SKETCH_FILENAME,
@@ -50,6 +50,7 @@ from gspec.screening.cluster import (
     resolve_cluster_params,
     run_cluster_screen,
 )
+from gspec.screening.compat import validate_compat_abricate
 from gspec.screening.defaults import screen_defaults
 from gspec.subspecies import (
     SUBSPECIES_FILENAME,
@@ -123,12 +124,14 @@ def screen_task(task: ScreenTask) -> Report:
     )
     if task.compat_abricate:
         return report
+    fasta_text, _fmt = normalize_query(task.path)
     return whole_genome.annotate(
         report,
         task.database,
         task.library,
         neighbours=task.neighbours,
         threads=task.threads,
+        fasta_text=fasta_text,
     )
 
 
@@ -173,6 +176,7 @@ def run_composite_screen(
     output_format: OutputFormat,
     emit: Emit | None,
     stdout_emit: bool,
+    nopath: bool = False,
 ) -> str:
     """Run a composite database and render its fused typing result.
 
@@ -186,6 +190,10 @@ def run_composite_screen(
 
     if output_format is OutputFormat.md:
         usage_fail("--format md is not available for an analysis scheme (use tsv or json)")
+    if jobs < 1:
+        usage_fail(f"--jobs must be >= 1: got {jobs}")
+    if threads < 1:
+        usage_fail(f"--threads must be >= 1: got {threads}")
     document = read_composite(document_path)
     results = run_composite(
         inputs, document, datadir=datadir, threads=threads, jobs=jobs, quiet=quiet
@@ -193,7 +201,13 @@ def run_composite_screen(
     if output_format is OutputFormat.json:
         text = render_composite_json(results, document)
     else:
-        text = render_composite_tsv(results, document, noheader=noheader)
+        text = render_composite_tsv(
+            results,
+            document,
+            noheader=noheader,
+            nopath=nopath,
+            as_csv=output_format is OutputFormat.csv,
+        )
     if emit is not None:
         emit(text)
     return "" if emit is not None and not stdout_emit else text
@@ -256,6 +270,7 @@ def _reject_database_flags_for_composite(
     min_aligned_len: int | None,
     aligner: object,
     detail: bool,
+    allele_sketch: bool = False,
     mash_library: Path | None = None,
     no_mash: bool = False,
     mash_neighbours: int | None = None,
@@ -275,6 +290,7 @@ def _reject_database_flags_for_composite(
         (min_aligned_len is not None, "--min-aligned-len"),
         (aligner is not None, "--aligner"),
         (detail, "--detail"),
+        (allele_sketch, "--allele-sketch"),
         (mash_library is not None, "--mash-library"),
         (no_mash, "--no-mash"),
         (mash_neighbours is not None, "--mash-neighbours"),
@@ -352,20 +368,24 @@ def run_screen(
     if database is None:
         database = find_database(resolve_screen_datadir(datadir, db_name), db_name, quiet=quiet)
     if compat_abricate:
-        if database.kind != "gene":
-            usage_fail("--compat abricate applies to gene databases only")
-        if output_format not in (OutputFormat.tsv, OutputFormat.csv):
-            usage_fail("--compat abricate supports --format tsv or csv only")
-        if merge_fragments:
-            usage_fail("--merge-fragments is not available with --compat abricate")
-        if mash_library is not None or mash_neighbours is not None:
-            usage_fail("--mash-library/--mash-neighbours are not available with --compat abricate")
+        validate_compat_abricate(
+            database_kind=database.kind,
+            output_format=output_format,
+            merge_fragments=merge_fragments,
+            mash_library=mash_library is not None or mash_neighbours is not None,
+            no_mash=no_mash,
+            reads_mode=aligner is AlignerEnum.minimap2,
+        )
         coverage = "best_hsp"
         dedup = "query"
         min_aligned_len = None
         allele_sketch = False
         blast_task = "blastn"
         blast_word_size = None
+    if threads < 1:
+        usage_fail(f"--threads must be >= 1: got {threads}")
+    if jobs < 1:
+        usage_fail(f"--jobs must be >= 1: got {jobs}")
     if database.kind == "composite":
         _reject_database_flags_for_composite(
             db_name,
@@ -380,6 +400,7 @@ def run_screen(
             min_aligned_len=min_aligned_len,
             aligner=aligner,
             detail=detail,
+            allele_sketch=allele_sketch,
             mash_library=mash_library,
             no_mash=no_mash,
             mash_neighbours=mash_neighbours,
@@ -394,6 +415,7 @@ def run_screen(
             jobs=jobs,
             quiet=quiet,
             noheader=noheader,
+            nopath=nopath,
             output_format=output_format,
             emit=emit,
             stdout_emit=stdout_emit,
@@ -402,11 +424,9 @@ def run_screen(
         usage_fail(f"--minid must be in (0, 100]: got {minid}")
     if not 0.0 <= mincov <= 100.0:
         usage_fail(f"--mincov must be in [0, 100]: got {mincov}")
-    if threads < 1:
-        usage_fail(f"--threads must be >= 1: got {threads}")
-    if jobs < 1:
-        usage_fail(f"--jobs must be >= 1: got {jobs}")
     if database.kind == "cluster":
+        if mash_library is not None or no_mash or mash_neighbours is not None:
+            usage_fail("--mash-library/--no-mash/--mash-neighbours apply to gene databases only")
         reject_gene_engine_flags(minid, mincov, merge_fragments, aligner)
         return run_cluster_screen(
             inputs,
@@ -463,11 +483,18 @@ def run_screen(
             err=True,
         )
 
-    def annotate(report: Report) -> Report:
+    def annotate(report: Report, *, fasta_text: str | None = None) -> Report:
         """The whole-genome evidence beside the gene hits: subspecies, neighbours."""
         if compat_abricate:
             return report
-        return whole_genome.annotate(report, database, library, neighbours=top, threads=threads)
+        return whole_genome.annotate(
+            report,
+            database,
+            library,
+            neighbours=top,
+            threads=threads,
+            fasta_text=fasta_text,
+        )
 
     def screen_one(path: Path) -> Report:
         if task_id is not None:
@@ -484,7 +511,8 @@ def run_screen(
             merge_fragments=merge_fragments,
             compat_abricate=compat_abricate,
         )
-        report = annotate(report)
+        fasta_text = None if compat_abricate else normalize_query(path)[0]
+        report = annotate(report, fasta_text=fasta_text)
         if task_id is None and not quiet:
             click.echo(f"Found {len(report.hits)} genes in {path}", err=True)
         return report

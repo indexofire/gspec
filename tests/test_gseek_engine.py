@@ -20,7 +20,7 @@ from gspec.align.gseek import (
 )
 from gspec.align.paf import PafRecord
 from gspec.db.core import Database
-from gspec.errors import DependencyError, InputError
+from gspec.errors import DependencyError, GspecError, InputError
 from gspec.report import ScreeningParams
 
 
@@ -442,3 +442,42 @@ def test_gseek_batch_input_error_maps_to_invalid_input(
     assert excinfo.value.code == "INVALID_INPUT"
     assert excinfo.value.exit_code == 5
     assert "truncated or corrupt" in str(excinfo.value)
+
+
+def test_iter_paf_gseek_keeps_typed_record_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    record = _Record(query_start=None)
+
+    class Fake:
+        def align(self, **kwargs: object) -> object:
+            return SimpleNamespace(records=(record,))
+
+    monkeypatch.setattr(gseek_engine, "_gseek", lambda: Fake())
+    with pytest.raises(GspecError) as excinfo:
+        list(
+            iter_paf_gseek(
+                [(tmp_path / "r.fq", None)], _database(tmp_path), read_type="sr", threads=1
+            )
+        )
+    assert excinfo.value.code == "GSEEK_RECORD_INVALID"
+
+
+def test_gseek_tool_version_error_is_a_dependency_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    errors = pytest.importorskip("gseek.errors")
+
+    class OldTool:
+        def align(self, **kwargs: object) -> object:
+            raise errors.ToolVersionError("minimap2 2.0 too old")
+
+    monkeypatch.setattr(gseek_engine, "_gseek", lambda: OldTool())
+    with pytest.raises(DependencyError) as excinfo:
+        list(
+            iter_paf_gseek(
+                [(tmp_path / "r.fq", None)], _database(tmp_path), read_type="sr", threads=1
+            )
+        )
+    assert excinfo.value.code == "MISSING_DEPENDENCY"
+    assert excinfo.value.context["binary"] == "minimap2"

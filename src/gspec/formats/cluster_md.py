@@ -208,12 +208,6 @@ def _phenotypes_lines(report: ClusterReport) -> list[str]:
     ]
 
 
-def _summary_row_v2(report: ClusterReport, document: TypingDocument) -> tuple[str, ...]:
-    """One file's /2 summary row: the exact /2 TSV cells (compose schemes
-    first, then each scheme's call + winner evidence)."""
-    return tuple(cluster2_row_cells(report, document, nopath=False))
-
-
 def cluster2_md_head(params: ClusterParams, *, now: datetime) -> str:
     """The /2 STATIC frontmatter + title chunk — same telemetry as the /1
     head with the gspec.cluster/2 schema tag."""
@@ -227,7 +221,12 @@ def cluster2_md_file_chunk(report: ClusterReport, document: TypingDocument) -> s
     document order, then the best locus's gene table (or the no-locus
     note — the phenotypes lines still render)."""
     lines: list[str] = [f"## `{report.file}`", ""]
-    lines.extend(md_table(cluster2_columns(document), [_summary_row_v2(report, document)]))
+    lines.extend(
+        md_table(
+            cluster2_columns(document),
+            [cluster2_row_cells(report, document, nopath=False)],
+        )
+    )
     lines.append("")
     lines.extend(_phenotypes_lines(report))
     lines.append("")

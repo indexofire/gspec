@@ -4,7 +4,12 @@ from pathlib import Path
 
 from gspec.align.mash import SKETCH_FILENAME
 from gspec.composite.calls import Call
-from gspec.composite.stages import cache_path, inputs_digest
+from gspec.composite.stages import (
+    cache_path,
+    database_fingerprint,
+    inputs_digest,
+    write_cache_text,
+)
 from gspec.db import core as db
 from gspec.engines import OutputFormat
 from gspec.errors import InputError
@@ -36,7 +41,9 @@ def screen_gene_table(
     key = (
         f"{database.name}-{params.minid:g}-{params.mincov:g}"
         f"-{params.coverage}-{params.dedup}-{params.min_aligned_len}"
-        f"-{'m' if params.merge_fragments else 'n'}-{prescreen}-{inputs_digest(paths)}"
+        f"-{'m' if params.merge_fragments else 'n'}-{'s' if params.allele_sketch else 'n'}"
+        f"-{params.blast_task}-{params.blast_word_size}-{prescreen}"
+        f"-{database_fingerprint(database)}-{inputs_digest(paths)}"
     )
     if cache_dir is not None:
         cached = cache_path(cache_dir, key, "tsv")
@@ -60,19 +67,22 @@ def screen_gene_table(
         coverage=params.coverage,
         dedup=params.dedup,
         min_aligned_len=params.min_aligned_len,
+        allele_sketch=params.allele_sketch,
+        blast_task=params.blast_task,
+        blast_word_size=params.blast_word_size,
         database=database,
     )
     if cache_dir is not None:
-        cache_path(cache_dir, key, "tsv").write_text(text, encoding="utf-8")
+        write_cache_text(cache_path(cache_dir, key, "tsv"), text)
     return text
 
 
-def gene_calls(
+def evaluate_gene_table(
     table_text: str,
     document: TypingDocument,
-    scheme: str,
-) -> dict[str, Call]:
-    """Per-file designation of the gene-path table under one scheme.
+) -> dict[str, dict[str, Call]]:
+    """Every file's calls for every scheme: parse the table and evaluate the
+    typing document once, shared by all stages that name the same database.
 
     A stage that found nothing is not an error: the composite must fall
     through to the next stage (amplicon fallback, or the document's fallback)
@@ -84,16 +94,26 @@ def gene_calls(
         if exc.code == "TYPING_NO_DATA":
             return {}
         raise
-    calls: dict[str, Call] = {}
+    evaluated: dict[str, dict[str, Call]] = {}
     for entry in table.files:
-        evaluated = evaluate_gene_calls(entry.calls, document)
-        call = evaluated.get(scheme)
-        if call is None:
-            continue
-        calls[entry.file] = Call(
-            phenotype=call.phenotype,
-            score=call.score if call.phenotype is not None else 0.0,
-            confidence=call.confidence,
-            scheme=scheme,
-        )
-    return calls
+        phenotypes = evaluate_gene_calls(entry.calls, document)
+        evaluated[entry.file] = {
+            scheme: Call(
+                phenotype=call.phenotype,
+                score=call.score if call.phenotype is not None else 0.0,
+                confidence=call.confidence,
+                scheme=scheme,
+            )
+            for scheme, call in phenotypes.items()
+        }
+    return evaluated
+
+
+def gene_calls(
+    table_text: str,
+    document: TypingDocument,
+    scheme: str,
+) -> dict[str, Call]:
+    """Per-file designation of the gene-path table under one scheme."""
+    evaluated = evaluate_gene_table(table_text, document)
+    return {file: calls[scheme] for file, calls in evaluated.items() if scheme in calls}

@@ -87,6 +87,34 @@ def iter_fasta(path: Path) -> Iterator[FastaRecord]:
         ) from exc
 
 
+def contigs_from_fasta_text(text: str) -> dict[str, str]:
+    """Parse normalized FASTA text into ``{first-token id: sequence}``.
+
+    The in-memory twin of ``iter_fasta`` used for annotations on a query that
+    was already normalized once (GenBank/EMBL/FASTQ inputs included), so the
+    same bytes feed alignment and every whole-genome sidecar without re-reading
+    the source file. A repeated id keeps the last sequence, as a dict did in
+    the former per-annotation comprehensions."""
+    contigs: dict[str, str] = {}
+    current: str | None = None
+    chunks: list[str] = []
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if line.startswith(">"):
+            if current is not None:
+                contigs[current] = "".join(chunks)
+            parts = line[1:].strip().split(maxsplit=1)
+            current = parts[0] if parts else ""
+            chunks = []
+        elif current is not None:
+            chunks.append(line)
+    if current is not None:
+        contigs[current] = "".join(chunks)
+    return contigs
+
+
 def iter_fasta_headers(path: Path) -> Iterator[tuple[str, str]]:
     """Stream (id, description) pairs from FASTA headers only.
 

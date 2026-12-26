@@ -111,6 +111,42 @@ def test_tsv_appends_depth_ratio_in_relative_mode() -> None:
     assert line.rstrip("\n").split("\t")[-2:] == ["99.00", "40.00"]
 
 
+def test_reads2_markdown_frontmatter_carries_active_depth_gates() -> None:
+    from datetime import UTC, datetime
+
+    from gspec.formats.md import reads_md_preamble, render_reads2_markdown
+    from gspec.screening.reads import ReadsParams
+
+    report = ReadsReport(
+        reads=("sample",),
+        genes=(
+            GeneCoverage(
+                database="db",
+                gene="geneA",
+                accession="ACC",
+                function="RES",
+                product="product",
+                tlen=100,
+                breadth_pct=100.0,
+                mean_depth=12.0,
+                reads_mapped=6,
+                present=True,
+                mean_identity_pct=99.0,
+                relative_depth_pct=40.0,
+            ),
+        ),
+    )
+    params = ReadsParams(db="db", min_depth=2.0, min_relative_depth=0.20, relative_to="lpxA")
+    now = datetime(2026, 10, 29, tzinfo=UTC)
+    for text in (
+        render_reads2_markdown([report], params, now=now),
+        reads_md_preamble(params, now=now, reads2=True),
+    ):
+        assert "min_depth: 2.0" in text
+        assert "min_relative_depth: 0.2" in text
+        assert "relative_to: lpxA" in text
+
+
 def test_reads2_json_carries_relative_depth_when_active() -> None:
     from datetime import UTC, datetime
 
@@ -179,3 +215,32 @@ def test_min_depth_only_emits_reads2_and_serializes_min_depth() -> None:
     assert '"min_depth": 5.0' in text
     assert '"min_relative_depth"' not in text
     assert '"relative_to"' not in text
+
+
+def test_tsv_header_and_row_widths_match_without_identity_column() -> None:
+    """relative=True without reads2 keeps DEPTH_RATIO in both header and row
+    (no phantom IDENTITY% column, same cell count)."""
+    report = ReadsReport(
+        reads=("sample",),
+        genes=(
+            GeneCoverage(
+                database="db",
+                gene="geneA",
+                accession="ACC",
+                function="RES",
+                product="product",
+                tlen=100,
+                breadth_pct=100.0,
+                mean_depth=12.0,
+                reads_mapped=6,
+                present=True,
+                mean_identity_pct=99.0,
+                relative_depth_pct=40.0,
+            ),
+        ),
+    )
+    header = reads_tsv_preamble(reads2=False, relative=True).rstrip("\n")
+    row = reads_tsv_chunk(report, reads2=False, relative=True).rstrip("\n")
+    assert "IDENTITY%" not in header
+    assert header.endswith("\tDEPTH_RATIO")
+    assert len(header.split("\t")) == len(row.split("\t"))

@@ -371,6 +371,10 @@ def test_screen_auto_materializes_on_fresh_empty_datadir(tmp_path: Path) -> None
     assert manifest.n_records == 16
     assert manifest.source == "bundled"
     assert manifest.typing_schema == "gspec.typing/2"
+    bundled = find_bundled("eco_dec")
+    assert bundled is not None
+    assert manifest.license == (bundled.metadata.license or None)
+    assert manifest.note == (bundled.metadata.note or None)
     assert (db_dir / "typing.json").is_file()
     assert (db_dir / "sequences.nin").is_file()
     floors = json.loads((db_dir / "floors.json").read_text(encoding="utf-8"))

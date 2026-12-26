@@ -38,6 +38,7 @@ fetch-on-demand instead of inflating the ceiling.
 """
 
 import shutil
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
@@ -51,6 +52,7 @@ from gspec.db.info_models import DbGuidance
 from gspec.db.sketch_library import materialize_library
 from gspec.errors import DatabaseError
 from gspec.fasta import iter_fasta
+from gspec.filecache import Stamp, path_stamp
 from gspec.paths import BUNDLED_ROOT
 from gspec.proctools import note
 
@@ -194,15 +196,31 @@ def bundled_databases() -> list[BundledDatabase]:
     materialize; typed error, no silent degradation) or ``composite.json``
     for a composite recipe. A gene bundle that declares a ``sketch_library``
     must ship the library's ``mash.json`` too (its files are checked as the
-    library is unpacked). Malformed metadata propagates, and a wheel without
-    the data dir lists nothing."""
+    library is unpacked).
+
+    Parsed metadata is cached by the root's immediate child snapshot
+    (``bundled.json`` + directory freshness stamps), so repeated
+    ``find_bundled``/``db list``/composite materialization calls do not
+    re-read all 20 JSON files; malformed metadata still raises and is never
+    cached. A wheel without the data dir lists nothing."""
     if not BUNDLED_ROOT.is_dir():
         return []
-    databases: list[BundledDatabase] = []
+    snapshot: list[tuple[str, Stamp | None, Stamp | None]] = []
     for child in sorted(BUNDLED_ROOT.iterdir()):
         metadata_path = child / "bundled.json"
-        if not (child.is_dir() and metadata_path.is_file()):
-            continue
+        if child.is_dir() and metadata_path.is_file():
+            snapshot.append((str(child), path_stamp(metadata_path), path_stamp(child)))
+    return list(_bundled_databases_cached(tuple(snapshot)))
+
+
+@lru_cache(maxsize=8)
+def _bundled_databases_cached(
+    snapshot: tuple[tuple[str, Stamp | None, Stamp | None], ...],
+) -> tuple[BundledDatabase, ...]:
+    databases: list[BundledDatabase] = []
+    for child_name, _metadata_stamp, _dir_stamp in snapshot:
+        child = Path(child_name)
+        metadata_path = child / "bundled.json"
         try:
             metadata = BundledMetadata.model_validate_json(
                 metadata_path.read_text(encoding="utf-8")
@@ -241,7 +259,7 @@ def bundled_databases() -> list[BundledDatabase]:
                 context={"db": metadata.name, "library": metadata.sketch_library},
             )
         databases.append(BundledDatabase(metadata=metadata, path=child))
-    return databases
+    return tuple(databases)
 
 
 def bundled_names() -> list[str]:
@@ -317,11 +335,17 @@ def materialize_bundled(
             f"materializing bundled composite {name}"
             f" ({len(document.stages)} stages) into {datadir}",
         )
+        from gspec.paths import manifest_path
+
+        destination = paths.datadir_path(datadir) / document.name
         build_composite(
             document_path,
             datadir,
             check_panels=dependencies,
             source_kind="bundled",
+            # A partial directory without a certifying manifest is repaired;
+            # an existing published database still refuses overwrite.
+            force=destination.exists() and not manifest_path(destination).is_file(),
         )
         return
     if bundled.metadata.kind == "cluster":
@@ -329,6 +353,32 @@ def materialize_bundled(
         return
     n_records = sum(1 for _ in iter_fasta(bundled.sequences_path))
     note(quiet, f"materializing bundled database {name} ({n_records} records) into {datadir}")
+
+    def stage_extra(build_dir: Path) -> None:
+        """Every sidecar/library/k-mer write happens in the build transaction,
+        so an interrupted materialization never publishes a manifest without
+        its companions."""
+        if bundled.markers_path is not None:
+            shutil.copyfile(bundled.markers_path, build_dir / "markers.json")
+        if bundled.snp_path is not None:
+            shutil.copyfile(bundled.snp_path, build_dir / "snp.json")
+        if bundled.serotype_path is not None:
+            shutil.copyfile(bundled.serotype_path, build_dir / "serotype.json")
+        if bundled.subspecies_path is not None:
+            shutil.copyfile(bundled.subspecies_path, build_dir / "subspecies_kmers.json")
+        if bundled.sketch_library_path is not None:
+            # The library rides the bundle gzipped; it is unpacked into the database
+            # directory and declared by a relative mash.json, so the datadir moves.
+            materialize_library(bundled.sketch_library_path, build_dir)
+        if bundled.kmer_path is not None:
+            # The substrate ships as data + a JSON document; the sets themselves are
+            # computed here so the bundle does not carry the packed arrays.
+            from gspec.cluster.kmerdb import materialize_kmer_sets, read_kmerdb_document
+
+            document = read_kmerdb_document(bundled.kmer_path)
+            # materialize_kmer_sets rewrites kmer.json with each set's n.
+            materialize_kmer_sets(build_dir, document, build_dir / "sequences")
+
     perform_build(
         name,
         bundled.sequences_path,
@@ -343,28 +393,10 @@ def materialize_bundled(
         floors=bundled.floors_path,
         screen=bundled.screen_path,
         source="bundled",
+        content_license=bundled.metadata.license,
+        content_note=bundled.metadata.note,
+        stage_extra=stage_extra,
     )
-    if bundled.markers_path is not None:
-        shutil.copyfile(bundled.markers_path, datadir / name / "markers.json")
-    if bundled.snp_path is not None:
-        shutil.copyfile(bundled.snp_path, datadir / name / "snp.json")
-    if bundled.serotype_path is not None:
-        shutil.copyfile(bundled.serotype_path, datadir / name / "serotype.json")
-    if bundled.subspecies_path is not None:
-        shutil.copyfile(bundled.subspecies_path, datadir / name / "subspecies_kmers.json")
-    if bundled.sketch_library_path is not None:
-        # The library rides the bundle gzipped; it is unpacked into the database
-        # directory and declared by a relative mash.json, so the datadir moves.
-        materialize_library(bundled.sketch_library_path, datadir / name)
-    if bundled.kmer_path is not None:
-        # The substrate ships as data + a JSON document; the sets themselves are
-        # computed here so the bundle does not carry the packed arrays.
-        from gspec.cluster.kmerdb import KmerDbDocument, materialize_kmer_sets
-
-        built = datadir / name
-        document = KmerDbDocument.model_validate_json(bundled.kmer_path.read_text(encoding="utf-8"))
-        # materialize_kmer_sets rewrites kmer.json with each set's n.
-        materialize_kmer_sets(built, document, built / "sequences")
 
 
 def resolve_screen_datadir(cli_value: Path | None, db_name: str) -> Path:

@@ -8,11 +8,10 @@ then rebuild the index for every discovered database. The returned
 emitted by ``db setup --json``.
 """
 
-import os
 import shutil
-import tempfile
 from collections.abc import Sequence
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -21,7 +20,7 @@ from gspec import paths
 from gspec.db import core as db
 from gspec.db.bundled import bundled_names, materialize_bundled
 from gspec.db.core import validate_database_name
-from gspec.db.txn import TXN_PREFIX
+from gspec.db.txn import staged_database
 from gspec.errors import DatabaseError, UsageError
 from gspec.paths import manifest_path
 from gspec.proctools import note
@@ -64,24 +63,26 @@ def refresh_bundled(name: str, root: Path, *, quiet: bool = False) -> None:
     """
     root = root.resolve()
     target = root / name
-    staging = Path(tempfile.mkdtemp(prefix=f"{TXN_PREFIX}refresh.{name}.", dir=root))
-    backup = root / f"{TXN_PREFIX}backup.{name}.{os.getpid()}"
     note(quiet, f"refreshing bundled database {name} from the wheel")
-    try:
-        # The composite's panels already live in the real datadir; only the
-        # composite directory itself is being replaced.
-        materialize_bundled(name, staging, quiet=quiet, dependencies=False)
-        if target.exists():
-            os.replace(target, backup)
-        os.replace(staging / name, target)
-    except BaseException:
-        if backup.exists() and not target.exists():
-            os.replace(backup, target)
-        raise
-    else:
-        shutil.rmtree(backup, ignore_errors=True)
-    finally:
-        shutil.rmtree(staging, ignore_errors=True)
+    # Stage through the shared per-database lock + atomic publish: a failed
+    # refresh leaves the installed bundle untouched, and concurrent setup/
+    # screen writers serialize on the same lock.
+    # The composite's panels already live in the real datadir; only the
+    # composite directory itself is being replaced. Materialize into a
+    # scratch datadir, then move the completed directory into staging.
+    with (
+        staged_database(target) as build_dir,
+        TemporaryDirectory(dir=target.parent, prefix=".gspec-refresh.") as tmp,
+    ):
+        scratch = Path(tmp)
+        materialize_bundled(name, scratch, quiet=quiet, dependencies=False)
+        completed = scratch / name
+        for child in completed.iterdir():
+            destination = build_dir / child.name
+            if child.is_dir():
+                shutil.copytree(child, destination)
+            else:
+                shutil.copy2(child, destination)
 
 
 def perform_setup(
@@ -127,7 +128,12 @@ def perform_setup(
                 elif refresh:
                     refresh_bundled(bundled_name, root, quiet=quiet)
                     refreshed.append(bundled_name)
-        infos = db.list_databases(root, reindex=True, debug=debug)
+        fresh = frozenset(materialized) | frozenset(refreshed)
+        infos = (
+            db.list_databases(root, reindex=True, debug=debug, skip_reindex=fresh)
+            if fresh
+            else db.list_databases(root, reindex=True, debug=debug)
+        )
     else:
         # Deduplicate while preserving the caller's order; validate every
         # name before any write so a typo cannot leave a partial setup.
@@ -185,7 +191,18 @@ def perform_setup(
                 code="DATABASE_NOT_FOUND",
                 context={"db": name, "datadir": str(root)},
             )
-        infos = db.list_databases(root, reindex=True, debug=debug, names=frozenset(selected))
+        fresh = frozenset(materialized) | frozenset(refreshed) | frozenset(fetched)
+        infos = (
+            db.list_databases(
+                root,
+                reindex=True,
+                debug=debug,
+                names=frozenset(selected),
+                skip_reindex=fresh,
+            )
+            if fresh
+            else db.list_databases(root, reindex=True, debug=debug, names=frozenset(selected))
+        )
         indexed = {info.name for info in infos}
         # Composites have no sequence panel to index: their stages are
         # screened individually, so they are complete once installed.

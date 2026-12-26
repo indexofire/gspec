@@ -11,16 +11,23 @@ split into chunks of ``CHUNK_GENOMES``; each chunk is one aligner invocation,
 and chunk results are reassembled in input order.
 """
 
+import sys
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Literal
 
-from gspec.align.blast import report_from_rows
+from gspec.align.blast import (
+    filter_blast_rows,
+    normalize_query,
+    report_from_rows,
+)
 from gspec.align.gseek import batch_supported, run_blast_many_gseek
 from gspec.align.mash import SketchLibrary
 from gspec.db import core as db
 from gspec.errors import GspecError, InputError
+from gspec.fasta import contigs_from_fasta_text
 from gspec.progress import map_processes
 from gspec.report import Report, ScreeningParams
 from gspec.screening import whole_genome
@@ -62,14 +69,26 @@ class ChunkTask:
 
 
 def screen_chunk(task: ChunkTask) -> list[Report]:
-    """Screen one chunk: align, fold, annotate — all in the worker."""
-    groups = run_blast_many_gseek(
-        list(task.chunk),
-        task.database,
-        task.params,
-        dbtype=task.dbtype,
-        debug=task.debug,
-    )
+    """Screen one chunk: normalize, align, filter, fold, annotate — in the worker."""
+    texts: list[str] = []
+    with TemporaryDirectory(prefix="gspec-batch-") as scratch_name:
+        scratch = Path(scratch_name)
+        normalized: list[Path] = []
+        for index, path in enumerate(task.chunk):
+            fasta_text, fmt = normalize_query(path)
+            if task.debug:
+                sys.stderr.write(f"gspec: normalize: {path} ({fmt.value})\n")
+            texts.append(fasta_text)
+            target = scratch / f"query-{index}.fa"
+            target.write_text(fasta_text, encoding="utf-8")
+            normalized.append(target)
+        groups = run_blast_many_gseek(
+            normalized,
+            task.database,
+            task.params,
+            dbtype=task.dbtype,
+            debug=task.debug,
+        )
     if groups is None:
         raise GspecError(
             "gseek lost its batch API between the check and the call",
@@ -78,22 +97,33 @@ def screen_chunk(task: ChunkTask) -> list[Report]:
         )
     reports = [
         report_from_rows(
-            rows,
+            filter_blast_rows(
+                rows,
+                task.params,
+                dbtype=task.dbtype,
+                compat_abricate=task.compat_abricate,
+            ),
             path,
             task.database,
             task.params,
             merge_fragments=task.merge_fragments,
             compat_abricate=task.compat_abricate,
+            contigs=contigs_from_fasta_text(text),
         )
-        for path, rows in zip(task.chunk, groups, strict=True)
+        for path, rows, text in zip(task.chunk, groups, texts, strict=True)
     ]
     if task.compat_abricate:
         return reports
     return [
         whole_genome.annotate(
-            report, task.database, task.library, neighbours=task.neighbours, threads=task.threads
+            report,
+            task.database,
+            task.library,
+            neighbours=task.neighbours,
+            threads=task.threads,
+            fasta_text=text,
         )
-        for report in reports
+        for report, text in zip(reports, texts, strict=True)
     ]
 
 

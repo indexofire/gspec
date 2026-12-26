@@ -408,7 +408,7 @@ sequences.nto
 序列原样存储，不做提供商风格的归一化：这是你策展的事实，manifest 以
 `source_urls: ["local"]` 为构建背书。
 
-## 来源与许可元数据（强制）
+## 来源与许可元数据（强制） {#provenance-and-license-metadata-mandatory}
 
 每个自定义数据库**必须**在 manifest（`gspec-manifest.json`）中写明来源信息，使
 `gspec db info -d NAME` 能直接看到内容出处。无例外：

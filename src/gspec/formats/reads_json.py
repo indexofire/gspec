@@ -142,7 +142,16 @@ def render_reads_json(reports: Iterable[ReadsReport], params: ReadsParams, *, no
 def _gene_coverage2_document(gene: GeneCoverage) -> GeneCoverage2Document:
     """The reads/2 gene block: the shared reads/1 fields plus the /2 extras."""
     return GeneCoverage2Document(
-        **_gene_coverage_document(gene).model_dump(),
+        gene=gene.gene,
+        database=gene.database,
+        accession=gene.accession,
+        product=gene.product,
+        resistance=gene.function,
+        tlen=gene.tlen,
+        breadth_pct=round(gene.breadth_pct, 2),
+        mean_depth=round(gene.mean_depth, 2),
+        reads_mapped=gene.reads_mapped,
+        present=gene.present,
         mean_identity_pct=round(gene.mean_identity_pct, 2),
         relative_depth_pct=(
             None if gene.relative_depth_pct is None else round(gene.relative_depth_pct, 2)

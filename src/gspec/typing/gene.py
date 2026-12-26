@@ -48,7 +48,7 @@ from gspec.typing.rules import (
 def _unsupported_rule(rule: ClusterMatchRule | LearnedLinearRule) -> DatabaseError:
     return DatabaseError(
         f"typing rule {rule.phenotype!r} ({rule.model}) cannot evaluate against a gene database"
-        " (gene databases support weighted_genes and exact_set rules only)",
+        " (gene databases support weighted_genes, exact_set and best_hit rules only)",
         code="TYPING_MALFORMED",
         context={"rule": rule.phenotype, "model": rule.model},
     )
@@ -91,7 +91,7 @@ def validate_gene_typing(document: TypingDocument, genes: frozenset[str]) -> Non
 
 def score_gene_scheme(scheme: TypingScheme, calls: dict[str, GeneCall]) -> list[ScoredRule]:
     """Every rule of one scheme scored against the gene calls (the gene-path
-    twin of typing_engine.score_rules; cluster_match/learned_linear rules
+    twin of typing.engine.score_rules; cluster_match/learned_linear rules
     cannot score here and fail TYPING_MALFORMED)."""
     scored: list[ScoredRule] = []
     for rule in scheme.rules:

@@ -21,7 +21,7 @@ same convention as the gmlst cgMLST prefilter. Counting is a single
 streaming pass; query codes are counted once per file and intersected with
 each declared set (sets are small: hundreds to a few thousand members).
 
-FASTQ support (P2): ``count_fastq_kmers`` reads Illumina/PacBio/ONT reads
+FASTQ support: ``count_fastq_kmers`` reads Illumina/PacBio/ONT reads
 directly — no assembly needed. Per-locus containment (fraction of the
 locus's full k-mer set present in the reads) provides the coverage/identity
 evidence for the k-mer-only screening path; the mash-style identity
@@ -32,16 +32,16 @@ call while ``key_kmers`` delivers SNP-level resolution.
 from __future__ import annotations
 
 import struct
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
 from gspec.errors import DatabaseError
 from gspec.filecache import path_stamp
-from gspec.jsonio import read_json_optional
+from gspec.jsonio import read_json, read_json_optional
 
 _BASE_INDEX = {"A": 0, "C": 1, "G": 2, "T": 3}
 _BASE_CODES = {
@@ -154,12 +154,12 @@ class KmerDbDocument(BaseModel, frozen=True):
     k: int = Field(ge=1, le=31)
     sets: dict[str, KmerSetSpec] = Field(default_factory=dict)
 
-    @field_validator("schema_name")
-    @classmethod
-    def _schema(cls, value: str) -> str:
-        if value != "gspec.kmerdb/1":
-            raise ValueError(f"unsupported kmerdb schema: {value}")
-        return value
+
+def read_kmerdb_document(path: Path) -> KmerDbDocument:
+    """Read and validate one explicit kmer document (a ``kmer.json`` path or
+    committed asset). Malformed JSON/fields are the typed KMERDB_MALFORMED
+    database error, never a raw pydantic/JSON parser leak."""
+    return read_json(KmerDbDocument, path, code="KMERDB_MALFORMED", noun="kmer sidecar")
 
 
 def read_kmerdb(db_dir: Path) -> KmerDbDocument | None:
@@ -212,17 +212,23 @@ def materialize_kmer_sets(db_dir: Path, document: KmerDbDocument, sequences: Pat
     kmers_dir = db_dir / "kmers"
     kmers_dir.mkdir(parents=True, exist_ok=True)
     cache: dict[str, set[int]] = {}
+
+    def kmers_of(locus_id: str) -> set[int]:
+        cached = cache.get(locus_id)
+        if cached is None:
+            cached = count_sequence_kmers(loci[locus_id], document.k)
+            cache[locus_id] = cached
+        return cached
+
     sized: dict[str, KmerSetSpec] = {}
     for name, spec in document.sets.items():
-        anchor = cache.setdefault(spec.of, count_sequence_kmers(loci[spec.of], document.k))
-        codes = set(anchor)
+        codes = set(kmers_of(spec.of))
         for other in spec.against:
-            codes -= cache.setdefault(other, count_sequence_kmers(loci[other], document.k))
+            codes -= kmers_of(other)
         (kmers_dir / f"{name}.u64").write_bytes(_pack(codes))
         sized[name] = KmerSetSpec(of=spec.of, against=spec.against, n=len(codes))
-    for locus_id, sequence in loci.items():
-        full = cache.setdefault(locus_id, count_sequence_kmers(sequence, document.k))
-        (kmers_dir / f"{locus_id}.full.u64").write_bytes(_pack(full))
+    for locus_id in loci:
+        (kmers_dir / f"{locus_id}.full.u64").write_bytes(_pack(kmers_of(locus_id)))
     updated = KmerDbDocument(k=document.k, sets=sized)
     (db_dir / "kmer.json").write_text(
         updated.model_dump_json(indent=1, by_alias=True), encoding="utf-8"
@@ -245,16 +251,43 @@ def load_kmer_set(db_dir: Path, name: str) -> frozenset[int]:
 
 @lru_cache(maxsize=256)
 def _load_kmer_set_cached(path: str, _mtime_ns: int, _size: int, _ctime_ns: int) -> frozenset[int]:
-    raw = Path(path).read_bytes()
-    return frozenset(struct.unpack(f"<{len(raw) // 8}Q", raw))
+    try:
+        raw = Path(path).read_bytes()
+    except OSError as exc:
+        raise DatabaseError(
+            f"cannot read kmer set {path}: {exc}",
+            code="KMERDB_MALFORMED",
+            context={"file": path},
+        ) from exc
+    if len(raw) % 8:
+        raise DatabaseError(
+            f"corrupt kmer set {path}: size {len(raw)} is not a multiple of 8 bytes",
+            code="KMERDB_MALFORMED",
+            context={"file": path, "size": str(len(raw))},
+        )
+    count = len(raw) // 8
+    try:
+        return frozenset(struct.unpack(f"<{count}Q", raw))
+    except struct.error as exc:
+        raise DatabaseError(
+            f"corrupt kmer set {path}: {exc}",
+            code="KMERDB_MALFORMED",
+            context={"file": path},
+        ) from exc
 
 
 def set_hit_fraction(query: set[int], reference: frozenset[int]) -> float:
     """|query ∩ reference| / |reference| — the fraction of the declared
-    set the query carries. An empty declared set scores 0.0."""
-    if not reference:
+    set the query carries. An empty declared set or empty query scores 0.0."""
+    if not query or not reference:
         return 0.0
-    return sum(1 for code in reference if code in query) / len(reference)
+    smaller, larger = (query, reference) if len(query) <= len(reference) else (reference, query)
+    return sum(1 for code in smaller if code in larger) / len(reference)
+
+
+def set_fractions(query: set[int], db_dir: Path, names: Iterable[str]) -> dict[str, float]:
+    """Hit fraction for each named materialized set, loading each set once."""
+    return {name: set_hit_fraction(query, load_kmer_set(db_dir, name)) for name in names}
 
 
 def locus_containment(query: set[int], db_dir: Path, locus_id: str) -> float:
@@ -277,5 +310,7 @@ __all__ = [
     "locus_containment",
     "materialize_kmer_sets",
     "read_kmerdb",
+    "read_kmerdb_document",
+    "set_fractions",
     "set_hit_fraction",
 ]

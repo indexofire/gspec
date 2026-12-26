@@ -20,7 +20,7 @@ artifact is written, so a malformed spec leaves no half-built database.
 import os
 import shutil
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -255,6 +255,7 @@ def build_cluster_database(
     content_license: str = "",
     content_note: str = "",
     source: Literal["bundled"] | None = None,
+    stage_extra: Callable[[Path], None] | None = None,
 ) -> Manifest:
     """Build every cluster-db artifact in ``db_dir`` (manifest written LAST):
     locus FASTA -> features.json -> self-check -> optional typing copy ->
@@ -283,6 +284,8 @@ def build_cluster_database(
     sha256 = sha256_file(sequences_path)
     make_blast_db(sequences_path, name, dbtype="nucl", debug=debug)
     note(quiet, "BLAST index built (nucl)")
+    if stage_extra is not None:
+        stage_extra(db_dir)
     manifest = Manifest(
         name=name,
         source_urls=tuple(source_urls),
@@ -362,16 +365,32 @@ def perform_cluster_build(
     and materializes its sets from the built locus FASTA."""
     loci = parse_cluster_input(fasta)
     typing_schema = ""
+    typing_document: TypingDocument | None = None
     if typing is not None:
-        document = read_typing_document(typing)
-        if uses_cluster_v2(document):
+        typing_document = read_typing_document(typing)
+        if uses_cluster_v2(typing_document):
             loci = resolve_gene_ids(loci)
-        validate_references(document, FeaturesDocument(loci=tuple(item.features for item in loci)))
+        validate_references(
+            typing_document,
+            FeaturesDocument(loci=tuple(item.features for item in loci)),
+        )
         typing_schema = typing_schema_of(typing)
-        if kmer_db is not None:
-            _validate_kmer_references(document, kmer_db, loci)
+    kmer_document = None
+    if kmer_db is not None:
+        from gspec.cluster.kmerdb import read_kmerdb_document
+
+        kmer_document = read_kmerdb_document(kmer_db)
+    if typing_document is not None:
+        validate_kmer_references(typing_document, kmer_document, loci)
+
+    def stage_kmerdb(staged: Path) -> None:
+        if kmer_document is not None:
+            from gspec.cluster.kmerdb import materialize_kmer_sets
+
+            materialize_kmer_sets(staged, kmer_document, staged / "sequences")
+
     db_dir.mkdir(parents=True, exist_ok=True)
-    manifest = build_cluster_database(
+    return build_cluster_database(
         db_dir,
         name=name,
         loci=loci,
@@ -380,32 +399,48 @@ def perform_cluster_build(
         fetched_at=utc_timestamp(datetime.now(UTC)),
         typing_schema=typing_schema,
         quiet=quiet,
+        stage_extra=stage_kmerdb,
     )
-    if kmer_db is not None:
-        from gspec.cluster.kmerdb import KmerDbDocument, materialize_kmer_sets
-
-        document_k = KmerDbDocument.model_validate_json(kmer_db.read_text(encoding="utf-8"))
-        materialize_kmer_sets(db_dir, document_k, db_dir / "sequences")
-    return manifest
 
 
-def _validate_kmer_references(
-    document: TypingDocument, kmer_db: Path, loci: Sequence[LocusSequence]
-) -> None:
-    """Every ``key_kmers.set`` in the typing document must be declared in
-    the kmerdb sidecar (TYPING_UNKNOWN_KMERSET at build time, the
-    unknown-gene precedent)."""
-    from gspec.cluster.kmerdb import KmerDbDocument
-
-    kmer_document = KmerDbDocument.model_validate_json(kmer_db.read_text(encoding="utf-8"))
-    known = set(kmer_document.sets)
-    locus_ids = {item.features.id for item in loci}
-    referenced = {
+def referenced_kmer_sets(document: TypingDocument) -> set[str]:
+    """Every ``key_kmers.set`` a typing document references."""
+    return {
         rule.key_kmers.set
         for scheme in document.schemes
         for rule in scheme.rules
         if isinstance(rule, ClusterMatchRule) and rule.key_kmers is not None
     }
+
+
+def validate_kmer_references(
+    document: TypingDocument,
+    kmer_document: object | None,
+    loci: Sequence[LocusSequence],
+) -> None:
+    """Every ``key_kmers.set`` in the typing document must be declared in
+    the kmerdb sidecar (TYPING_UNKNOWN_KMERSET at build time, the
+    unknown-gene precedent). ``kmer_document`` is the typed document or None
+    when the build carries no k-mer substrate."""
+    from gspec.cluster.kmerdb import KmerDbDocument
+
+    referenced = referenced_kmer_sets(document)
+    if kmer_document is None:
+        if referenced:
+            raise DatabaseError(
+                f"typing rules reference undeclared kmer sets: {sorted(referenced)}",
+                code="TYPING_UNKNOWN_KMERSET",
+                context={"sets": ", ".join(sorted(referenced))},
+            )
+        return
+    if not isinstance(kmer_document, KmerDbDocument):
+        raise DatabaseError(
+            "kmer document must be a KmerDbDocument",
+            code="KMERDB_MALFORMED",
+            context={"type": type(kmer_document).__name__},
+        )
+    known = set(kmer_document.sets)
+    locus_ids = {item.features.id for item in loci}
     missing_sets = sorted(referenced - known)
     if missing_sets:
         raise DatabaseError(
@@ -424,3 +459,17 @@ def _validate_kmer_references(
             code="KMERDB_UNKNOWN_LOCUS",
             context={"sets": ", ".join(stray)},
         )
+
+
+def validate_cluster_kmer_sidecar(
+    build_dir: Path, document: TypingDocument | None, loci: Sequence[LocusSequence]
+) -> None:
+    """Validate a staged cluster build's finalize-generated ``kmer.json`` (or
+    absence) against the typing document and built loci."""
+    if document is None:
+        return
+    from gspec.cluster.kmerdb import read_kmerdb_document
+
+    kmer_path = build_dir / "kmer.json"
+    kmer_document = read_kmerdb_document(kmer_path) if kmer_path.is_file() else None
+    validate_kmer_references(document, kmer_document, loci)

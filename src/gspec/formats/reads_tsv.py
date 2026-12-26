@@ -49,13 +49,14 @@ def _gene_row(
 def reads_tsv_preamble(*, reads2: bool = False, relative: bool = False, csv: bool = False) -> str:
     """The header chunk (abricate's ``#``-prefixed first line): static,
     knowable before sample 1, so a streaming caller emits it first."""
-    cells = (
-        _READS3_HEADER_CELLS
-        if relative
-        else _READS2_HEADER_CELLS
-        if reads2
-        else _READS_HEADER_CELLS
-    )
+    if relative:
+        cells = (
+            (*_READS2_HEADER_CELLS, "DEPTH_RATIO")
+            if reads2
+            else (*_READS_HEADER_CELLS, "DEPTH_RATIO")
+        )
+    else:
+        cells = _READS2_HEADER_CELLS if reads2 else _READS_HEADER_CELLS
     return delimited_line(cells, as_csv=csv)
 
 

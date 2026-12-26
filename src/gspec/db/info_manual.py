@@ -77,6 +77,11 @@ def _synopsis(document: DbInfoDocument) -> tuple[str, ...]:
             f"gspec screen -d {document.name} [FILE]...",
             f"gspec db info -d {document.name}",
         )
+    if document.kind == "composite":
+        return (
+            f"gspec screen -d {document.name} [FILE]... --format json",
+            f"gspec db info -d {document.name}",
+        )
     return (
         f"gspec screen -d {document.name} [FILE]... -o RESULT.tsv",
         "gspec typing RESULT.tsv",
@@ -87,7 +92,13 @@ def _synopsis(document: DbInfoDocument) -> tuple[str, ...]:
 def _status(document: DbInfoDocument) -> str:
     parts = [document.status]
     if document.records is not None:
-        unit = "locus" if document.kind == "cluster" else "record"
+        unit = (
+            "locus"
+            if document.kind == "cluster"
+            else "stage"
+            if document.kind == "composite"
+            else "record"
+        )
         parts.append(f"{document.records} {unit}{'' if document.records == 1 else 's'}")
     parts.append(f"{document.kind} database")
     parts.append(document.dbtype)
@@ -103,6 +114,7 @@ def _provenance(document: DbInfoDocument, width: int) -> list[str]:
 
     add("Vendor", document.vendor)
     add("Licence", document.license)
+    add("Attribution", document.attribution)
     add("Snapshot", document.snapshot)
     add("Typing", document.typing_schema)
     add("Prescreen", document.sketch_library)

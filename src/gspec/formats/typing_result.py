@@ -93,8 +93,8 @@ _ANSI_RESET = "\x1b[24m"
 
 
 def _ansi_formula(formula: str) -> str:
-    """Render ``_n_`` lysogenic notation as ANSI-underlined ``n`` for TTY."""
-    return re.sub(r"_([^_]+)_", _ANSI_UNDERLINE + r"\1" + _ANSI_RESET, formula)
+    """Render numeric ``_n_`` lysogenic notation as ANSI-underlined ``n`` for TTY."""
+    return re.sub(r"_(\d+)_", _ANSI_UNDERLINE + r"\1" + _ANSI_RESET, formula)
 
 
 def typing_row(
@@ -112,7 +112,6 @@ def typing_row(
     notes = _notes(call)
     if tty:
         formula = _ansi_formula(formula) if formula != "-" else formula
-        notes = _ansi_formula(notes)
     return (
         result.file,
         scheme,
@@ -138,11 +137,6 @@ def typing_file_chunk(result: TypingFileResult, *, tty: bool = False) -> str:
         delimited_line(typing_row(result, scheme, call, tty=tty), as_csv=False)
         for scheme, call in result.phenotypes.items()
     )
-
-
-def render_typing_tsv(results: Iterable[TypingFileResult]) -> str:
-    """Render designation results as deterministic TSV."""
-    return typing_tsv_preamble() + "".join(typing_file_chunk(result) for result in results)
 
 
 def render_typing_result_json(

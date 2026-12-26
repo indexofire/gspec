@@ -8,6 +8,7 @@ public surface (``gspec schema`` unknown-name message iterates it).
 """
 
 import json
+from functools import cache
 
 from pydantic import BaseModel
 
@@ -55,8 +56,12 @@ SCHEMA_MODELS: dict[str, type[BaseModel]] = {
 }
 
 
+@cache
 def schema_json(name: str) -> str:
-    """The pretty-printed JSON Schema for one registered document, or USAGE_ERROR."""
+    """The pretty-printed JSON Schema for one registered document, or USAGE_ERROR.
+
+    Cached: MCP ``schema`` calls otherwise rebuild pydantic's JSON schemas on
+    every request even though the registry is static."""
     model = SCHEMA_MODELS.get(name)
     if model is None:
         usage_fail(f"unknown schema name: {name} (choose from: {', '.join(SCHEMA_MODELS)})")

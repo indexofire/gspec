@@ -11,7 +11,7 @@ contig TSV 保持 15 列 abricate 表格形状，同时带有 gspec 自己的行
 
 ## 选项
 
-转写自 `gspec screen --help`（gspec 0.10.0）。标记为 *reads 模式* 的参数只在传入
+转写自 `gspec screen --help`（gspec 0.11.2）。标记为 *reads 模式* 的参数只在传入
 `--r1`/`--r2` 时生效，记录在 [./reads.md](./reads.md)。
 
 每个选项都接受 **短** 列给出的单横线短形式（例如 `--db` 的 `-d`）；长形式仍是规范写法，
@@ -167,7 +167,7 @@ $ gspec screen tests/data/contigs/full.fa --db tinyamr --format json
   "schema": "gspec.report/1",
   "tool": {
     "name": "gspec",
-    "version": "0.10.0"
+    "version": "0.11.2"
   },
   "created_at": "2026-09-19T01:12:04Z",
   "params": {
@@ -459,6 +459,30 @@ g.fna   *         1      1    +       mash__Enteritidis   1-700/1000    =       
 （退出码 5）；文档或标签表读不出来、或指向不存在的文件，是 `SKETCHLIB_MALFORMED` 或 `SKETCHLIB_NOT_FOUND`
 （退出码 4）。
 
+## 复合数据库（`gspec screen -d <composite>`）
+
+**复合数据库**是一类数据库，其 `composite.json` 规划一份分析——多个数据库与方法
+（blastn 面板、minimap2 位点、k-mer 集合、模拟 PCR、mash sketch 库）融合成一次分型
+结果。它不是逐面板筛查：`screen` 看到 `KIND=composite`，拒绝单数据库专用选项并运行
+整份计划：
+
+```console
+$ gspec db build NAME -C scheme.json [--bundle]
+$ gspec screen -d cje_penner -t 16 -j 8 *.fna
+FILE                  PHENOTYPE  TIER  STAGE     SCORE    EVIDENCE
+GCF_000009085.1.fna   HS2        B     marker    1.0000   marker=HS2(1.0000)|…
+$ gspec screen -d cje_penner -f json *.fna
+$ gspec screen -d cje_penner -i 95 *.fna
+gspec.error/1 USAGE_ERROR  --minid apply to database screening; 'cje_penner'
+is a composite database — configure its stages in its own document
+```
+
+与普通数据库的区别：`-t/-j/-n/-p/-o/--format` 适用；`--minid`、`--mincov`、
+`--min-gene-cov`、`--min-gene-id`、`--min-cluster-cov`、`--merge-fragments`、
+`--aligner`、`--detail` 以及 `gspec.screen/2` 证据模型选项**不**适用（每个阶段在
+文档中自带配置）。已安装方案列表见 `gspec db list`，未知名称会在错误中列出可用项。
+文档与阶段类型的细节见[复合数据库](./composites.zh.md)。
+
 ## 基因簇数据库（`kind: cluster`） {#cluster-db}
 
 当 `--db` 指向一个基因簇数据库时（经 [`gspec db build`](./databases.md) 从 GBK/GFF
@@ -480,8 +504,10 @@ cluster 功能引入前逐字节一致。
 
 ### 输入：仅支持 assembly FASTA（不支持 FASTQ） {#cluster-input}
 
-基因簇筛查只接受 **assembly FASTA**。对 cluster 数据库使用 `--r1/--r2` 或
-`--aligner minimap2` 都是用法错误：v1 没有经过校准的 reads 路径。
+基因簇比对只接受 **assembly FASTA**。未携带可选 k-mer 底物的 cluster 数据库会拒绝
+`--r1/--r2` 或 `--aligner minimap2`：v1 没有经过校准的比对 reads 路径；携带
+`kmer.json` 的 cluster 数据库可通过无比对的 k-mer containment 路径处理 `--r1/--r2`
+（见[自定义数据库](./custom-db.zh.md)）。
 
 原因在 locus 本身，而不是少了一个 flag。基因簇位点常有几十到上百 kb，且富含重复
 序列；locus 覆盖度/一致性阈值是在连续 assembly 证据上校准的，完整 locus 才能给出
@@ -536,8 +562,9 @@ FILE` 安装）。有它时，每个文件的最佳判定都会注释上一个**
   best-HSP/query-dedup `blastn` 路径。
 - 去掉 `PRODUCT` 中的逗号，并在蛋白数据库上忽略 `--minid`（打印下面的旧提示），
   与 abricate 逐字节一致。
-- 在该参数下，`--merge-fragments`、`--mash-library`/`--mash-neighbours`、reads
-  模式、`--aligner minimap2`、基因簇/复合数据库以及 `--format json|md` 都是用法错误。
+- 在该参数下，`--merge-fragments`、`--mash-library`/`--mash-neighbours`、`--no-mash`、
+  reads 模式、`--aligner minimap2`、基因簇/复合数据库以及 `--format json|md` 都是用法
+  错误。
 
 默认 gspec 路径不受这些怪癖约束：保留 product 逗号、对蛋白命中后置过滤执行
 `--minid`，并启用 gspec 边车与扩展。

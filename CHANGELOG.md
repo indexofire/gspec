@@ -30,6 +30,18 @@
 
 ### Added
 
+- **Chinese serovar names for `sen_sero`.** The bundled panel now embeds a
+  gspec-curated English → Simplified Chinese display-name table
+  (`scripts/salmonella/serovar_names_zh.tsv`, 332 common serovars and variants) as
+  `serovar_names_zh` in `serotype.json`; `gspec typing --serovar-lang zh` (alias
+  `-l zh` / `--lang zh`) renders Chinese serovar names in TSV/JSON/Markdown, including
+  runner-up/ambiguous calls, neighbour labels, and serovar names inside notes.
+  Unmapped names stay English, default output is byte-identical, and the
+  `gspec.typing_result/1` schema is unchanged. MCP `typing` gains `serovar_lang`.
+- **MCP depth/relative-depth and summary coverage arguments.** The `screen` and
+  `screen_reads` tools now accept `min_depth`, `min_relative_depth`, and `relative_to`;
+  `summary` accepts `coverage` alongside `identity`, matching the CLI. `--compat abricate`
+  validation is shared across CLI/MCP/use-case callers and rejects `--no-mash` explicitly.
 - **`gspec screen --compat abricate` input/output compatibility flag.** See the default
   behavior change above; the parity harness now converts abricate snapshots to native
   `gspec/v1` databases and screens them with this mode.
@@ -45,14 +57,80 @@
   `TYPING_MALFORMED`; use `gspec.typing/2` or `/3` (every bundled and provider-built
   database already uses `/2`/`/3`). The bundled `lmo_sero` sequence headers were migrated
   to `gspec/v1` with byte-identical screen output.
+- **Dead legacy error codes are removed from `gspec.error/1`.** The never-raised
+  `COMPOSITE_NOT_FOUND`, `BLAST_FAILED`, `BLAST_PARSE_FAILED`, `INVALID_ENGINE`,
+  `MINIMAP2_FAILED`, `MINIMAP2_INDEX_FAILED` and `PAF_PARSE_FAILED` enum members were
+  leftovers from the removed engines and parsers; the error-code test now enforces
+  that every registered code has a raise site.
 
 ### Fixed
 
+- **Third audit cleanup: typed I/O, cache correctness, and output/fidelity fixes.**
+  Screen JSON inputs keep alignment-start and strand evidence; clustering rule scores
+  preserve `best_hit.rank`; learned-linear rules validate duplicate/missing/unused feature
+  weights; serotype documents validate control genes, O-subfactor pairs, discriminator
+  favour O antigens, unknown suvar references and absent/versus contradictions; feature
+  names with colons parse from the right edge. `db rename` carries cluster `kmers/`;
+  rebuilds validate typing/floors/screen sidecars against rebuilt records; cluster builds
+  validate and stage k-mer substrates before the manifest; provider finalize happens
+  before the manifest under a live workdir; `refresh_bundled` uses the transaction lock;
+  k-mer `.u64`/`snp.json`/subspecies sidecars return typed errors; k-mer reads route
+  FASTQ only and honor `--format`, profile thresholds, depth/relative flags; positional
+  FASTQ wildcards use a gene database's k-mer substrate; `reads/tsv` header widths match
+  relative-depth mode; composite stages reject `allele_sketch`, validate `threads`/
+  `jobs`, honor `--nopath`, preserve nested sketch-library paths, cover every sidecar in
+  cache fingerprints, and write caches atomically; non-FASTA queries normalize once for
+  sketch/SNP/subspecies/mash annotations; and `report/1` JSON params include active
+  `allele_sketch`/`blast_task`/`blast_word_size`.
+- **Bundled metadata and docs sync.** Corrected `sen_sero` provenance counts, added
+  attribution to the converted bundles, refreshed stale docs/counts and added the Chinese
+  composites page; removed dead bundled `eco_dec/records.jsonl` and `sen_sero/info.json`.
+- **Local upstream conversions now produce discoverable databases.** The
+  `scripts/salmonella/import_upstream.py` non-bundle path writes `records.jsonl` and a
+  complete `gspec-manifest.json` (sha256, record count, upstream license and note) as well
+  as the existing serotype sequences/sidecars, so locally imported SISTR/SeqSero2 databases
+  are visible to discovery, `db list`, screening, rebuild and rename again.
+- **Batch screening matches per-file semantics.** gspec batch inputs are normalized
+  through `seqconvert` before `gseek.align_many`, and the protein `--minid` post-filter is
+  shared between per-file and batch paths (with the abricate-compat ignore note).
+- **Composite/bundled builds publish atomically with full sidecars.** Composite relative
+  sidecars/libraries are validated before the destination is touched, staged through
+  `staged_database`, and copy nested relative paths; bundled gene sidecars, sketch
+  libraries and k-mer materialization are staged inside the build transaction, and bundled
+  provenance (`license`/`note`) is stamped into the gene manifest.
+- **Gene providers expose declared typing schemas.** `Provider.typing` is validated against
+  fetched records, copied into `typing.json`, and recorded in the manifest; `nme_sero` and
+  `spy_emm` now report their typing capability in `db list` and schema tag in `db info`.
+- **Dependencies and release metadata synced.** `pyrodigal` is declared in the wheel,
+  conda environment, bioconda recipe and AGENTS dependency list; pixi version, environment
+  gspec floor, CITATION and SECURITY now track the current release, with a version-sync
+  test.
+- **Optimization batch.** Added freshness-stamped caches for manifests, bundled metadata,
+  features, sketch libraries and screen defaults; cached `schema_json`; skipped redundant
+  reindexing of freshly built databases in `db setup`; reused generated record counts and
+  cached tool version lines; shared k-mer `set_fractions`; cached `parse_cs_steps`, gated
+  k-mer scoring on typed rules, hoisted serotype formula tokens and phase sorting, and
+  precomputed locus/gene maps for rules and composite stages; summary cells now sort only
+  each row's present genes. Also tightened result-row/CSV formatting and reads/2 JSON
+  construction.
 - **Standalone `--min-depth` now emits `gspec.reads/2`.** A reads screen with only
   `--min-depth` (no identity/MAPQ or relative-depth threshold) previously rendered a
   `gspec.reads/1` document that could not represent the absolute depth floor; any active
   filter now selects `gspec.reads/2`, serializes `params.min_depth` independently, and
   shows it in Markdown frontmatter.
+- **Second audit cleanup and correctness fixes.** Allele-sketch annotation now
+  strips `__N` allele suffixes via the shared `split_gene` helper, so suffixed
+  references receive their `sketch_pct`; `lib.sketch.SketchIndex` and `phase_assigner`
+  caches invalidate on full file freshness stamps; `best_hit.rank` stays `None`
+  (score-order fallback) when a reference length is absent; `parse_feature_name`
+  rejects wrong-kind metrics at validation; overlapping similarity classes keep
+  their union in neighbour candidate cuts; `db info` reports the actual serotype
+  schema tag and renders `ATTRIBUTION`; composite gene stages pass `allele_sketch`
+  and BLAST task params/cache keys, CSV output is RFC 4180 quoted, and a k-mer call
+  clearing a configured sub-0.5 floor is `medium` instead of rejected `low`; reads
+  screens route cluster databases carrying `kmer.json` through the cluster k-mer
+  path; ANSI underline applies only to numeric lysogenic tokens; and `db outdated`
+  reports the manifest file path in malformed-timestamp errors.
 - **Legacy-sweep fixes.** `--compat abricate` now ignores a malformed
   `screen.json` instead of failing before the compatibility branch; `db build`
   rejects `--kmerdb` on gene builds and in-place rebuilds rather than silently

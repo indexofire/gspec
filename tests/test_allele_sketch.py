@@ -21,6 +21,7 @@ from gspec.align.sketch import (
     AlleleSketch,
     SketchIndex,
     antigen_scores,
+    split_gene,
     window_kmers,
 )
 from gspec.cluster.core import GeneCall
@@ -68,6 +69,13 @@ def test_a_window_with_no_shared_k_mers_scores_nothing() -> None:
     """An unrelated window names no antigen at all (no zero-score entries)."""
     unrelated = "TTTTAAAA" * 20
     assert antigen_scores(_codes(unrelated), [AlleleSketch("h1", "a", _codes(GENE_A))]) == {}
+
+
+def test_split_gene_strips_allele_suffix_and_maps_underscores() -> None:
+    """The allele sketch index and the screen annotation agree on the antigen
+    key for suffixed alleles (`h1_e_h__3` -> (`h1`, `e,h`))."""
+    assert split_gene("h1_e_h__3") == ("h1", "e,h")
+    assert split_gene("o_J") == ("o", "J")
 
 
 def test_the_index_groups_sketches_by_family() -> None:

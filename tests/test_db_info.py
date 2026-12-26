@@ -329,6 +329,29 @@ def test_tty_stdout_gets_the_manual(datadir: Path, monkeypatch: pytest.MonkeyPat
     assert "NAME\n       cje_cps —" in result.stdout
 
 
+def test_bundled_serotype_schema_is_read_from_the_document(datadir: Path) -> None:
+    """Given the bundled sen_sero panel (a gspec.serotype/2 document), When its
+    info is collected, Then TYPING_SCHEMA reports /2 and every rendering
+    surfaces the upstream attribution."""
+    info = collect_db_info("sen_sero", datadir)
+    assert info.typing_schema == "gspec.serotype/2"
+    tsv = render_db_info(info)
+    assert "TYPING_SCHEMA\tgspec.serotype/2" in tsv
+    assert "ATTRIBUTION\t" in tsv
+    page = render_db_manual(info)
+    assert "Attribution" in page
+    assert "gspec.serotype/2" in page
+
+
+def test_composite_manual_synopsis_uses_the_json_pipeline(datadir: Path) -> None:
+    """Given bundled composite cje_penner, When its manual is rendered, Then
+    the synopsis is the composite JSON pipeline, not the gene/typing recipe."""
+    info = collect_db_info("cje_penner", datadir)
+    page = render_db_manual(info)
+    assert "gspec screen -d cje_penner [FILE]... --format json" in page
+    assert "gspec typing RESULT.tsv" not in page
+
+
 def test_every_catalog_and_bundled_database_carries_guidance(datadir: Path) -> None:
     """Given the whole catalog, When each database's info is collected, Then
     every registry provider and every bundled panel reports at least one

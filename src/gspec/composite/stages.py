@@ -4,10 +4,15 @@ parallel workers cheap.
 """
 
 import hashlib
+import os
+import tempfile
+from collections.abc import Mapping
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
 from gspec.align.mash import SketchLibrary, load_sketch_library
+from gspec.composite.calls import Call
 from gspec.composite.models import CompositeDocument, CompositeStage
 from gspec.db import core as db
 from gspec.db.bundled import resolve_screen_datadir
@@ -108,6 +113,7 @@ def gene_params(database: db.Database, defaults: Any, threads: int) -> Screening
         coverage=(contigs.coverage or "best_hsp") if contigs else "best_hsp",
         dedup=(contigs.dedup or "query") if contigs else "query",
         min_aligned_len=contigs.min_aligned_len if contigs else None,
+        allele_sketch=bool(contigs.allele_sketch) if contigs else False,
         blast_task=(contigs.blast_task or "blastn") if contigs else "blastn",
         blast_word_size=contigs.blast_word_size if contigs else None,
     )
@@ -134,6 +140,86 @@ def inputs_digest(paths: list[Path]) -> str:
 
 
 def cache_path(cache_dir: Path, key: str, suffix: str) -> Path:
-    """One stage's screen result on disk (keyed by database + parameters)."""
-    cache_dir.mkdir(parents=True, exist_ok=True)
+    """One stage's screen result path (keyed by database + parameters).
+
+    Lookup must not create directories: a cache miss on a read-only or fresh
+    path stays cheap. Writers use :func:`write_cache_text`.
+    """
     return cache_dir / f"{key}.{suffix}"
+
+
+def write_cache_text(path: Path, text: str) -> None:
+    """Atomically write one cached document with a UNIQUE temp file.
+
+    Two workers can race to cache the same stage result; a shared
+    ``.<name>.tmp`` temp name lets them truncate each other's file before one
+    replaces it, leaving a corrupt cache entry. ``mkstemp`` is unique per
+    writer and the final ``os.replace`` is atomic.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+        os.replace(temporary, path)
+    except BaseException:
+        with suppress(FileNotFoundError):
+            os.unlink(temporary)
+        raise
+
+
+def database_fingerprint(database: db.Database) -> str:
+    """Short digest of a database's artifacts and sidecars for stage caches.
+
+    Covers every input a screen can consult — sequences/manifest, typing and
+    screen/floors defaults, k-mer substrate (document plus every materialized
+    ``kmers/*.u64``), subspecies signatures, SNP/serotype sidecars, mash sketch
+    library directory, and cluster features/profile/gene families — so any
+    content edit invalidates cached stage tables/results.
+    """
+    from gspec.filecache import Stamp, path_stamp
+
+    names = (
+        "gspec-manifest.json",
+        "sequences",
+        "typing.json",
+        "screen.json",
+        "floors.json",
+        "kmer.json",
+        "kmers",
+        "subspecies_kmers.json",
+        "mash.json",
+        "mash",
+        "snp.json",
+        "serotype.json",
+        "markers.json",
+        "features.json",
+        "cluster.json",
+        "gene_families.json",
+    )
+    parts: list[str] = []
+    for name in names:
+        path = database.path / name
+        if path.is_dir():
+            entries: list[str] = []
+            for child in sorted(path.rglob("*")):
+                if child.is_file():
+                    stamp: Stamp | None = path_stamp(child)
+                    entries.append(
+                        f"{child.relative_to(path).as_posix()}:"
+                        + ("missing" if stamp is None else f"{stamp[1]}:{stamp[2]}:{stamp[3]}")
+                    )
+            parts.append(f"{name}/" + ",".join(entries))
+        else:
+            stamp = path_stamp(path)
+            parts.append(
+                name + ":" + ("missing" if stamp is None else f"{stamp[1]}:{stamp[2]}:{stamp[3]}")
+            )
+    return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()[:16]
+
+
+def filter_scheme_calls(
+    evaluated: Mapping[str, Mapping[str, Call]], scheme: str
+) -> dict[str, Call]:
+    """Pick one scheme's calls from an evaluated/all-schemes table."""
+    return {file: calls[scheme] for file, calls in evaluated.items() if scheme in calls}

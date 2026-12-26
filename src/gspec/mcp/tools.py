@@ -26,6 +26,7 @@ from gspec.errors import usage_fail
 from gspec.formats.schemas import schema_json
 from gspec.formats.summary import render_summary_json
 from gspec.screening.cluster import reject_cluster_engine_flags
+from gspec.screening.compat import validate_compat_abricate
 from gspec.screening.contigs import (
     AlignerEnum,
     OutputFormat,
@@ -161,8 +162,9 @@ def _tool_screen(arguments: dict[str, Any]) -> str:
     if compat is not None and compat != "abricate":
         usage_fail(f"compat must be 'abricate': got {compat!r}")
     compat_abricate = compat == "abricate"
-    if compat_abricate and (aligner is AlignerEnum.minimap2 or merge_fragments):
-        usage_fail("compat abricate applies to gene-database contig screening only")
+    min_depth = _number(arguments, "min_depth", 0.0)
+    min_relative_depth = _number(arguments, "min_relative_depth", 0.0)
+    relative_to = _string(arguments, "relative_to", "lpxA")
     min_gene_cov = _number(arguments, "min_gene_cov", 90.0)
     min_gene_id = _number(arguments, "min_gene_id", 90.0)
     min_cluster_cov = _number(arguments, "min_cluster_cov", 96.0)
@@ -173,6 +175,15 @@ def _tool_screen(arguments: dict[str, Any]) -> str:
     mash_neighbours = _mash_neighbours(arguments)
     if no_mash and mash_library is not None:
         usage_fail("no_mash and mash_library contradict each other")
+    if compat_abricate:
+        validate_compat_abricate(
+            reads_mode=aligner is AlignerEnum.minimap2,
+            output_format=OutputFormat(output_format),
+            merge_fragments=merge_fragments,
+            mash_library=mash_library is not None,
+            mash_neighbours=mash_neighbours is not None,
+            no_mash=no_mash,
+        )
     if aligner is AlignerEnum.minimap2:
         if merge_fragments:
             usage_fail("merge_fragments requires aligner blastn")
@@ -200,8 +211,18 @@ def _tool_screen(arguments: dict[str, Any]) -> str:
             minid=minid,
             mincov=mincov,
             all_genes=all_genes,
+            min_depth=min_depth,
+            min_relative_depth=min_relative_depth,
+            relative_to=relative_to,
         )
-    if (min_breadth, min_identity, min_mapq) != (90.0, 0.0, 0):
+    if (
+        min_breadth,
+        min_identity,
+        min_mapq,
+        min_depth,
+        min_relative_depth,
+        relative_to,
+    ) != (90.0, 0.0, 0, 0.0, 0.0, "lpxA"):
         usage_fail("reads-mode parameters require aligner minimap2")
     if all_genes:
         usage_fail("all_genes requires aligner minimap2")
@@ -262,6 +283,9 @@ def _tool_screen_reads(arguments: dict[str, Any]) -> str:
     if not 0.0 <= min_identity <= 100.0:
         usage_fail(f"min_identity must be in [0, 100]: got {min_identity}")
     min_mapq = _integer(arguments, "min_mapq", 0)
+    min_depth = _number(arguments, "min_depth", 0.0)
+    min_relative_depth = _number(arguments, "min_relative_depth", 0.0)
+    relative_to = _string(arguments, "relative_to", "lpxA")
     all_genes = _flag(arguments, "all_genes")
     # lane pairing is validated by the use-case (frozen CLI message)
     return run_screen_reads(
@@ -277,6 +301,9 @@ def _tool_screen_reads(arguments: dict[str, Any]) -> str:
         output_format=OutputFormat(output_format),
         quiet=True,
         all_genes=all_genes,
+        min_depth=min_depth,
+        min_relative_depth=min_relative_depth,
+        relative_to=relative_to,
     )
 
 
@@ -284,7 +311,11 @@ def _tool_summary(arguments: dict[str, Any]) -> str:
     files = _paths(arguments, "files")
     if not files:
         usage_fail("summary needs >= 1 report file(s)")
-    params = SummaryParams(identity=_flag(arguments, "identity"), nopath=_flag(arguments, "nopath"))
+    params = SummaryParams(
+        identity=_flag(arguments, "identity"),
+        coverage=_flag(arguments, "coverage"),
+        nopath=_flag(arguments, "nopath"),
+    )
     # The CLI warns about duplicate inputs on stderr; MCP reserves stderr for
     # protocol-internal errors, so those warnings are dropped here.
     matrix = build_summary(files, params, warn=lambda message: None)
@@ -296,12 +327,17 @@ def _tool_typing(arguments: dict[str, Any]) -> str:
     output_format = _string(arguments, "format", "json")
     if output_format not in ("json", "tsv", "md"):
         usage_fail(f"format must be one of json, tsv, md: got {output_format}")
+    serovar_lang = _string(arguments, "serovar_lang", "en")
+    if serovar_lang not in ("en", "zh"):
+        usage_fail(f"serovar_lang must be en or zh: got {serovar_lang!r}")
     return run_typing(
         [],
         _optional_path(arguments, "datadir"),
         OutputFormat(output_format),
         True,
         stdin_text=table,
+        tty=False,
+        serovar_lang="zh" if serovar_lang == "zh" else "en",
     )
 
 

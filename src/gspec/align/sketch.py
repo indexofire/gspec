@@ -30,7 +30,10 @@ from functools import lru_cache
 from pathlib import Path
 
 from gspec.cluster.kmerdb import count_sequence_kmers, read_kmerdb
+from gspec.dbcodec import decode_seqid, is_gspec_header
+from gspec.errors import DatabaseError
 from gspec.fasta import iter_fasta
+from gspec.filecache import Stamp, path_stamp
 
 #: Bases of flanking sequence included either side of the aligned window. The
 #: window edges sit on the alignment boundary, which for a partial HSP can fall
@@ -63,14 +66,18 @@ class AlleleSketch:
 
 
 def _gene_of(header: str) -> str | None:
-    """The ``gene=`` field of a gspec/v1 header (None for other formats)."""
-    for part in header.split("|"):
-        if part.startswith("gene="):
-            return part.split("=", 1)[1]
+    """The decoded ``gene=`` field of a gspec/v1 header (None for other
+    formats or malformed headers). Uses the strict codec so percent-escaped
+    identifiers decode exactly as they did when the database was built."""
+    if is_gspec_header(header):
+        try:
+            return decode_seqid(header, "").gene
+        except DatabaseError:
+            return None
     return None
 
 
-def _split_gene(gene: str) -> tuple[str, str]:
+def split_gene(gene: str) -> tuple[str, str]:
     """``h1_e_h__3`` -> ``("h1", "e,h")``.
 
     Allele suffixes (``__3``) are stripped and the antigen's underscores are the
@@ -193,18 +200,26 @@ def allele_sketches(db_dir: Path) -> SketchIndex | None:
 
     Built at most once per database per process, under ``_INDEX_LOCK``; the
     lock wraps the cached lookup so late arrivals find the entry instead of
-    rebuilding it.
+    rebuilding it. The cache is keyed on the sidecar and sequence file stamps
+    so a rebuilt database invalidates a long-lived process's copy.
     """
+    kmer_stamp = path_stamp(db_dir / "kmer.json")
+    if kmer_stamp is None:
+        return None
+    seq_stamp = path_stamp(db_dir / "sequences")
     with _INDEX_LOCK:
-        return _index_uncached(db_dir)
+        return _index_uncached(str(db_dir), kmer_stamp, seq_stamp)
 
 
 @lru_cache(maxsize=8)
-def _index_uncached(db_dir: Path) -> SketchIndex | None:
+def _index_uncached(
+    db_dir_str: str, _kmer_stamp: Stamp, _seq_stamp: Stamp | None
+) -> SketchIndex | None:
     """Read the packed ``.full.u64`` arrays ``db build --kmerdb`` materializes: one
     entry per reference allele, which is what makes an anchored comparison an
     allele-level question instead of a pool-level one.
     """
+    db_dir = Path(db_dir_str)
     document = read_kmerdb(db_dir)
     if document is None:
         return None
@@ -223,7 +238,7 @@ def _index_uncached(db_dir: Path) -> SketchIndex | None:
         codes = frozenset(struct.unpack(f"<{len(raw) // 8}Q", raw))
         if not codes:
             continue
-        family, antigen = _split_gene(gene)
+        family, antigen = split_gene(gene)
         by_family.setdefault(family, []).append(AlleleSketch(family, antigen, codes))
     return SketchIndex(
         k=k, families=tuple((family, tuple(items)) for family, items in by_family.items())
@@ -321,5 +336,6 @@ __all__ = [
     "antigen_scores",
     "end_kmers",
     "phase_affinity",
+    "split_gene",
     "window_kmers",
 ]

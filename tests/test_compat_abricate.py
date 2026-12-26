@@ -92,6 +92,7 @@ def test_compat_abricate_rejects_json_and_extensions(datadir: Path) -> None:
     cases = [
         ["--compat", "abricate", "--format", "json"],
         ["--compat", "abricate", "--merge-fragments"],
+        ["--compat", "abricate", "--no-mash"],
         ["--compat", "abricate", "--r1", str(CONTIGS / "full.fa")],
     ]
     for extra in cases:

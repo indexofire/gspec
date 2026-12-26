@@ -14,6 +14,7 @@ import threading
 import weakref
 from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 
 from gspec.typing.serotype_models import (
     FamilyKey,
@@ -27,7 +28,6 @@ from gspec.typing.serotype_models import (
 class SerotypeIndex:
     """Lookup tables derived from one immutable ``gspec.serotype/2`` document."""
 
-    formulas: tuple[SerotypeFormula, ...]
     rows_by_serovar: Mapping[str, tuple[SerotypeFormula, ...]]
     exact_rows: Mapping[tuple[str, str, str, str], tuple[str, ...]]
     rows_by_subspecies: Mapping[str, tuple[SerotypeFormula, ...]]
@@ -39,10 +39,19 @@ class SerotypeIndex:
     o_names: tuple[str, ...]
     variant_labels: Mapping[str, VariantCheck]
     widened: Mapping[tuple[FamilyKey, str], tuple[str, ...]]
+    class_unions: Mapping[tuple[FamilyKey, str], tuple[str, ...]]
 
     def widen(self, family: FamilyKey, token: str) -> tuple[str, ...]:
-        """The token followed by its similarity-class mates, deduplicated."""
+        """The token followed by match-class mates (first class only)."""
         return self.widened.get((family, token), (token,))
+
+    def class_members(self, family: FamilyKey, token: str) -> tuple[str, ...]:
+        """Every token sharing any similarity group with ``token`` (may be empty)."""
+        return self.class_unions.get((family, token), ())
+
+    def same_class(self, family: FamilyKey, first: str, second: str) -> bool:
+        """Whether two tokens share at least one similarity group."""
+        return second in self.class_unions.get((family, first), ())
 
 
 def build_serotype_index(document: SerotypeDocumentV2) -> SerotypeIndex:
@@ -66,8 +75,9 @@ def build_serotype_index(document: SerotypeDocumentV2) -> SerotypeIndex:
             for gene in entry.genes:
                 antigen_of[gene] = (family.key, entry.name)
             if family.key == "o":
+                if entry.name not in o_declared:
+                    o_names.append(entry.name)
                 o_declared.add(entry.name)
-                o_names.append(entry.name)
                 o_gene_lists.setdefault(entry.name, []).extend(entry.genes)
 
     variant_labels: dict[str, VariantCheck] = {}
@@ -79,34 +89,44 @@ def build_serotype_index(document: SerotypeDocumentV2) -> SerotypeIndex:
             variant_labels[f"{o}:{rule.h1}:{rule.h2}"] = rule
 
     widened: dict[tuple[FamilyKey, str], tuple[str, ...]] = {}
+    class_unions: dict[tuple[FamilyKey, str], list[str]] = {}
     for family in ("o", "h1", "h2"):
         for group in document.similarity_groups.get(family, ()):
             for member in group:
                 key = (family, member)
-                if key in widened:
-                    continue
-                members = [member]
-                members.extend(other for other in group if other not in members)
-                widened[key] = tuple(members)
+                if key not in widened:
+                    widened[key] = tuple(dict.fromkeys((member, *group)))
+                bucket = class_unions.setdefault(key, [member])
+                bucket.extend(other for other in group if other not in bucket)
 
     return SerotypeIndex(
-        formulas=document.formulas,
-        rows_by_serovar={name: tuple(rows) for name, rows in rows_by_serovar_lists.items()},
-        exact_rows={key: tuple(names) for key, names in exact_lists.items()},
-        rows_by_subspecies={name: tuple(rows) for name, rows in rows_by_subspecies_lists.items()},
-        rows_by_subspecies_h={key: tuple(rows) for key, rows in rows_by_subspecies_h_lists.items()},
+        rows_by_serovar=MappingProxyType(
+            {name: tuple(rows) for name, rows in rows_by_serovar_lists.items()}
+        ),
+        exact_rows=MappingProxyType({key: tuple(names) for key, names in exact_lists.items()}),
+        rows_by_subspecies=MappingProxyType(
+            {name: tuple(rows) for name, rows in rows_by_subspecies_lists.items()}
+        ),
+        rows_by_subspecies_h=MappingProxyType(
+            {key: tuple(rows) for key, rows in rows_by_subspecies_h_lists.items()}
+        ),
         known_serovars=frozenset(rows_by_serovar_lists),
-        antigen_of=antigen_of,
-        o_genes={name: tuple(genes) for name, genes in o_gene_lists.items()},
+        antigen_of=MappingProxyType(antigen_of),
+        o_genes=MappingProxyType({name: tuple(genes) for name, genes in o_gene_lists.items()}),
         o_declared=frozenset(o_declared),
         o_names=tuple(o_names),
-        variant_labels=variant_labels,
-        widened=widened,
+        variant_labels=MappingProxyType(variant_labels),
+        widened=MappingProxyType(widened),
+        class_unions=MappingProxyType(
+            {key: tuple(members) for key, members in class_unions.items()}
+        ),
     )
 
 
 _CACHE: dict[int, tuple[weakref.ReferenceType[SerotypeDocumentV2], SerotypeIndex]] = {}
-_CACHE_LOCK = threading.Lock()
+# Re-entrant: building under the lock and the weakref eviction callback can run
+# on the same thread if GC fires while the document is still local.
+_CACHE_LOCK = threading.RLock()
 
 
 def _evict(key: int, reference: weakref.ReferenceType[SerotypeDocumentV2]) -> None:
@@ -117,17 +137,21 @@ def _evict(key: int, reference: weakref.ReferenceType[SerotypeDocumentV2]) -> No
 
 
 def serotype_index(document: SerotypeDocumentV2) -> SerotypeIndex:
-    """Cached :class:`SerotypeIndex` for one frozen document instance."""
+    """Cached :class:`SerotypeIndex` for one frozen document instance.
+
+    Built under the cache lock (single-flight for concurrent first callers);
+    all lookup tables are read-only mapping proxies so one evaluation cannot
+    mutate the shared index for every later genome.
+    """
     key = id(document)
     with _CACHE_LOCK:
         entry = _CACHE.get(key)
         if entry is not None and entry[0]() is document:
             return entry[1]
-    index = build_serotype_index(document)
-    reference = weakref.ref(document, lambda ref, key=key: _evict(key, ref))
-    with _CACHE_LOCK:
+        index = build_serotype_index(document)
+        reference = weakref.ref(document, lambda ref, key=key: _evict(key, ref))
         _CACHE[key] = (reference, index)
-    return index
+        return index
 
 
 __all__ = ["SerotypeIndex", "build_serotype_index", "serotype_index"]

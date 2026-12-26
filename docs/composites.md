@@ -60,7 +60,7 @@ audit or re-fuse without re-aligning.
 | `library` | `mash` stages only: the sketch library (`mash.json` or its directory), relative to the document or absolute; omit to use the one `db` declares beside itself |
 | `max_distance` / `strong_distance` / `margin` / `min_shared` | `mash` stages only: the acceptance rule — see [Mash stages](#mash-stages-the-genomes-nearest-labelled-reference) |
 
-## Installing a composite (so `-p NAME` works from anywhere)
+## Building a composite (installed under `<datadir>/<name>`)
 
 A composite **is** a database — one whose document plans several panels — so it is
 created, listed and addressed like any other:
@@ -81,12 +81,13 @@ Layout (one directory per composite, so relative primer files travel with it):
 <datadir>/<composite>/<name>/<sketch library>/   # mash stages: mash.json, the sketch, the label table
 ```
 
-`--install` validates the document, copies it as `composite.json` plus every relative
-primer file and relative sketch library it references, and checks that every `kind: "db"`
-stage's database is installed (a PCR stage's `db` is a label, not a database; a `mash`
-stage's is a database only when it names no `library` of its own). `--force` replaces an
-install; `--name` renames. `-p` accepts a path or an installed name — a path that
-exists always wins, so older invocations keep working.
+`gspec db build NAME -C composite.json` validates the document, copies it as
+`composite.json` plus every relative primer file and relative sketch library it
+references, and checks that every `kind: "db"` stage's database is installed (a PCR
+stage's `db` is a label, not a database; a `mash` stage's is a database only when it
+names no `library` of its own). `--force` replaces an existing database; rename one
+with `gspec db rename OLD NEW`; address one with `-C`/`--composite` or by name with
+`gspec screen -d NAME`.
 
 ### Self-contained bundle (`--bundle`)
 
@@ -378,14 +379,14 @@ An installed scheme is also addressable as a database name, because that is how
 most people look for one:
 
 ```console
-$ gspec screen -d cje_penner_quad -t 16 -j 8 *.fna     # fused typing result
+$ gspec screen -d cje_penner -t 16 -j 8 *.fna     # fused typing result
 ```
 
 `screen` refuses database-only flags for a scheme (each stage carries its own
 thresholds in the document) and emits the same table as `gspec screen`
-(`gspec.composite_result/1` under `--format json`). `gspec screen` stays for
-path-based runs, `--install/--list`, and iteration on a document that is not
-installed yet.
+(`gspec.composite_result/1` under `--format json`). Build or replace a scheme with
+`gspec db build NAME -C FILE`, list it with `gspec db list`, and rename it with
+`gspec db rename`.
 
 ## Relation to `gspec typing`
 

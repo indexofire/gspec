@@ -285,7 +285,9 @@ def main(argv: list[str] | None = None) -> int:
         for (gene, accession), sequence in zip(records, upstream_sequences, strict=True):
             _write_sequence(handle, gene, accession, PRODUCTS[gene], sequence)
         for asset, gene, accession, product in EXTRAS:
-            extra = _read_fasta((args.control.parent / asset).read_text(encoding="utf-8"), asset)
+            extra = _read_fasta(
+                (Path(__file__).with_name(asset)).read_text(encoding="utf-8"), asset
+            )
             if len(extra) != 1:
                 raise SystemExit(f"{asset}: expected exactly one record")
             _validate([gene], [extra[0][1]], asset)
@@ -307,6 +309,12 @@ def main(argv: list[str] | None = None) -> int:
                 "kind": "gene",
                 "snapshotted": datetime.now(UTC).strftime("%Y-%m-%d"),
                 "license": "MIT (upstream LICENSE, Copyright 2023 Mark Renton)",
+                "attribution": (
+                    "indexofire/enterotoxin (Mark Renton, 2023; MIT),"
+                    " https://github.com/indexofire/enterotoxin, commit"
+                    f" {UPSTREAM_COMMIT}; curated INSDC additions as documented in"
+                    " note; converted 2026-11-19"
+                ),
                 "note": (
                     "Twenty-five enterotoxin, enterotoxin-like and TSST-1"
                     " references converted from the indexofire/enterotoxin"

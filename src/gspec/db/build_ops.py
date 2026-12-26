@@ -31,6 +31,7 @@ from gspec.db.build import (
     build_database,
     drop_exact_duplicates,
     rebuild_from_records,
+    validate_gene_sidecars,
     validate_records,
 )
 from gspec.db.build_meta import merge_metadata, read_metadata, split_function
@@ -43,14 +44,8 @@ from gspec.formats.json import utc_timestamp
 from gspec.paths import manifest_path
 from gspec.proctools import note
 from gspec.records import Record, read_manifest, write_records
-from gspec.screening.defaults import (
-    SCREEN_FILENAME,
-    read_screen_defaults,
-    validate_screen_defaults,
-)
-from gspec.screening.floors import FLOORS_FILENAME, read_floors, validate_floors
-from gspec.typing.gene import validate_gene_typing
-from gspec.typing.models import read_typing_document, typing_schema_of
+from gspec.screening.defaults import SCREEN_FILENAME
+from gspec.screening.floors import FLOORS_FILENAME
 
 Dbtype = Literal["nucl", "prot"]
 Kind = Literal["gene", "cluster"]
@@ -167,6 +162,9 @@ def perform_build(
     screen: Path | None = None,
     kmer_db: Path | None = None,
     source: Literal["bundled"] | None = None,
+    content_license: str = "",
+    content_note: str = "",
+    stage_extra: Callable[[Path], None] | None = None,
 ) -> BuildReceipt:
     """Run the custom-build pipeline and return the receipt — the shared CLI
     + MCP path.
@@ -277,16 +275,13 @@ def perform_build(
             f"dropped {duplicates_dropped} exact duplicate record(s) "
             "(same gene+sequence; first kept)",
         )
-    typing_schema = ""
-    if typing is not None:
-        document = read_typing_document(typing)
-        validate_gene_typing(document, frozenset(record.gene for record in records))
-        typing_schema = typing_schema_of(typing)
-    if floors is not None:
-        validate_floors(
-            read_floors(floors), frozenset(record.gene for record in records), source=floors
-        )
     validate_records(records)
+    typing_schema = validate_gene_sidecars(
+        frozenset(record.gene for record in records),
+        typing=typing,
+        floors=floors,
+        screen=screen,
+    )
     with staged_database(db_dir) as build_dir:
         if manifest_path(db_dir).is_file() and not force:
             raise DatabaseError(
@@ -298,13 +293,8 @@ def perform_build(
         if typing is not None:
             shutil.copyfile(typing, build_dir / "typing.json")
         if floors is not None:
-            read_floors(floors)
             shutil.copyfile(floors, build_dir / FLOORS_FILENAME)
         if screen is not None:
-            screen_document = read_screen_defaults(screen)
-            validate_screen_defaults(
-                screen_document, frozenset(record.gene for record in records), source=screen
-            )
             shutil.copyfile(screen, build_dir / SCREEN_FILENAME)
         manifest = build_database(
             build_dir,
@@ -312,9 +302,12 @@ def perform_build(
             dbtype=_resolve_dbtype(dbtype, records),
             source_urls=("local",),
             fetched_at=utc_timestamp(datetime.now(UTC)),
+            content_license=content_license,
+            content_note=content_note,
             typing_schema=typing_schema,
             source=source,
             quiet=quiet,
+            stage_extra=stage_extra,
         )
     return BuildReceipt(
         db=name,

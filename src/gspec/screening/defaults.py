@@ -39,14 +39,16 @@ depth. Per-gene identity floors stay in ``floors.json``
 (:mod:`gspec.screening.floors`); this sidecar owns the mode-wide defaults.
 """
 
+from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from gspec import paths
-from gspec.db.core import Database
+from gspec.db.core import Database, validate_database_name
 from gspec.errors import DatabaseError
+from gspec.filecache import path_stamp
 from gspec.jsonio import read_json
 
 SCREEN_FILENAME = "screen.json"
@@ -142,10 +144,22 @@ def validate_screen_defaults(
         )
 
 
+def _defaults_at(path: Path) -> ScreenDefaults | None:
+    """Read one screen.json through the freshness-stamped cache."""
+    stamp = path_stamp(path)
+    return None if stamp is None else _cached_screen_defaults(*stamp)
+
+
+@lru_cache(maxsize=32)
+def _cached_screen_defaults(
+    path: str, _mtime_ns: int, _size: int, _ctime_ns: int
+) -> ScreenDefaults:
+    return read_screen_defaults(Path(path))
+
+
 def screen_defaults(db: Database) -> ScreenDefaults | None:
     """The lazy loader for an installed database's screen.json sidecar."""
-    path = db.path / SCREEN_FILENAME
-    return read_screen_defaults(path) if path.is_file() else None
+    return _defaults_at(db.path / SCREEN_FILENAME)
 
 
 def screen_defaults_for(db_name: str, datadir: Path | None) -> ScreenDefaults | None:
@@ -155,16 +169,18 @@ def screen_defaults_for(db_name: str, datadir: Path | None) -> ScreenDefaults | 
     materialized yet is read from the wheel's copy (the zero-network first-use
     path). A malformed sidecar is never swallowed.
     """
+    # The name reaches the CLI before database lookup; validate before it is
+    # joined into a path so ``--db ../evil`` cannot read outside the datadir.
+    validate_database_name(db_name)
     installed = paths.datadir_path(datadir) / db_name / SCREEN_FILENAME
-    if installed.is_file():
-        return read_screen_defaults(installed)
+    defaults = _defaults_at(installed)
+    if defaults is not None:
+        return defaults
     # Lazy import: bundled -> db_build_ops -> screen_defaults would otherwise
     # be a module-level cycle.
     from gspec.db.bundled import find_bundled
 
     bundled = find_bundled(db_name)
     if bundled is not None:
-        bundled_path = bundled.path / SCREEN_FILENAME
-        if bundled_path.is_file():
-            return read_screen_defaults(bundled_path)
+        return _defaults_at(bundled.path / SCREEN_FILENAME)
     return None

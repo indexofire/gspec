@@ -114,6 +114,29 @@ def test_rank_prefers_the_longer_reference() -> None:
     assert evaluate_gene_calls(calls, document)["tier"].phenotype == "HS33_35"
 
 
+def test_rank_without_a_reference_length_falls_back_to_score_order() -> None:
+    """When a ranked rule has no subject length, its order key is the score
+    (not 0.0), so a better-scoring candidate still wins instead of all ranked
+    rules collapsing to declaration order."""
+    ranked = {**_rule("HS2", "HS2"), "rank": "identity_coverage_length"}
+    calls = {"HS2": _call("HS2", 92.9, 99.7), "HS4c": _call("HS4c", 97.9, 99.6)}
+    document = _document(ranked, {**_rule("HS4c", "HS4c"), "rank": "identity_coverage_length"})
+    scored = {rule.phenotype: rule for rule in score_gene_scheme(document.schemes[0], calls)}
+    assert scored["HS2"].rank is None
+    assert scored["HS2"].order_key == scored["HS2"].score
+    assert evaluate_gene_calls(calls, document)["tier"].phenotype == "HS4c"
+
+
+def test_aligned_identity_rank_uses_reference_length_and_aligned_fraction() -> None:
+    """``aligned_identity`` weights the length-aware metric by aligned fraction
+    (coverage/100), so a fully-covered reference still beats a longer partial."""
+    rule = {**_rule("HS2", "HS2"), "rank": "aligned_identity"}
+    document = _document(rule)
+    call = _call_with_len("HS2", 50.0, 100.0, 10_000)
+    scored = score_gene_scheme(document.schemes[0], {"HS2": call})[0]
+    assert scored.rank == 0.5 * 0.5 * 10.0
+
+
 def test_floors_gate_the_score_to_zero() -> None:
     scheme = _document(_rule("HS2", "HS2", coverage_floor=60.0)).schemes[0]
     below = {"HS2": _call("HS2", 45.0, 99.9)}

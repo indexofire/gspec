@@ -81,16 +81,7 @@ class ClusterParamsDocument(BaseModel, frozen=True):
 
 
 _CLUSTER_PARAM_EXTRAS = frozenset(
-    {
-        "coverage_mode",
-        "fallback_evidence",
-        "locus_typeable_coverage",
-        "locus_typeable_identity",
-        "locus_quality_min_coverage",
-        "locus_quality_min_identity",
-        "locus_quality_max_missing_genes",
-        "locus_quality_max_extra_panel_genes",
-    }
+    set(ClusterParams.model_fields) - set(ClusterParamsDocument.model_fields)
 )
 
 

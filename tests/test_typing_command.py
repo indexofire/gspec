@@ -26,9 +26,11 @@ from gspec.formats.typing_result import (
     TypingFileResult,
     render_typing_md,
     render_typing_result_json,
+    typing_row,
 )
 from gspec.typing.gene import evaluate_gene_calls
 from gspec.typing.input import read_typing_input
+from gspec.typing.results import SchemeCall
 
 DATA = Path(__file__).parent / "data" / "typing"
 GOLDEN = Path(__file__).parent / "golden"
@@ -710,3 +712,20 @@ class TestGoldens:
         assert render_typing_md(["screen.tsv"], DB, results, now=PINNED_NOW) == (
             GOLDEN / "typing_markers.md"
         ).read_text(encoding="utf-8")
+
+
+def test_tty_formula_underline_only_marks_numeric_lysogenic_tokens() -> None:
+    """Given a TTY row whose notes carry a gene id with underscores, When
+    rendered, Then only numeric ``_n_`` formula notation is ANSI-underlined;
+    the gene id's underscores stay untouched."""
+    call = SchemeCall(
+        phenotype="Thompson",
+        antigenic_formula="6,7,_14_:k:1,5",
+        score=1.0,
+        confidence="high",
+        notes=("H1: k via h1_k__14 (100.00% id)",),
+    )
+    result = TypingFileResult(file="f.fa", genes=("h1_k__14",), phenotypes={"serotype": call})
+    cells = typing_row(result, "serotype", call, tty=True)
+    assert cells[3] == "6,7,\x1b[4m14\x1b[24m:k:1,5"
+    assert cells[8] == "H1: k via h1_k__14 (100.00% id)"

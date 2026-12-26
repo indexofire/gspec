@@ -21,7 +21,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal
 
-from gspec.cluster.build import build_cluster_database, parse_cluster_input, resolve_gene_ids
+from gspec.cluster.build import (
+    build_cluster_database,
+    parse_cluster_input,
+    resolve_gene_ids,
+    validate_cluster_kmer_sidecar,
+)
 from gspec.cluster.gbfeatures import FeaturesDocument, LocusSequence
 from gspec.db.info_models import DbGuidance
 from gspec.db.txn import staged_database
@@ -127,32 +132,38 @@ def fetch_cluster_provider(
                 gff3_path = provider.preprocess(workdir)
                 note(quiet, f"preprocessed -> {gff3_path.name}")
             loci = _merged_loci(provider, workdir)
-        note(quiet, f"parsed {len(loci)} loci from {provider.name}")
-        typing_schema = ""
-        if provider.typing is not None:
-            document = read_typing_document(provider.typing)
-            if uses_cluster_v2(document):
-                loci = resolve_gene_ids(loci)
-            validate_references(
-                document, FeaturesDocument(loci=tuple(item.features for item in loci))
+            note(quiet, f"parsed {len(loci)} loci from {provider.name}")
+            typing_schema = ""
+            typing_document = None
+            if provider.typing is not None:
+                typing_document = read_typing_document(provider.typing)
+                if uses_cluster_v2(typing_document):
+                    loci = resolve_gene_ids(loci)
+                validate_references(
+                    typing_document,
+                    FeaturesDocument(loci=tuple(item.features for item in loci)),
+                )
+                typing_schema = typing_schema_of(provider.typing)
+
+            def stage_finalize(staged: Path) -> None:
+                if provider.finalize is not None:
+                    provider.finalize(workdir, staged)
+                validate_cluster_kmer_sidecar(staged, typing_document, loci)
+
+            return build_cluster_database(
+                build_dir,
+                name=provider.name,
+                loci=loci,
+                typing=provider.typing,
+                source_urls=provider.source_urls,
+                fetched_at=fetched_at,
+                typing_schema=typing_schema,
+                content_license=provider.license,
+                content_note=provider.note,
+                quiet=quiet,
+                debug=debug,
+                stage_extra=stage_finalize,
             )
-            typing_schema = typing_schema_of(provider.typing)
-        manifest = build_cluster_database(
-            build_dir,
-            name=provider.name,
-            loci=loci,
-            typing=provider.typing,
-            source_urls=provider.source_urls,
-            fetched_at=fetched_at,
-            typing_schema=typing_schema,
-            content_license=provider.license,
-            content_note=provider.note,
-            quiet=quiet,
-            debug=debug,
-        )
-        if provider.finalize is not None:
-            provider.finalize(workdir, build_dir)
-        return manifest
 
 
 def _merged_loci(provider: ClusterProvider, workdir: Path) -> list[LocusSequence]:

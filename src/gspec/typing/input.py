@@ -23,7 +23,7 @@ from pydantic import BaseModel
 from gspec.cluster.core import GeneCall
 from gspec.errors import InputError
 from gspec.tables import STDIN_LABEL, read_table_text
-from gspec.typing.table import ScreenRow, parse_table
+from gspec.typing.table import ScreenRow, parse_coverage_range, parse_table
 
 
 class FileGeneCalls(BaseModel, frozen=True):
@@ -83,10 +83,7 @@ def _rows_from_screen_json(label: str, text: str) -> list[ScreenRow]:
     rows: list[ScreenRow] = []
     for entry in document.files:
         for hit in entry.hits:
-            subject_len: int | None = None
-            _, _, length_field = hit.coverage.rpartition("/")
-            if length_field.isdigit():
-                subject_len = int(length_field)
+            alignment_start_pct, subject_len = parse_coverage_range(hit.coverage, label)
             rows.append(
                 ScreenRow(
                     file=entry.file,
@@ -94,13 +91,14 @@ def _rows_from_screen_json(label: str, text: str) -> list[ScreenRow]:
                     database=hit.database,
                     identity_pct=hit.identity_pct,
                     coverage_pct=hit.coverage_pct,
-                    alignment_start_pct=None,
+                    alignment_start_pct=alignment_start_pct,
                     subject_len=subject_len,
                     sketch_pct=hit.sketch_pct,
                     phase_pct=hit.phase_pct,
                     contig=hit.sequence,
                     start=hit.start,
                     end=hit.end,
+                    strand=hit.strand,
                 )
             )
     return rows

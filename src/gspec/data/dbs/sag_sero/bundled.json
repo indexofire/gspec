@@ -6,6 +6,7 @@
   "kind": "gene",
   "snapshotted": "2026-11-06",
   "license": "MIT (GBS-SBG, Swaine Chen 2021); sequences INSDC public domain",
+  "attribution": "GBS-SBG 2021 (Swaine Chen lab, MIT), https://github.com/swainechen/GBS-SBG; converted 2026-11-06",
   "note": "13 S. agalactiae cps variable-region references (GBS-SBG, Tiruvayipati & Chen 2021, doi:10.1099/mgen.0.000688; MIT) covering Ia/Ib/II-IX with 4 subtypes of III, plus tuf control. Dual schemes: serotype (III merged) and serotype_iii (SNP-level, identity_floor 99.3%).",
   "guidance": {
     "references": [

@@ -14,6 +14,8 @@ import json
 from pathlib import Path
 from typing import Any, cast
 
+import pytest
+
 DOC_PATH = (
     Path(__file__).resolve().parents[1]
     / "src"
@@ -186,3 +188,14 @@ def test_the_scan_stops_once_one_subspecies_leads(tmp_path: Path) -> None:
     assert sum(item.matched for item in contested) == SUBSPECIES_EARLY_STOP
     assert contested[0].name == "enterica" and 0.5 <= contested[0].share < 0.9
     assert contested[1].name == "salamae"
+
+
+def test_malformed_subspecies_sidecar_is_typed(tmp_path: Path) -> None:
+    from gspec.errors import DatabaseError
+    from gspec.subspecies import load_subspecies_signatures
+
+    path = tmp_path / "subspecies_kmers.json"
+    path.write_text("{not json", encoding="utf-8")
+    with pytest.raises(DatabaseError) as excinfo:
+        load_subspecies_signatures(path)
+    assert excinfo.value.code == "SUBSPECIES_MALFORMED"

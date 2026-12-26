@@ -412,20 +412,25 @@ class TestLearnedLinear:
         assert raised.value.code == "TYPING_MALFORMED"
         assert raised.value.context["feature"] == "gene:wzx:present"
 
-    def test_malformed_feature_string_is_malformed(self) -> None:
-        """Given a feature that is not gene:<id>:<metric> or
-        cluster:<locus>:<metric>, When scored, Then TYPING_MALFORMED."""
+    @pytest.mark.parametrize(
+        "feature",
+        ["wzx", "gene:wzx:coverage", "cluster:locusA:cov", "organism:x:present"],
+    )
+    def test_malformed_feature_string_is_malformed(self, feature: str) -> None:
+        """Given a feature with the wrong shape or a metric from the other
+        kind, When scored, Then TYPING_MALFORMED."""
         rule = LearnedLinearRule(
             model="learned_linear",
             phenotype="K3",
-            features=["wzx"],
-            weights={"wzx": 1.0},
+            features=[feature],
+            weights={feature: 1.0},
             bias=0.0,
             trained_on={},
         )
         with pytest.raises(DatabaseError) as raised:
             score_learned_linear(rule, report([]), {})
         assert raised.value.code == "TYPING_MALFORMED"
+        assert raised.value.context["feature"] == feature
 
 
 def scheme(rules: list[object], cutoff: float = 0.9, margin: float = 0.05) -> TypingScheme:

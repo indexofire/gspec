@@ -169,3 +169,14 @@ class TestContainmentIdentity:
         ident = containment_to_identity(containment, 31)
         assert containment > 0.95
         assert ident > 98.0
+
+
+def test_corrupt_kmer_set_is_a_typed_error(tmp_path: Path) -> None:
+    db = tmp_path / "db"
+    (db / "kmers").mkdir(parents=True)
+    (db / "kmers" / "probe.u64").write_bytes(b"not-eight")
+    from gspec.errors import DatabaseError
+
+    with pytest.raises(DatabaseError) as excinfo:
+        load_kmer_set(db, "probe")
+    assert excinfo.value.code == "KMERDB_MALFORMED"

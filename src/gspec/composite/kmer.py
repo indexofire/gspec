@@ -46,14 +46,10 @@ def kmer_worker(
 
     path, db_dir, rules, k = payload
     query = kmerdb.count_fasta_kmers(Path(path), k)
+    fractions = kmerdb.set_fractions(query, Path(db_dir), (rule[0] for rule in rules))
     calls: dict[str, tuple[str, float, float]] = {}
     for set_name, phenotype, min_fraction in rules:
-        reference = kmerdb.load_kmer_set(Path(db_dir), set_name)
-        calls[set_name] = (
-            phenotype,
-            kmerdb.set_hit_fraction(query, reference),
-            min_fraction,
-        )
+        calls[set_name] = (phenotype, fractions[set_name], min_fraction)
     return path, calls
 
 
@@ -90,7 +86,7 @@ def kmer_calls(
         calls[path] = Call(
             phenotype=phenotype,
             score=round(fraction, 4),
-            confidence="high" if fraction >= 0.5 else "low",
+            confidence="high" if fraction >= 0.5 else "medium",
             scheme="kmer",
         )
     return calls

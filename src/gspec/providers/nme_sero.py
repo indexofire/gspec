@@ -43,52 +43,7 @@ SODC_ACCESSION = "NC_013016.1:1293529-1294089"
 
 _SOURCE_FILES = ("seroALLELES.fa", "ctrA.fa")
 
-_TYPING = {
-    "schema": "gspec.typing/2",
-    "schemes": [
-        {
-            "name": "men_serogroup",
-            "rules": [
-                {
-                    "model": "exact_set",
-                    "phenotype": serogroup,
-                    "requires": [f"SERO_{serogroup}"],
-                    "excludes": [
-                        f"SERO_{other}"
-                        for other in ("A", "B", "C", "W", "X", "Y")
-                        if other != serogroup
-                    ],
-                    "identity_floor": 90.0,
-                    "coverage_floor": 90.0,
-                    "notes": [],
-                }
-                for serogroup in ("A", "B", "C", "W", "X", "Y")
-            ]
-            + [
-                {
-                    "model": "exact_set",
-                    "phenotype": "W/Y",
-                    "requires": ["SERO_W", "SERO_Y"],
-                    "excludes": ["SERO_A", "SERO_B", "SERO_C", "SERO_X"],
-                    "identity_floor": 90.0,
-                    "coverage_floor": 90.0,
-                    "notes": [
-                        "W/Y co-detection is not a final serogroup.",
-                        "NEXT STEP [EX7E]: run menwy (MDU-PHL/meningotype) on the"
-                        " assembly; it aligns synG and translates reference positions"
-                        " 919-945 (synG-relative, not genome coordinates); P=W, G=Y,"
-                        " S=W/Y. Do not report W/Y as final.",
-                    ],
-                }
-            ],
-            "cutoff": 1.0,
-            "ambiguity_margin": 0.0,
-            "fallback": "untypeable (atypical or non-meningitidis)",
-            "control_gene": "sodC",
-        }
-    ],
-}
-
+_TYPING_PATH = Path(__file__).parent / "data" / "nme_sero_typing.json"
 _SCREEN = {
     "schema": "gspec.screen/1",
     "reads": {
@@ -147,8 +102,8 @@ def transform(workdir: Path) -> Iterator[Record]:
 
 
 def finalize(workdir: Path, build_dir: Path) -> None:
-    """Write the serogroup typing, reads defaults and per-gene floors."""
-    (build_dir / "typing.json").write_text(json.dumps(_TYPING, indent=2) + "\n", encoding="utf-8")
+    """Write reads defaults and per-gene floors (typing.json is copied from
+    the provider's committed ``typing`` asset by the fetch pipeline)."""
     (build_dir / "screen.json").write_text(json.dumps(_SCREEN, indent=2) + "\n", encoding="utf-8")
     (build_dir / "floors.json").write_text(json.dumps(_FLOORS, indent=2) + "\n", encoding="utf-8")
 
@@ -161,6 +116,7 @@ PROVIDER = Provider(
     dbtype="nucl",
     transform=transform,
     finalize=finalize,
+    typing=_TYPING_PATH,
     license="GPL-3.0 (meningotype) + PubMLST Neisseria database terms",
     guidance=DbGuidance(
         references=(

@@ -12,7 +12,9 @@ from click.testing import CliRunner, Result
 
 from gspec.align.gseek import batch_supported
 from gspec.cli import app
+from gspec.db.build import build_database
 from gspec.db.core import make_blast_db
+from gspec.records import Record, write_records
 
 FIXTURE_DB_DIR = Path(__file__).parent / "data" / "db"
 CONTIGS = Path(__file__).parent / "data" / "contigs"
@@ -118,6 +120,114 @@ def test_jobs_default_matches_explicit_1(datadir: Path) -> None:
     assert explicit.exit_code == 0
     assert explicit.stdout == default.stdout
     assert explicit.stderr == default.stderr
+
+
+def test_gseek_batch_normalizes_lowercase_and_blank_line_fasta(
+    datadir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given FASTA inputs with lowercase bases and blank lines, When the batch
+    path screens them, Then the result matches the per-file path byte-for-byte."""
+    source = (CONTIGS / "full.fa").read_text(encoding="utf-8")
+    lowercase = "\n\n".join(source.lower().splitlines()) + "\n\n"
+    first = tmp_path / "lower_a.fa"
+    second = tmp_path / "lower_b.fa"
+    first.write_text(lowercase, encoding="utf-8")
+    second.write_text(lowercase, encoding="utf-8")
+    args = ["--db", "tinyamr", "--datadir", str(datadir), "--nopath", "--jobs", "2"]
+    batch = runner.invoke(app, ["screen", *args, str(first), str(second)])
+    assert batch.exit_code == 0, batch.stderr
+    monkeypatch.setattr("gspec.screening.batch.batch_supported", lambda: False)
+    per_file = runner.invoke(app, ["screen", *args, str(first), str(second)])
+    assert per_file.exit_code == 0, per_file.stderr
+    assert batch.stdout == per_file.stdout
+    assert "tetA" in batch.stdout
+
+
+def test_gseek_batch_enforces_protein_minid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a protein database and --minid above a mutated hit's identity,
+    When --jobs 2 screens exact and mutated assemblies, Then the mutated hit is
+    filtered in the batch path exactly as in the per-file path."""
+    codons = {
+        "A": "GCT",
+        "C": "TGT",
+        "D": "GAT",
+        "E": "GAA",
+        "F": "TTT",
+        "G": "GGT",
+        "H": "CAT",
+        "I": "ATT",
+        "K": "AAA",
+        "L": "CTG",
+        "M": "ATG",
+        "N": "AAT",
+        "P": "CCT",
+        "Q": "CAA",
+        "R": "CGT",
+        "S": "TCT",
+        "T": "ACT",
+        "V": "GTT",
+        "W": "TGG",
+        "Y": "TAT",
+    }
+    protein = (
+        "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQTL"
+        "GQHDFSAGEGLYTHMKALRPDEDRLSPLHSVYVDQWDWERVMGDGERQFA"
+    )
+    dna = "".join(codons[aa] for aa in protein)
+    datadir = tmp_path / "datadir"
+    db_dir = datadir / "tinyprot"
+    db_dir.mkdir(parents=True)
+    write_records(
+        [
+            Record(
+                db="tinyprot",
+                gene="tox",
+                sequence=protein,
+                accession="ACC",
+                function=("virulence",),
+                product="toxin",
+            )
+        ],
+        db_dir / "records.jsonl",
+    )
+    build_database(
+        db_dir,
+        name="tinyprot",
+        dbtype="prot",
+        source_urls=(),
+        fetched_at="2026-01-01T00:00:00Z",
+    )
+    exact = tmp_path / "exact.fna"
+    exact.write_text(f">ctg1\n{dna}\n", encoding="utf-8")
+    mutated_dna = list(protein)
+    for index in (45, 55, 65):
+        mutated_dna[index] = "A" if protein[index] != "A" else "G"
+    mutated = tmp_path / "mutated.fna"
+    mutated.write_text(f">ctg1\n{''.join(codons[aa] for aa in mutated_dna)}\n", encoding="utf-8")
+    args = [
+        "screen",
+        "--db",
+        "tinyprot",
+        "--datadir",
+        str(datadir),
+        "--nopath",
+        "--jobs",
+        "2",
+        "--minid",
+        "99.5",
+        str(exact),
+        str(mutated),
+    ]
+    batch = runner.invoke(app, args)
+    assert batch.exit_code == 0, batch.stderr
+    monkeypatch.setattr("gspec.screening.batch.batch_supported", lambda: False)
+    per_file = runner.invoke(app, args)
+    assert per_file.exit_code == 0, per_file.stderr
+    assert batch.stdout == per_file.stdout
+    assert "exact.fna" in batch.stdout
+    assert "mutated.fna" not in batch.stdout
 
 
 def test_jobs_4_stderr_chatter_multiset_matches_jobs_1(

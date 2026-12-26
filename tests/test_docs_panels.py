@@ -99,6 +99,8 @@ NOT_GENES = frozenset(
         # the mash prescreen's prose: the panel's rule block, the screen option that names
         # a sketch library, and the row prefix its neighbour labels ride in
         "neighbours",
+        # optional serotype display-name table field (gspec.serotype/2)
+        "serovar_names_zh",
         "--mash-library",
         "mash",
     }

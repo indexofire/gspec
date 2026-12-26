@@ -74,6 +74,10 @@ REFERENCE_IDENTITY_FLOOR = 100.0
 #: WKL bracket tokens: two tokens in a class are the same antigen, so a genome
 #: whose allele matches one of them still resolves the row.
 SIMILARITY_GROUPS = HERE / "sistr_similarity_groups.json"
+#: Curated English -> Simplified Chinese serovar display names embedded into a
+#: converted panel's ``serotype.json`` as ``serovar_names_zh`` (used by
+#: ``gspec typing --serovar-lang zh``; names absent from the table stay English).
+SEROVAR_NAMES_ZH = HERE / "serovar_names_zh.tsv"
 #: SeqSero2 marks genes that only sharpen a call and must not become antigens
 #: (e.g. the "not in 3,10" discriminator, or the O:1,3,19 short probe).
 _SEQSERO2_SKIP = re.compile(r"not_in|partial$|_full$")
@@ -392,9 +396,12 @@ def _write_bundle_metadata(
     source_url: str,
     attribution: str,
     unreachable_serovars: set[str] | None = None,
+    unreachable_rows: int | None = None,
     supplement: tuple[int, list[str], str] | None = None,
     curated_references: Sequence[Mapping[str, str]] | None = None,
     dbtype: str = "nucl",
+    sketch_library: str = "",
+    has_serovar_names_zh: bool = False,
 ) -> None:
     """``bundled.json`` + ``screen.json``: make ``dest`` a wheel-eligible bundle.
 
@@ -402,95 +409,117 @@ def _write_bundle_metadata(
     (AGENTS.md §6 gate 1/2); the attribution is kept verbatim because the
     Apache-2.0 NOTICE requirement travels with a conversion of the content.
     """
-    (dest / "bundled.json").write_text(
-        json.dumps(
-            {
-                "name": name,
-                "description": f"{source_label}: O/H antigen panel with its formula table",
-                "vendor": f"converted from {source_label}",
-                "dbtype": dbtype,
-                "kind": "gene",
-                "snapshotted": datetime.now(UTC).strftime("%Y-%m-%d"),
-                "license": licence,
-                "attribution": attribution,
-                "note": (
-                    f"Converted by gspec's scripts/salmonella/import_upstream.py from"
-                    f" {source_url} (retrieved "
-                    f"{datetime.now(UTC).strftime('%Y-%m-%d')}). The antigen references"
-                    " and the O:H1:H2 formula table are the upstream project's data,"
-                    " converted to gspec/v1 records and gspec.serotype/2; gspec claims"
-                    " no authorship of the content and does not imply upstream"
-                    " endorsement of this conversion."
-                ),
-                "guidance": {
-                    "references": [
-                        {
-                            "citation": (
-                                "Yoshida CE, Kruczkiewicz P, Laing CR, Lingohr EJ,"
-                                " Gannon VPJ, Nash JHE, Taboada EN. The Salmonella In"
-                                " Silico Typing Resource (SISTR): an open"
-                                " web-accessible tool for rapidly typing and"
-                                " subtyping draft microbial genomes. PLoS One."
-                                " 2016;11(8):e0160528."
-                            ),
-                            "doi": "10.1371/journal.pone.0160528",
-                            "note": (
-                                "SISTR: the antigen references and the"
-                                " O:H1:H2 formula table this database was"
-                                " converted from."
-                            ),
-                        },
-                        {
-                            "citation": (
-                                "Grimont PAD, Weill FX. Antigenic formulae of the"
-                                " Salmonella serovars (Kauffmann-White-Le Minor"
-                                " scheme), WHO Collaborating Centre for Reference and"
-                                " Research on Salmonella, Institut Pasteur."
-                            ),
-                            "note": (
-                                "The antigenic-formula scheme the table encodes"
-                                " (9th edition, 2007); bracket and parenthesis"
-                                " notation in the tokens is the scheme's."
-                            ),
-                        },
-                        *curated_reference_entries(curated_references or ()),
-                    ],
-                    "caveats": [
-                        "Converted upstream data: see `attribution` for the upstream"
-                        " project, version and URL.",
-                        "Antigen determination is a ranking step: a margin below the"
-                        " measured gap between near-identical alleles is required, so"
-                        " re-calibrate after an upstream refresh.",
-                        *(
-                            [
-                                f"{len(unreachable_serovars)} upstream serovar rows carry"
-                                " an antigen without a reference sequence; they are"
-                                " kept, marked `unreachable`, and can never be called: "
-                                + ", ".join(sorted(unreachable_serovars)[:10])
-                                + ("…" if len(unreachable_serovars) > 10 else "")
-                            ]
-                            if unreachable_serovars
-                            else []
-                        ),
-                        *(
-                            [
-                                f"{supplement[0]} formula row(s) are gspec-curated, not"
-                                f" upstream: {supplement[2]} ({', '.join(supplement[1])})."
-                                " They follow the upstream rows, so a formula the two"
-                                " share keeps its upstream serovar as the call."
-                            ]
-                            if supplement
-                            else []
-                        ),
-                        *curated_reference_caveats(curated_references or ()),
-                    ],
+    existing_sketch = ""
+    bundled_path = dest / "bundled.json"
+    if bundled_path.is_file():
+        try:
+            existing = json.loads(bundled_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            existing = {}
+        if isinstance(existing, dict):
+            existing_sketch = str(existing.get("sketch_library") or "")
+    payload: dict[str, object] = {
+        "name": name,
+        "description": f"{source_label}: O/H antigen panel with its formula table",
+        "vendor": f"converted from {source_label}",
+        "dbtype": dbtype,
+        "kind": "gene",
+        "snapshotted": datetime.now(UTC).strftime("%Y-%m-%d"),
+        "license": licence,
+        "attribution": attribution,
+        "note": (
+            f"Converted by gspec's scripts/salmonella/import_upstream.py from"
+            f" {source_url} (retrieved "
+            f"{datetime.now(UTC).strftime('%Y-%m-%d')}). The antigen references"
+            " and the O:H1:H2 formula table are the upstream project's data,"
+            " converted to gspec/v1 records and gspec.serotype/2; gspec claims"
+            " no authorship of the content and does not imply upstream"
+            " endorsement of this conversion."
+        ),
+        "guidance": {
+            "references": [
+                {
+                    "citation": (
+                        "Yoshida CE, Kruczkiewicz P, Laing CR, Lingohr EJ,"
+                        " Gannon VPJ, Nash JHE, Taboada EN. The Salmonella In"
+                        " Silico Typing Resource (SISTR): an open"
+                        " web-accessible tool for rapidly typing and"
+                        " subtyping draft microbial genomes. PLoS One."
+                        " 2016;11(8):e0160528."
+                    ),
+                    "doi": "10.1371/journal.pone.0160528",
+                    "note": (
+                        "SISTR: the antigen references and the"
+                        " O:H1:H2 formula table this database was"
+                        " converted from."
+                    ),
                 },
-            },
-            indent=2,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
+                {
+                    "citation": (
+                        "Grimont PAD, Weill FX. Antigenic formulae of the"
+                        " Salmonella serovars (Kauffmann-White-Le Minor"
+                        " scheme), WHO Collaborating Centre for Reference and"
+                        " Research on Salmonella, Institut Pasteur."
+                    ),
+                    "note": (
+                        "The antigenic-formula scheme the table encodes"
+                        " (9th edition, 2007); bracket and parenthesis"
+                        " notation in the tokens is the scheme's."
+                    ),
+                },
+                *curated_reference_entries(curated_references or ()),
+            ],
+            "caveats": [
+                "Converted upstream data: see `attribution` for the upstream"
+                " project, version and URL.",
+                *(
+                    [
+                        "serovar_names_zh is a gspec-curated display-name table"
+                        " (English -> Simplified Chinese) added for"
+                        " `gspec typing --serovar-lang zh`; it is not upstream"
+                        " content."
+                    ]
+                    if has_serovar_names_zh
+                    else []
+                ),
+                "Antigen determination is a ranking step: a margin below the"
+                " measured gap between near-identical alleles is required, so"
+                " re-calibrate after an upstream refresh.",
+                *(
+                    [
+                        str(
+                            unreachable_rows
+                            if unreachable_rows is not None
+                            else len(unreachable_serovars)
+                        )
+                        + f" upstream serovar rows ({len(unreachable_serovars)} serovars)"
+                        " carry"
+                        " an antigen without a reference sequence; they are"
+                        " kept, marked `unreachable`, and can never be called: "
+                        + ", ".join(sorted(unreachable_serovars)[:10])
+                        + ("…" if len(unreachable_serovars) > 10 else "")
+                    ]
+                    if unreachable_serovars
+                    else []
+                ),
+                *(
+                    [
+                        f"{supplement[0]} formula row(s) are gspec-curated, not"
+                        f" upstream: {supplement[2]} ({', '.join(supplement[1])})."
+                        " They follow the upstream rows, so a formula the two"
+                        " share keeps its upstream serovar as the call."
+                    ]
+                    if supplement
+                    else []
+                ),
+                *curated_reference_caveats(curated_references or ()),
+            ],
+        },
+    }
+    sketch = sketch_library or existing_sketch
+    if sketch:
+        payload["sketch_library"] = sketch
+    bundled_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     (dest / "screen.json").write_text(
         json.dumps(
             {
@@ -621,6 +650,13 @@ def _apply_serovar_renames(document: dict[str, object]) -> int:
                 serovar_o = {name if key == old else key: value for key, value in serovar_o.items()}
                 document["serovar_o"] = serovar_o
             serovar_o[name] = who_o
+    names_zh = document.get("serovar_names_zh")
+    if isinstance(names_zh, dict):
+        table = cast("dict[str, str]", names_zh)
+        for old, (name, _who_o) in SEROVAR_RENAMES.items():
+            if old in table:
+                value = table.pop(old)
+                table.setdefault(name, value)
     return renamed
 
 
@@ -763,6 +799,52 @@ def _read_naming_priority(path: Path) -> list[dict[str, object]]:
     return rules
 
 
+def _read_serovar_names_zh(path: Path) -> dict[str, str]:
+    """The curated two-column ``en<TAB>zh`` serovar display-name table."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    rows = [line for line in lines if line.strip() and not line.startswith("#")]
+    reader = csv.DictReader(rows, delimiter="\t")
+    missing = [column for column in ("en", "zh") if column not in (reader.fieldnames or ())]
+    if missing:
+        raise SystemExit(f"{path}: missing column(s) {missing}; expected ['en', 'zh']")
+    table: dict[str, str] = {}
+    for row in reader:
+        en = (row.get("en") or "").strip()
+        zh = (row.get("zh") or "").strip()
+        if not en or not zh:
+            raise SystemExit(f"{path}: every row needs both en and zh names")
+        if en in table and table[en] != zh:
+            raise SystemExit(f"{path}: duplicate conflicting entry for {en!r}")
+        table[en] = zh
+    if not table:
+        raise SystemExit(f"{path}: no serovar names declared")
+    return table
+
+
+def _optional_serovar_names_zh(path: Path | None) -> dict[str, str]:
+    """Explicit table (must exist) or the bundled curation table when present."""
+    if path is not None:
+        return _read_serovar_names_zh(path)
+    return _read_serovar_names_zh(SEROVAR_NAMES_ZH) if SEROVAR_NAMES_ZH.is_file() else {}
+
+
+def _named_serovars(document: Mapping[str, object]) -> set[str]:
+    """Every serovar name a document can put in a call, for filtering the map."""
+    names: set[str] = set()
+    for row in cast("list[dict[str, object]]", document.get("formulas") or []):
+        names.add(str(row["serovar"]))
+    for check in cast("list[dict[str, object]]", document.get("special_checks") or []):
+        names.add(str(check["serovar"]))
+    for rule in cast("list[dict[str, object]]", document.get("naming_priority") or []):
+        if "primary" in rule:
+            names.add(str(rule["primary"]))
+        names.update(str(other) for other in cast("list[object]", rule.get("others") or []))
+    for check in cast("list[dict[str, object]]", document.get("variant_checks") or []):
+        names.add(str(check["positive"]))
+        names.add(str(check["negative"]))
+    return names
+
+
 def _write_database(
     *,
     name: str,
@@ -774,6 +856,7 @@ def _write_database(
     dest: Path,
     supplement_note: str | None = None,
     curated_note: str | None = None,
+    emit_manifest: bool = True,
     neighbours: Mapping[str, object] | None = None,
     similarity_groups: dict[str, list[list[str]]] | None = None,
     o_discriminator: dict[str, object] | None = None,
@@ -786,6 +869,7 @@ def _write_database(
     serovar_o: dict[str, str] | None = None,
     gene_locus: dict[str, str] | None = None,
     naming_priority: list[dict[str, object]] | None = None,
+    serovar_names_zh: Mapping[str, str] | None = None,
 ) -> None:
     """Write ``sequences`` + ``serotype.json`` + ``info.json`` for one database."""
     dest.mkdir(parents=True, exist_ok=True)
@@ -816,6 +900,7 @@ def _write_database(
         **({"o_numeric": o_numeric} if o_numeric else {}),
         **({"serovar_o": serovar_o} if serovar_o else {}),
         **({"naming_priority": naming_priority} if naming_priority else {}),
+        **({"serovar_names_zh": dict(serovar_names_zh)} if serovar_names_zh else {}),
         "fallback": "Not Salmonella",
         "unresolved": "Salmonella subsp. enterica (no antigen set resolved)",
         "partial": "Salmonella {formula} (serovar not in the formula table)",
@@ -824,9 +909,34 @@ def _write_database(
     if renamed:
         labels = ", ".join(f"{old!r} -> {name!r}" for old, (name, _o) in SEROVAR_RENAMES.items())
         print(f"  renamed {renamed} curated serovar label(s): {labels}")
+    names_zh = document.get("serovar_names_zh")
+    if isinstance(names_zh, dict):
+        named = _named_serovars(document)
+        kept = {
+            key: value for key, value in cast("dict[str, str]", names_zh).items() if key in named
+        }
+        if kept:
+            document["serovar_names_zh"] = kept
+        else:
+            document.pop("serovar_names_zh", None)
     (dest / "serotype.json").write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
     if snp is not None:
         (dest / "snp.json").write_text(json.dumps(snp, indent=2) + "\n", encoding="utf-8")
+    note = (
+        f"Converted by scripts/salmonella/import_upstream.py on"
+        f" {datetime.now(UTC).strftime('%Y-%m-%d')} from {source_url}."
+        f" Upstream licence: {licence}. This is a converted copy, not"
+        " gspec-curated content: verify the upstream terms before"
+        " redistributing it."
+        + (f" {supplement_note}" if supplement_note else "")
+        + (f" {curated_note}" if curated_note else "")
+        + " Formula rows marked unreachable carry an antigen without a"
+        " reference sequence: kept for their name, never called."
+        " If any author or rights holder objects to"
+        " the use or redistribution of this database, please contact"
+        " indexofire@gmail.com and the content will be removed or"
+        " adjusted promptly upon verification."
+    )
     (dest / "info.json").write_text(
         json.dumps(
             {
@@ -840,27 +950,30 @@ def _write_database(
                     f" {len(formulas)} serovar formulas"
                 ),
                 "vendor": f"converted from {source_label}",
-                "note": (
-                    f"Converted by scripts/salmonella/import_upstream.py on"
-                    f" {datetime.now(UTC).strftime('%Y-%m-%d')} from {source_url}."
-                    f" Upstream licence: {licence}. This is a converted copy, not"
-                    " gspec-curated content: verify the upstream terms before"
-                    " redistributing it."
-                    + (f" {supplement_note}" if supplement_note else "")
-                    + (f" {curated_note}" if curated_note else "")
-                    + " Formula rows marked unreachable carry an antigen without a"
-                    " reference sequence: kept for their name, never called."
-                    " If any author or rights holder objects to"
-                    " the use or redistribution of this database, please contact"
-                    " indexofire@gmail.com and the content will be removed or"
-                    " adjusted promptly upon verification."
-                ),
+                "note": note,
             },
             indent=2,
         )
         + "\n",
         encoding="utf-8",
     )
+    if emit_manifest:
+        from gspec.db.build import sha256_file
+        from gspec.formats.json import utc_timestamp
+        from gspec.records import Manifest, count_records, write_manifest
+
+        manifest = Manifest(
+            name=name,
+            source_urls=(source_url,),
+            fetched_at=utc_timestamp(datetime.now(UTC)),
+            sha256=sha256_file(dest / "sequences"),
+            n_records=count_records(dest / "records.jsonl"),
+            dbtype="nucl",
+            kind="gene",
+            license=licence or None,
+            note=note,
+        )
+        write_manifest(manifest, dest / "gspec-manifest.json")
     print(
         f"{name}:"
         f" {sum(len(genes) for fam in markers.values() for genes in fam.values())} refs,"
@@ -1221,7 +1334,9 @@ def import_sistr(
     supplement: Path | None = None,
     antigen_references: Path | None = None,
     neighbour_rules: Path | None = None,
+    serovar_names_zh: Path | None = None,
 ) -> None:
+    antigen_names_zh = _optional_serovar_names_zh(serovar_names_zh)
     antigen_dir = source / "antigens" if (source / "antigens").is_dir() else source
     files = sorted(antigen_dir.glob("*.fasta"))
     if not files:
@@ -1420,6 +1535,7 @@ def import_sistr(
             f" not by the table: {', '.join(str(row['serovar']) for row in dropped)}"
         )
     rows, unreachable_serovars = _mark_unreachable(markers, rows, groups=groups)
+    unreachable_rows = sum(1 for row in rows if row.get("unreachable"))
     _report_reachability(markers, rows, groups=groups)
     if unreachable_serovars:
         print(
@@ -1427,12 +1543,13 @@ def import_sistr(
             f" (no reference sequence for an antigen), e.g."
             f" {sorted(unreachable_serovars)[:5]}"
         )
-    _write_fasta(dest, name, pairs, accessions=accessions)
+    _write_fasta(dest, name, pairs, accessions=accessions, write_records_file=not bundle)
     _write_database(
         name=name,
         source_label="SISTR antigen database",
         licence="Apache-2.0",
         source_url="https://zenodo.org/records/15078586",
+        emit_manifest=not bundle,
         markers=markers,
         formulas=rows,
         dest=dest,
@@ -1460,6 +1577,7 @@ def import_sistr(
         naming_priority=(
             _read_naming_priority(naming_priority) if naming_priority is not None else None
         ),
+        serovar_names_zh=antigen_names_zh,
     )
     if kmer_k:
         _write_kmerdb(
@@ -1478,6 +1596,7 @@ def import_sistr(
             licence="Apache-2.0",
             source_url="https://zenodo.org/records/15078586",
             unreachable_serovars=unreachable_serovars,
+            unreachable_rows=unreachable_rows,
             supplement=(
                 (
                     len(supplement_added),
@@ -1488,6 +1607,7 @@ def import_sistr(
                 else None
             ),
             curated_references=curated or None,
+            has_serovar_names_zh=bool(antigen_names_zh),
             attribution=(
                 "SISTR (Salmonella In Silico Typing Resource), PHAC-NML"
                 " (https://github.com/phac-nml/sistr_cmd), database"
@@ -1505,7 +1625,14 @@ def import_seqsero2(
     formulas: Path,
     bundle: bool = False,
     collapse_floor: float = REFERENCE_IDENTITY_FLOOR,
+    serovar_names_zh: Path | None = None,
 ) -> None:
+    serovar_names = _optional_serovar_names_zh(serovar_names_zh)
+    if bundle:
+        raise SystemExit(
+            "SeqSero2 is GPL-2.0: its content cannot ride the MIT wheel"
+            " (AGENTS.md §6 gate 2). Import into a datadir instead."
+        )
     if not source.is_file():
         raise SystemExit(f"{source}: not a file")
     markers: dict[str, dict[str, list[str]]] = {"o": {}, "h1": {}, "h2": {}}
@@ -1526,7 +1653,7 @@ def import_seqsero2(
     sequences = {gene: sequence for gene, _, sequence in pairs}
     markers, kept = _collapse_references(markers, sequences, floor=collapse_floor)
     markers, pairs = _renumber(markers, kept)
-    _write_fasta(dest, name, pairs)
+    _write_fasta(dest, name, pairs, write_records_file=not bundle)
     _write_database(
         name=name,
         source_label="SeqSero2 antigen database",
@@ -1535,12 +1662,9 @@ def import_seqsero2(
         markers=markers,
         formulas=_formula_rows(formulas),
         dest=dest,
+        emit_manifest=not bundle,
+        serovar_names_zh=serovar_names,
     )
-    if bundle:
-        raise SystemExit(
-            "SeqSero2 is GPL-2.0: its content cannot ride the MIT wheel"
-            " (AGENTS.md §6 gate 2). Import into a datadir instead."
-        )
 
 
 def _write_kmerdb(
@@ -1619,21 +1743,40 @@ def _write_fasta(
     pairs: list[tuple[str, str, str]],
     *,
     accessions: Mapping[str, str] | None = None,
+    write_records_file: bool = True,
 ) -> None:
     """gspec/v1 FASTA: id carries db/gene/accession/function, description the antigen.
 
     An upstream reference's accession is its antigen under ``upstream:``; a
     curated one's is the record it was taken from (``accessions`` by gene id).
+    Local conversions also write ``records.jsonl`` — the truth store a database
+    needs for discovery, rebuild and rename (bundled assets keep their shipped
+    layout instead).
     """
+    from gspec.records import Record, write_records
+
     dest.mkdir(parents=True, exist_ok=True)
+    records: list[Record] = []
     with (dest / "sequences").open("w", encoding="utf-8", newline="\n") as handle:
         for gene, antigen, sequence in pairs:
-            header = encode_seqid(
-                name, gene, (accessions or {}).get(gene, f"upstream:{antigen}"), ("antigen",)
-            )
+            accession = (accessions or {}).get(gene, f"upstream:{antigen}")
+            header = encode_seqid(name, gene, accession, ("antigen",))
             handle.write(f">{header} antigen {antigen}\n")
             for offset in range(0, len(sequence), 60):
                 handle.write(sequence[offset : offset + 60] + "\n")
+            records.append(
+                Record(
+                    db=name,
+                    gene=gene,
+                    sequence=sequence,
+                    accession=accession,
+                    function=("antigen",),
+                    product=f"antigen {antigen}",
+                    source_id=gene,
+                )
+            )
+    if write_records_file:
+        write_records(records, dest / "records.jsonl")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1758,6 +1901,15 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument(
+        "--serovar-names-zh",
+        type=Path,
+        help=(
+            "gspec-curated English-to-Chinese serovar display-name table"
+            " (scripts/salmonella/serovar_names_zh.tsv; embedded as"
+            " serovar_names_zh in serotype.json for `gspec typing --serovar-lang zh`)"
+        ),
+    )
+    parser.add_argument(
         "--bundle",
         action="store_true",
         help=(
@@ -1766,6 +1918,13 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     args = parser.parse_args(argv)
+    if args.upstream == "seqsero2" and args.bundle:
+        raise SystemExit(
+            "SeqSero2 is GPL-2.0: its content cannot ride the MIT wheel"
+            " (AGENTS.md §6 gate 2). Import into a datadir instead."
+        )
+    if args.upstream == "seqsero2" and args.formulas is None:
+        raise SystemExit("seqsero2 import needs --formulas (SeqSero2 names serovars in code)")
     args.dest.mkdir(parents=True, exist_ok=True)
     if args.upstream == "sistr":
         import_sistr(
@@ -1786,6 +1945,7 @@ def main(argv: list[str] | None = None) -> int:
             extra_refs=args.extra_refs,
             antigen_references=args.antigen_references,
             neighbour_rules=args.neighbour_rules,
+            serovar_names_zh=args.serovar_names_zh,
         )
     else:
         if args.formulas is None:
@@ -1797,6 +1957,7 @@ def main(argv: list[str] | None = None) -> int:
             formulas=args.formulas,
             bundle=args.bundle,
             collapse_floor=args.collapse_identity,
+            serovar_names_zh=args.serovar_names_zh,
         )
     return 0
 

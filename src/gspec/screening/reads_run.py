@@ -96,6 +96,72 @@ def validate_reads_usage(
         usage_fail(f"--threads must be >= 1: got {threads}")
 
 
+def _reads_params(
+    db_name: str,
+    resolved: ReadTypeEnum,
+    min_breadth: float,
+    min_identity: float,
+    min_mapq: int,
+    threads: int,
+    min_depth: float,
+    min_relative_depth: float,
+    relative_to: str,
+) -> ReadsParams:
+    """The one ReadsParams builder shared by the alignment and k-mer paths."""
+    return ReadsParams(
+        db=db_name,
+        read_type=resolved.value,
+        min_breadth=min_breadth,
+        threads=threads,
+        min_identity=min_identity,
+        min_mapq=min_mapq,
+        min_depth=min_depth,
+        min_relative_depth=min_relative_depth,
+        relative_to=relative_to,
+    )
+
+
+def _render_reads_output(
+    report: ReadsReport,
+    params: ReadsParams,
+    output_format: OutputFormat | None,
+    *,
+    all_genes: bool = False,
+) -> str:
+    """Render one sample's reads report in the requested format (the shared
+    alignment/k-mer renderer): tsv is the default, reads/2 whenever any
+    identity/MAPQ/depth/relative gate is active."""
+    now = datetime.now(UTC)
+    reads2 = (
+        params.min_identity > 0.0
+        or params.min_mapq > 0
+        or params.min_depth > 0.0
+        or params.min_relative_depth > 0.0
+    )
+    relative = params.min_relative_depth > 0.0
+    fmt = output_format if output_format is not None else OutputFormat.tsv
+    if fmt is OutputFormat.tsv or fmt is OutputFormat.csv:
+        csv = fmt is OutputFormat.csv
+        return reads_tsv_preamble(reads2=reads2, relative=relative, csv=csv) + reads_tsv_chunk(
+            report,
+            reads2=reads2,
+            relative=relative,
+            csv=csv,
+            all_genes=all_genes,
+        )
+    if fmt is OutputFormat.md:
+        return (
+            render_reads2_markdown([report], params, now=now)
+            if reads2
+            else render_reads_markdown([report], params, now=now)
+        )
+    return (
+        render_reads2_json([report], params, now=now)
+        if reads2
+        else render_reads_json([report], params, now=now)
+    )
+
+
 def _screen_lanes(
     lanes: list[tuple[Path, Path | None]],
     db_name: str,
@@ -112,6 +178,9 @@ def _screen_lanes(
     min_depth: float = 0.0,
     min_relative_depth: float = 0.0,
     relative_to: str = "lpxA",
+    *,
+    resolved: ReadTypeEnum | None = None,
+    reads_mode: bool = True,
 ) -> str:
     """Minimap2 engine core shared by both entry points: preset resolution,
     screening, rendering; tsv is the default format (the streaming table —
@@ -119,8 +188,12 @@ def _screen_lanes(
     docs/reads.md). Either reads/2 threshold on selects the gspec.reads/2
     document; both off keep gspec.reads/1 byte-identical. Returns the
     rendered output for the caller to echo."""
-    resolved = resolve_read_preset(lanes, read_type, quiet)
+    if resolved is None:
+        resolved = resolve_read_preset(lanes, read_type, quiet)
     database = find_database(resolve_screen_datadir(datadir, db_name), db_name, quiet=quiet)
+    read_files = [r1_path for r1_path, _ in lanes] + [
+        r2_path for _, r2_path in lanes if r2_path is not None
+    ]
     if database.kind == "composite":
         usage_fail(
             "composite databases are assembly-contig screening only;"
@@ -128,12 +201,23 @@ def _screen_lanes(
             " (use gspec screen -d NAME with positional FASTA)"
         )
     if database.kind == "cluster":
+        if not reads_mode:
+            usage_fail(
+                "cluster databases are assembly-contig screening only;"
+                " --aligner minimap2 is not available"
+                " (use gspec screen -d NAME with positional FASTA)"
+            )
         if read_kmerdb(database.path) is None:
             usage_fail(
                 "cluster databases are assembly-contig screening only;"
                 " --r1/--r2 and --aligner minimap2 are not available"
                 " (this database has no kmer.json sidecar — build with -K"
                 " to enable the k-mer reads path)"
+            )
+        if any(detect_read_kind(path) is not ReadFileKind.fastq for path in read_files):
+            usage_fail(
+                "cluster k-mer reads screening requires FASTQ reads input;"
+                " screen assembly FASTA positionally with gspec screen -d NAME"
             )
         from gspec.screening.kmer import screen_cluster_kmer
 
@@ -142,13 +226,18 @@ def _screen_lanes(
             [p for _, p in lanes if p is not None] or None,
             db_name,
             datadir,
-            min_cluster_cov=60.0,
+            min_cluster_cov=None,
             output_format=output_format,
             quiet=quiet,
+            min_breadth=min_breadth,
+            min_identity=min_identity,
+            min_mapq=min_mapq,
+            threads=threads,
+            min_depth=min_depth,
+            min_relative_depth=min_relative_depth,
+            relative_to=relative_to,
+            all_genes=all_genes,
         )
-    read_files = [r1_path for r1_path, _ in lanes] + [
-        r2_path for _, r2_path in lanes if r2_path is not None
-    ]
     read_list = ", ".join(str(path) for path in read_files)
     if not quiet:
         click.echo(f"Screening reads: {read_list}", err=True)
@@ -168,63 +257,18 @@ def _screen_lanes(
     present = sum(1 for gene in report.genes if gene.present)
     if not quiet:
         click.echo(f"Detected {present} present genes in {read_list}", err=True)
-    params = ReadsParams(
-        db=db_name,
-        read_type=resolved.value,
-        min_breadth=min_breadth,
-        threads=threads,
-        min_identity=min_identity,
-        min_mapq=min_mapq,
-        min_depth=min_depth,
-        min_relative_depth=min_relative_depth,
-        relative_to=relative_to,
+    params = _reads_params(
+        db_name,
+        resolved,
+        min_breadth,
+        min_identity,
+        min_mapq,
+        threads,
+        min_depth,
+        min_relative_depth,
+        relative_to,
     )
-    now = datetime.now(UTC)
-    reads2 = min_identity > 0.0 or min_mapq > 0 or min_depth > 0.0 or min_relative_depth > 0.0
-    relative = min_relative_depth > 0.0
-    fmt = output_format if output_format is not None else OutputFormat.tsv
-    if fmt is OutputFormat.tsv or fmt is OutputFormat.csv:
-        # The default table: single sample, so one chunk — preamble + chunk
-        # concatenate to format_reads_tsv exactly (the positional path's
-        # streaming unit; here the run is one lane-union entry).
-        csv = fmt is OutputFormat.csv
-        output = reads_tsv_preamble(reads2=reads2, relative=relative, csv=csv) + reads_tsv_chunk(
-            report, reads2=reads2, relative=relative, csv=csv, all_genes=all_genes
-        )
-    elif fmt is OutputFormat.md:
-        output = (
-            render_reads2_markdown([report], params, now=now)
-            if reads2
-            else (render_reads_markdown([report], params, now=now))
-        )
-    else:
-        output = (
-            render_reads2_json([report], params, now=now)
-            if reads2
-            else (render_reads_json([report], params, now=now))
-        )
-    return output
-
-
-def _render_one_report(
-    report: ReadsReport,
-    db_name: str,
-    min_breadth: float,
-    output_format: OutputFormat | None,
-) -> str:
-    """One sample's report in the requested format (the k-mer path's renderer)."""
-    params = ReadsParams(
-        db=db_name, read_type=ReadTypeEnum.map_ont.value, min_breadth=min_breadth, threads=1
-    )
-    now = datetime.now(UTC)
-    fmt = output_format if output_format is not None else OutputFormat.tsv
-    if fmt is OutputFormat.json:
-        return render_reads_json([report], params, now=now)
-    if fmt is OutputFormat.md:
-        return render_reads_markdown([report], params, now=now)
-    return reads_tsv_preamble(csv=fmt is OutputFormat.csv) + reads_tsv_chunk(
-        report, csv=fmt is OutputFormat.csv
-    )
+    return _render_reads_output(report, params, output_format, all_genes=all_genes)
 
 
 def screen_reads_kmer(
@@ -235,6 +279,8 @@ def screen_reads_kmer(
     datadir: Path | None = None,
     *,
     quiet: bool = True,
+    min_depth: float = 0.0,
+    min_relative_depth: float = 0.0,
 ) -> ReadsReport:
     """Presence calls from k-mer containment — no alignment, no index.
 
@@ -248,42 +294,45 @@ def screen_reads_kmer(
     estimate is ``containment**(1/k)`` (mash-style), so 95 % ANI at k=27 is a
     containment of ~0.25. ``min_breadth`` remains the raw containment percentage.
     """
-    from gspec.cluster.kmerdb import (
-        containment_to_identity,
-        count_fastq_kmers,
-        load_kmer_set,
-        set_hit_fraction,
-    )
+    from gspec.cluster.kmerdb import containment_to_identity, count_fastq_kmers, set_fractions
 
     db = find_database(resolve_screen_datadir(datadir, database), database, quiet=quiet)
     document = read_kmerdb(db.path)
     if document is None:
         raise usage_fail(f"database {database!r} carries no k-mer substrate")
     query = count_fastq_kmers(*lanes, k=document.k)
+    fractions = set_fractions(query, db.path, sorted(document.sets))
     genes: list[GeneCoverage] = []
     for name, spec in sorted(document.sets.items()):
-        fraction = set_hit_fraction(query, load_kmer_set(db.path, name))
+        fraction = fractions[name]
         if fraction <= 0.0:
             continue
         ani = containment_to_identity(fraction, document.k)
-        gene = decode_seqid(spec.of, database).gene
+        header = decode_seqid(spec.of, database)
         genes.append(
             GeneCoverage(
                 database=database,
-                gene=gene,
-                accession=decode_seqid(spec.of, database).accession,
+                gene=header.gene,
+                accession=header.accession,
                 function="antigen",
-                product=f"antigen {name.split('_', 1)[1]}",
+                product=f"antigen {name.split('_', 1)[1] if '_' in name else name}",
                 tlen=0,
                 breadth_pct=round(100.0 * fraction, 2),
                 mean_depth=0.0,
                 reads_mapped=0,
-                present=100.0 * fraction >= min_breadth and ani >= min_identity,
+                present=(
+                    100.0 * fraction >= min_breadth
+                    and ani >= min_identity
+                    # Containment carries no depth/ratio evidence: a depth gate
+                    # cannot be satisfied by the k-mer path.
+                    and min_depth <= 0.0
+                    and min_relative_depth <= 0.0
+                ),
                 mean_identity_pct=round(ani, 2),
             )
         )
     genes.sort(key=lambda coverage: coverage.gene)
-    return ReadsReport(reads=tuple(path.name for path in lanes), genes=tuple(genes))
+    return ReadsReport(reads=tuple(str(path) for path in lanes), genes=tuple(genes))
 
 
 def run_screen_reads(
@@ -320,29 +369,46 @@ def run_screen_reads(
         min_breadth, min_identity, min_mapq, threads, min_depth, min_relative_depth
     )
     reject_blastn_thresholds(minid, mincov, "--r1/--r2")
+    lanes = _pair_read_lanes(r1, r2)
+    read_files = [r1_path for r1_path, _ in lanes] + [
+        r2_path for _, r2_path in lanes if r2_path is not None
+    ]
+    for path in read_files:
+        ensure_input_file(path, "reads file")
+    resolved = resolve_read_preset(lanes, read_type, quiet)
     database = find_database(resolve_screen_datadir(datadir, db_name), db_name, quiet=quiet)
-    if read_kmerdb(database.path) is not None:
-        # A k-mer substrate answers "which antigen" from the reads directly; the
-        # alignment knobs (identity/MAPQ) do not apply to containment.
-        lanes = _pair_read_lanes(r1, r2)
-        for r1_path, r2_path in lanes:
-            ensure_input_file(r1_path, "reads file")
-            if r2_path is not None:
-                ensure_input_file(r2_path, "reads file")
+    all_fastq = all(detect_read_kind(path) is ReadFileKind.fastq for path in read_files)
+    if database.kind == "gene" and read_kmerdb(database.path) is not None and all_fastq:
+        # A k-mer substrate answers "which antigen" from FASTQ reads directly;
+        # assembly FASTA keeps the alignment path (map-ont).
         report = screen_reads_kmer(
-            [path for lane in lanes for path in lane if path is not None],
+            read_files,
             db_name,
             min_breadth,
             min_identity,
             datadir,
             quiet=quiet,
+            min_depth=min_depth,
+            min_relative_depth=min_relative_depth,
         )
-        return _render_one_report(report, db_name, min_breadth, output_format)
-    lanes = _pair_read_lanes(r1, r2)
-    for path in [r1_path for r1_path, _ in lanes] + [
-        r2_path for _, r2_path in lanes if r2_path is not None
-    ]:
-        ensure_input_file(path, "reads file")
+        if not quiet:
+            present = sum(1 for gene in report.genes if gene.present)
+            click.echo(
+                f"Detected {present} present genes in {', '.join(map(str, read_files))}",
+                err=True,
+            )
+        params = _reads_params(
+            db_name,
+            resolved,
+            min_breadth,
+            min_identity,
+            min_mapq,
+            threads,
+            min_depth,
+            min_relative_depth,
+            relative_to,
+        )
+        return _render_reads_output(report, params, output_format, all_genes=all_genes)
     return _screen_lanes(
         lanes,
         db_name,
@@ -359,6 +425,8 @@ def run_screen_reads(
         min_depth=min_depth,
         min_relative_depth=min_relative_depth,
         relative_to=relative_to,
+        resolved=resolved,
+        reads_mode=True,
     )
 
 
@@ -427,4 +495,5 @@ def run_screen_assemblies(
         min_depth=min_depth,
         min_relative_depth=min_relative_depth,
         relative_to=relative_to,
+        reads_mode=False,
     )

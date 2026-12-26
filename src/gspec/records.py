@@ -9,6 +9,7 @@ stdout and are not registered in ``gspec schema``.
 
 import re
 from collections.abc import Iterable, Iterator
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
@@ -16,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from gspec.db.txn import TXN_PREFIX
 from gspec.errors import InputError
+from gspec.filecache import path_stamp
 from gspec.formats.json import ToolDocument
 from gspec.jsonio import validation_reason, write_json
 from gspec.paths import manifest_path
@@ -147,26 +149,39 @@ def write_manifest(manifest: Manifest, path: Path) -> None:
 
 
 def read_manifest(path: Path) -> Manifest:
-    """Parse and validate a gspec.manifest/1 file."""
+    """Parse and validate a gspec.manifest/1 file, cached on its freshness stamps."""
     if not path.is_file():
         raise InputError(
             f"manifest file not found or unreadable: {path}",
             code="INPUT_NOT_FOUND",
             context={"file": str(path)},
         )
-    try:
-        return Manifest.model_validate_json(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError) as exc:
+    stamp = path_stamp(path)
+    if stamp is None:
         raise InputError(
             f"manifest file not found or unreadable: {path}",
             code="INPUT_NOT_FOUND",
             context={"file": str(path)},
+        )
+    return _read_manifest_cached(*stamp)
+
+
+@lru_cache(maxsize=128)
+def _read_manifest_cached(path: str, _mtime_ns: int, _size: int, _ctime_ns: int) -> Manifest:
+    file = Path(path)
+    try:
+        return Manifest.model_validate_json(file.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError) as exc:
+        raise InputError(
+            f"manifest file not found or unreadable: {file}",
+            code="INPUT_NOT_FOUND",
+            context={"file": str(file)},
         ) from exc
     except ValidationError as exc:
         raise InputError(
-            f"malformed manifest {path}: {validation_reason(exc)}",
+            f"malformed manifest {file}: {validation_reason(exc)}",
             code="MANIFEST_MALFORMED",
-            context={"file": str(path)},
+            context={"file": str(file)},
         ) from exc
 
 

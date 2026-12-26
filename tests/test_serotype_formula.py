@@ -177,9 +177,7 @@ def _widened_document() -> SerotypeDocumentV2:
                 "key": "h1",
                 "entries": [
                     {"name": "z13,z28", "genes": ["h1_z13_z28"]},
-                    {"name": "l,z13,[z28]", "genes": []}
-                    if False
-                    else {"name": "l,z13,[z28]", "genes": ["h1_never"]},
+                    {"name": "l,z13,[z28]", "genes": ["h1_never"]},
                 ],
             },
             {"key": "h2", "entries": [{"name": "1,2", "genes": ["h2_12"]}]},
@@ -1013,10 +1011,19 @@ def test_importer_parses_both_upstream_layouts(tmp_path: Path) -> None:
         "--formulas",
         str(table),
     )
+    from gspec.db.core import discover_databases
+    from gspec.records import read_manifest, read_records
+
     document = json.loads((dest / "serotype.json").read_text(encoding="utf-8"))
     assert document["schema"] == "gspec.serotype/2"
     assert [entry["name"] for entry in document["antigens"][0]["entries"]] == ["O:4", "O:9"]
     assert (dest / "sequences").read_text(encoding="utf-8").count(">") == 4
+    manifest = read_manifest(dest / "gspec-manifest.json")
+    assert manifest.name == "sal_sistr" and manifest.n_records == 4
+    assert manifest.license == "Apache-2.0"
+    assert "indexofire@gmail.com" in (manifest.note or "")
+    assert len(tuple(read_records(dest / "records.jsonl"))) == 4
+    assert "db_sistr" in {database.name for database in discover_databases(tmp_path)}
 
     seqsero = tmp_path / "H_and_O_and_specific_genes.fasta"
     seqsero.write_text(
@@ -1048,6 +1055,9 @@ def test_importer_parses_both_upstream_layouts(tmp_path: Path) -> None:
     assert families["h2"] == ["1,2"]
     assert families["o"] == ["2", "9,46"]
     assert document2["formulas"][0]["serovar"] == "Typhimurium"
+    manifest2 = read_manifest(dest2 / "gspec-manifest.json")
+    assert manifest2.name == "sal_seqsero" and manifest2.n_records == 4
+    assert "GPL-2.0" in (manifest2.license or "")
 
 
 COMPLETE = Path(__file__).resolve().parents[1] / "scripts" / "salmonella" / "complete_formulas.py"
@@ -1481,7 +1491,7 @@ def test_complete_formulas_marks_restores_and_supplements_in_place(tmp_path: Pat
     ]
     assert caveats[0] == "a caveat"
     assert any(
-        "3 serovar rows carry an antigen" in text for text in caveats
+        "3 serovar rows (3 serovars) carry an antigen" in text for text in caveats
     )  # Mygdal, Toucra, Oxford
     assert any("2 formula row(s) are gspec-curated" in text for text in caveats)
     assert not any("were dropped" in text for text in caveats)

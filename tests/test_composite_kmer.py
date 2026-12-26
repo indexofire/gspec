@@ -168,6 +168,53 @@ def test_kmer_stage_needs_sets(tmp_path: Path) -> None:
         )
 
 
+def test_kmer_floor_below_half_yields_an_acceptable_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a stage configured with min_fraction 0.3 and a 1/3 set match, When
+    scored, Then the call is medium confidence (not low, which would be rejected
+    by the composite cascade)."""
+    from gspec.cluster import kmerdb
+    from gspec.composite import kmer as kmer_module
+    from gspec.composite.models import CompositeStage
+    from gspec.composite.run import accept
+    from gspec.db.core import Database
+
+    def fake_reference_sets(
+        db_dir: Path, stage: CompositeStage
+    ) -> tuple[int, dict[str, frozenset[int]]]:
+        return 21, {}
+
+    def fake_count(path: Path, k: int) -> set[int]:
+        return {1}
+
+    def fake_load(db_dir: Path, name: str) -> frozenset[int]:
+        return frozenset({1, 2, 3})
+
+    db_dir = tmp_path / "db"
+    db_dir.mkdir()
+    database = Database(name="x", path=db_dir, sequences_path=db_dir / "sequences")
+    stage = CompositeStage.model_validate(
+        {
+            "name": "snps",
+            "kind": "kmer",
+            "db": "x",
+            "sets": [{"set": "A.diff", "phenotype": "TypeA", "min_fraction": 0.3}],
+        }
+    )
+    monkeypatch.setattr(kmer_module, "kmer_reference_sets", fake_reference_sets)
+    monkeypatch.setattr(kmerdb, "count_fasta_kmers", fake_count)
+    monkeypatch.setattr(kmerdb, "load_kmer_set", fake_load)
+    sample = tmp_path / "a.fna"
+    sample.write_text(">c\nACGT\n", encoding="utf-8")
+
+    calls = kmer_module.kmer_calls(database, stage, [sample], jobs=1)
+
+    call = calls[str(sample)]
+    assert (call.phenotype, call.confidence) == ("TypeA", "medium")
+    assert accept(call, stage)
+
+
 def test_cluster_stage_cache_key_covers_each_gate(tmp_path: Path) -> None:
     """A cluster stage's cache key must change with its gates, not only its db."""
     from gspec.composite.models import CompositeStage

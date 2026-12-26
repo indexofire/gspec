@@ -113,7 +113,7 @@ database carries a `typing.json`:
 - `-` — no typing scheme; screen-only.
 
 STATUS reads `installed (N)` when `<datadir>/<name>/gspec-manifest.json`
-exists, with N the record count, otherwise `available`. The twenty
+exists, with N the record count, otherwise `available`. The twenty-four
 wheel-shipped [bundled](#bundled-databases-install-time-ready) databases
 (`cam_vf` through `vpa_vf`; `gspec db list` prints the current set) are
 gspec-curated, with no provider and no fetch path:
@@ -257,7 +257,7 @@ first use), or `available` (fetch-time download). An unknown name is exit 4
 `DATABASE_NOT_FOUND`; a broken sidecar is exit 4 `DBINFO_MALFORMED`.
 
 **Every catalog database is documented.** The `db info` page is not limited to the
-bundled panels: each of the twenty-one providers declares its own literature reference and
+bundled panels: each of the twenty-four providers declares its own literature reference and
 interpretation caveats in its provider module, and the bundled panels carry theirs in
 `bundled.json`, so `gspec db info -d card`, `-d resfinder`, `-d kpsc_k` and friends all
 answer with a citation and the limits you must respect (CARD model cutoffs vs gspec's
@@ -317,7 +317,7 @@ Nothing to download, nothing to accept: a bundled database works out of the box.
 | `sag_sero` | GBS capsular serotyping, 10 serotypes + III subtypes (14 records, GBS-SBG) | 2026-11-06 | `gspec.typing/2` (schemes `serotype`, `serotype_iii`) |
 | `sau_ent` | S. aureus enterotoxin panel: SEA-SEE, SEG-SEY, SEl26-28, SEl30-33, SElV/X/Z, SE02, SEU, SEO, SElU2, TSST-1 + `nuc` species control + SEC/SEI/SEN/SEU/TSST-1 variant alleles (41 records; MIT conversion of `indexofire/enterotoxin` + curated INSDC additions incl. the audited sel26/27/28 and SElU2/SElW nomenclature) | 2026-11-17 | - (screen-only) |
 | `pau_sero` | P. aeruginosa OSA serogroups O1-O17 + wzyB (14 loci, pasty; cluster kind) | 2026-11-06 | `gspec.typing/2` (schemes `osa_serogroup`, `wzyb`) |
-| `sen_sero` | S. enterica SISTR O/H antigen alleles + formula table (1,456 records; `g,m`/`g,q` cross-label folded into the similarity groups 2026-11-16; rows whose antigen no reference resolves kept and marked `unreachable` — 158, after four curated widening classes reached 69 more — and 13 rows added from the White-Kauffmann-Le Minor scheme, 9th edition — 2026-11-30; ships the mash sketch library of 3,405 labelled reference genomes, gzipped, unpacked on first use — 2026-12-01) | 2026-11-30 | `gspec.serotype/2` |
+| `sen_sero` | S. enterica SISTR O/H antigen alleles + formula table (1,456 records; `g,m`/`g,q` cross-label folded into the similarity groups 2026-11-16; rows whose antigen no reference resolves kept and marked `unreachable` — 158, after four curated widening classes reached 69 more — and 12 rows added from the White-Kauffmann-Le Minor scheme, 9th edition — 2026-11-30; ships the mash sketch library of 3,405 labelled reference genomes, gzipped, unpacked on first use — 2026-12-01) | 2026-11-30 | `gspec.serotype/2` |
 | `vpa_vf` | V. parahaemolyticus haemolysin markers: `tlh` species control + `tdh` + `trh` TRH1/TRH2 alleles (4 records, INSDC) | 2026-11-13 | - (screen-only) |
 
 **License provenance.** Every `eco_dec` record was re-sourced from primary
@@ -620,8 +620,8 @@ poultry), and most
 reference laboratories and public-health systems report it by name.
 
 A serovar is an antigenic **formula, `O:H1:H2`**, and the panel holds one reference set per
-antigen (SISTR's alleles; 2,781 formula rows naming 2,672 serovars; 2,623 rows callable).
-Three kinds of row: 2,541 converted from SISTR's WHO-2007 table — 2,314 callable from the
+antigen (SISTR's alleles; 2,779 formula rows naming 2,670 serovars; 2,621 rows callable).
+Three kinds of row: 2,767 converted from SISTR's WHO-2007 table — 2,609 callable from the
 references as converted, 69 reached through four **widening classes** gspec curated for
 antigens whose reference is a declared antigen's sequence under another name (the O:48
 group, `Y` in SISTR's FASTAs and `Y1` in its table; phase 2 `1,6,7` of Oakland and `z67`
@@ -630,10 +630,10 @@ Dortmund and Melaka, a `1,2` flagellin — a genome that reads the declared anti
 these rows only when no row matches exactly), and 158 rows (152 serovars: the O:54 group,
 phase 1 `z44`, `z60`, `z91`, phase 2 `z64`, `1,(2),5`, …) kept and marked `unreachable`,
 because no public sequence tells their antigen from a sibling's — Uccle, Bulovka, Mygdal
-or Aesch are still names the panel knows but can never call; and 13 serovars of the
+or Aesch are still names the panel knows but can never call; and 12 serovars of the
 **White-Kauffmann-Le Minor scheme, 9th edition (2007)** that
 SISTR's table lacks (Amberg, Aminatu, Bahrenfeld, Chichiri, Lindern, Madelia, Martonos,
-Masembe, Midway, Moussoro, Oxford, Schleissheim, Soahanina), gspec-curated. They follow
+Masembe, Midway, Moussoro, Oxford, Soahanina), gspec-curated. They follow
 the upstream rows because ten of them are twins of an upstream serovar — the same H
 phases, O factors that differ inside serogroup H or E1 (Midway `6,14,24:d:1,7` beside
 Florida `[1],6,14,[25]:d:1,7`), which the panel keys by serogroup letter and so cannot
@@ -701,6 +701,11 @@ Reading a call:
 - **gspec reads the genes, not the expressed flagellin.** A culture in phase 1 only still
   carries `fljB` and types by both phases; slide agglutination of that isolate would miss
   H2.
+- **Chinese serovar names are opt-in.** The bundled panel's `serotype.json` carries
+  `serovar_names_zh` (332 common serovars and variants, curated in
+  `scripts/salmonella/serovar_names_zh.tsv`); `gspec typing --serovar-lang zh` renders
+  them in Simplified Chinese (see [Typing schemes](./typing.md)). Unmapped names stay
+  English and the default output is unchanged.
 - **A serovar is not a virulence grade**, and biovars invisible to antigens exist:
   Gallinarum (with its biovar Pullorum) and Berta read as Enteritidis (`9,12:g,m:-`), and
   `6,7:c:1,5` is
@@ -1039,7 +1044,7 @@ ribotype.
 ## Checking database freshness
 
 `gspec db outdated` reports every installed database's age against the staleness
-threshold. Against a fully installed datadir (output trimmed to three of twenty-eight rows):
+threshold. Against a fully installed datadir (output trimmed to three of forty-four rows):
 
 ```console
 $ gspec db outdated --days 30
@@ -1131,7 +1136,7 @@ unknown `--db NAME` is a usage error (exit 2) listing what is installed.
 
 ## Providers
 
-Twenty-one providers ship with gspec. Every one of them — `card`, `ncbi`, and `vfdb`
+Twenty-four providers ship with gspec. Every one of them — `card`, `ncbi`, and `vfdb`
 included — downloads from its upstream source at fetch time. No provider snapshot is
 bundled: only the seven gspec-curated, permissively licensed bundles above ride the
 package. Several upstream licenses (CARD's McMaster terms, VFDB's CC BY-NC, Kaptive's
@@ -1347,7 +1352,7 @@ versions. A real one, from the plasmidfinder database:
   "upstream_version": "",
   "tool": {
     "name": "gspec",
-    "version": "0.10.0"
+    "version": "0.11.2"
   },
   "makeblastdb_version": "blastn: 2.17.0+",
   "minimap2_version": "2.31-r1302"

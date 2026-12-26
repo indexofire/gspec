@@ -25,7 +25,7 @@ from gspec.db.bundled import resolve_screen_datadir
 from gspec.db.core import Database
 from gspec.dbcodec import decode_seqid
 from gspec.engines import Emit, OutputFormat
-from gspec.errors import DatabaseError
+from gspec.errors import DatabaseError, usage_fail
 from gspec.fasta import iter_fasta_headers
 from gspec.formats.typing_result import (
     TypingFileResult,
@@ -46,6 +46,11 @@ from gspec.typing.serotype_models import (
     SerotypeDocumentV2,
     load_serotype,
     validate_serotype_references,
+)
+from gspec.typing.serovar_names import (
+    SEROVAR_LANGUAGES,
+    SerovarLanguage,
+    SerovarNameTable,
 )
 
 
@@ -71,7 +76,11 @@ def _database_gene_ids(database: Database) -> frozenset[str]:
     )
 
 
-def _serotype_result(entry: FileGeneCalls, document: AnySerotypeDocument) -> TypingFileResult:
+def _serotype_result(
+    entry: FileGeneCalls,
+    document: AnySerotypeDocument,
+    names: SerovarNameTable | None = None,
+) -> TypingFileResult:
     """One file's serotype call; ``genes`` carries the decisive evidence only.
 
     A ranked antigen panel (``gspec.serotype/2``) cross-hits dozens of
@@ -84,6 +93,8 @@ def _serotype_result(entry: FileGeneCalls, document: AnySerotypeDocument) -> Typ
     the audit trail.
     """
     call = evaluate_serotype(entry.calls, document)
+    if names is not None:
+        call = names.call(call)
     if not isinstance(document, SerotypeDocumentV2):
         return TypingFileResult(
             file=entry.file, genes=tuple(sorted(entry.calls)), phenotypes={"serotype": call}
@@ -106,6 +117,8 @@ def run_typing(
     quiet: bool,
     emit: Emit | None = None,
     stdin_text: str | None = None,
+    tty: bool | None = None,
+    serovar_lang: SerovarLanguage = "en",
 ) -> str:
     """Type every FILE of the screen result table(s) and render; returns the
     full output for the caller to echo and, when ``emit`` is given, hands
@@ -113,9 +126,12 @@ def run_typing(
     file; md/json are single documents). The table(s) arrive as ``paths``
     and/or as ``stdin_text`` — the already-read piped table, rendered under
     the ``-`` source label."""
+    if serovar_lang not in SEROVAR_LANGUAGES:
+        usage_fail(f"serovar language must be en or zh: got {serovar_lang!r}")
     source = [str(path) for path in paths]
     if stdin_text is not None:
         source.append(STDIN_LABEL)
+    use_tty = sys.stdout.isatty() if tty is None else tty
 
     def render(db_name: str, results: list[TypingFileResult], *, now: datetime) -> str:
         sink = ChunkSink(emit)
@@ -126,7 +142,7 @@ def run_typing(
         else:
             sink(typing_tsv_preamble())
             for result in results:
-                sink(typing_file_chunk(result, tty=sys.stdout.isatty()))
+                sink(typing_file_chunk(result, tty=use_tty))
         return sink.text()
 
     cluster_input = read_cluster_typing_input(paths, stdin_text)
@@ -149,12 +165,18 @@ def run_typing(
                 f"Typing {len(table.files)} file(s) against {table.database} (serotype)",
                 err=True,
             )
+        names = (
+            SerovarNameTable(serotype_document.serovar_names_zh)
+            if serovar_lang == "zh" and serotype_document.serovar_names_zh
+            else None
+        )
         results = [
             _serotype_result(
                 annotate_phase_calls(entry, database)
                 if isinstance(serotype_document, SerotypeDocumentV2)
                 else entry,
                 serotype_document,
+                names,
             )
             for entry in table.files
         ]

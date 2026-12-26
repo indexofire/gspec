@@ -10,6 +10,7 @@ typing`` types the piped output, and the explicit ``-`` marker reads stdin
 even under a terminal (until EOF).
 """
 
+import sys
 from pathlib import Path
 
 import click
@@ -55,6 +56,19 @@ def _stdin_is_tty() -> bool:
 )
 @quiet_option()
 @click.option(
+    "--serovar-lang",
+    "--lang",
+    "-l",
+    "serovar_lang",
+    type=click.Choice(["en", "zh"], case_sensitive=False),
+    default="en",
+    help=(
+        "Language for serovar names in serotype calls: en (default, unchanged"
+        " English names) or zh (Simplified Chinese names from the database's"
+        " serovar_names_zh table; names without an entry stay in English)."
+    ),
+)
+@click.option(
     "--output",
     "-o",
     type=click.Path(path_type=Path),
@@ -70,6 +84,7 @@ def typing_command(
     datadir: Path | None,
     output_format: str,
     quiet: bool,
+    serovar_lang: str,
     output: Path | None,
 ) -> None:
     """Designate phenotypes from screen result tables or cluster JSON.
@@ -100,6 +115,8 @@ def typing_command(
                 quiet,
                 emit=deliver,
                 stdin_text=stdin_text,
+                tty=output is None and sys.stdout.isatty(),
+                serovar_lang="zh" if serovar_lang.lower() == "zh" else "en",
             )
 
     dispatch(run)

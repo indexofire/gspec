@@ -99,7 +99,7 @@ def test_a_composite_is_discovered_as_a_database(tmp_path: Path, datadir: Path) 
     kinds = {database.name: database.kind for database in discover_databases(datadir)}
     assert kinds == {"demo": "composite", "panel_a": "gene"}
     composite = next(d for d in discover_databases(datadir) if d.name == "demo")
-    assert composite.document_path == composite.document_path
+    assert composite.document_path == datadir / "demo" / "composite.json"
 
 
 def test_composite_names_ignores_txn_and_manifestless_dirs(tmp_path: Path, datadir: Path) -> None:
@@ -187,6 +187,25 @@ def test_missing_primer_sidecar_is_a_typed_error(tmp_path: Path, datadir: Path) 
     assert exc_info.value.code == "INPUT_NOT_FOUND"
 
 
+def test_failed_forced_rebuild_leaves_the_existing_database_intact(
+    tmp_path: Path, datadir: Path
+) -> None:
+    """Given an installed composite, When a forced rebuild fails sidecar
+    validation, Then the old document/manifest survive and no staging dir is
+    left behind."""
+    source = _document(tmp_path, primers=True)
+    installed = build_composite(source, datadir)
+    original = installed.read_text(encoding="utf-8")
+    (tmp_path / "primers.tsv").unlink()
+
+    with pytest.raises(InputError) as exc_info:
+        build_composite(source, datadir, force=True)
+    assert exc_info.value.code == "INPUT_NOT_FOUND"
+    assert installed.is_file() and installed.read_text(encoding="utf-8") == original
+    assert (datadir / "demo" / "gspec-manifest.json").is_file()
+    assert not [p for p in datadir.iterdir() if p.name.startswith(".gspec-txn.build")]
+
+
 def test_summary_lists_stages_and_panels(tmp_path: Path, datadir: Path) -> None:
     installed = build_composite(_document(tmp_path, primers=True), datadir)
     summary = composite_summary(read_composite(installed))
@@ -204,3 +223,49 @@ def test_search_skips_composite_without_incomplete_warning(
     hits, total = perform_search("anything", datadir, quiet=False)
     assert (hits, total) == ([], 0)
     assert "skipping demo:" not in capsys.readouterr().err
+
+
+def test_build_preserves_nested_library_asset_paths(tmp_path: Path, datadir: Path) -> None:
+    source = tmp_path / "lib"
+    (source / "sketches").mkdir(parents=True)
+    (source / "meta").mkdir()
+    (source / "sketches" / "refs.msh").write_bytes(b"sketch")
+    (source / "meta" / "labels.tsv").write_text(
+        "sketch\tlabel\nr1\tTyphimurium\n", encoding="utf-8"
+    )
+    (source / "mash.json").write_text(
+        json.dumps(
+            {
+                "schema": "gspec.sketchdb/1",
+                "name": "nested",
+                "sketches": "sketches/refs.msh",
+                "labels": "meta/labels.tsv",
+                "k": 21,
+                "hashes": 1000,
+            }
+        ),
+        encoding="utf-8",
+    )
+    pipeline = tmp_path / "pipeline.json"
+    pipeline.write_text(
+        json.dumps(
+            {
+                "schema": "gspec.composite/1",
+                "name": "nested_lib",
+                "stages": [
+                    {
+                        "name": "near",
+                        "kind": "mash",
+                        "db": "refs",
+                        "library": "lib",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    installed = build_composite(pipeline, datadir)
+    target = installed.parent / "lib"
+    assert (target / "mash.json").is_file()
+    assert (target / "sketches" / "refs.msh").read_bytes() == b"sketch"
+    assert (target / "meta" / "labels.tsv").is_file()

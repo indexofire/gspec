@@ -196,15 +196,28 @@ TypingRule = Annotated[
 def parse_feature_name(feature: str) -> tuple[str, str, str]:
     """``gene:<id>:<cov|ident|present>`` / ``cluster:<locus>:<coverage|identity>``
     -> (kind, id, metric); anything else is TYPING_MALFORMED."""
-    parts = feature.split(":")
-    if len(parts) != 3 or not all(parts) or parts[0] not in ("gene", "cluster"):
-        raise DatabaseError(
-            f"malformed learned_linear feature {feature!r}"
-            " (expected gene:<id>:<cov|ident|present> or cluster:<locus>:<coverage|identity>)",
-            code="TYPING_MALFORMED",
-            context={"feature": feature},
-        )
-    return parts[0], parts[1], parts[2]
+    kind, separator, rest = feature.partition(":")
+    name, last_separator, metric = rest.rpartition(":")
+    if not separator or not last_separator or not kind or not name or not metric:
+        raise _malformed_feature(feature)
+    if kind == "gene":
+        allowed = ("cov", "ident", "present")
+    elif kind == "cluster":
+        allowed = ("coverage", "identity")
+    else:
+        raise _malformed_feature(feature)
+    if metric not in allowed:
+        raise _malformed_feature(feature)
+    return kind, name, metric
+
+
+def _malformed_feature(feature: str) -> DatabaseError:
+    return DatabaseError(
+        f"malformed learned_linear feature {feature!r}"
+        " (expected gene:<id>:<cov|ident|present> or cluster:<locus>:<coverage|identity>)",
+        code="TYPING_MALFORMED",
+        context={"feature": feature},
+    )
 
 
 def check_rule_references(
@@ -233,10 +246,32 @@ def check_rule_references(
                 )
             )
         case LearnedLinearRule():
-            referenced = (
-                (parse_feature_name(feature)[0], parse_feature_name(feature)[1])
-                for feature in rule.features
-            )
+            listed = list(rule.features)
+            duplicates = sorted({feature for feature in listed if listed.count(feature) > 1})
+            if duplicates:
+                raise DatabaseError(
+                    f"learned_linear rule {rule.phenotype!r} repeats feature(s):"
+                    f" {', '.join(duplicates)}",
+                    code="TYPING_MALFORMED",
+                    context={"features": ", ".join(duplicates), "rule": rule.phenotype},
+                )
+            missing = sorted(set(listed) - set(rule.weights))
+            unused = sorted(set(rule.weights) - set(listed))
+            if missing or unused:
+                raise DatabaseError(
+                    f"learned_linear rule {rule.phenotype!r} features and weights must name"
+                    " the same features"
+                    + (f" (no weight: {', '.join(missing)})" if missing else "")
+                    + (f" (unused weight: {', '.join(unused)})" if unused else ""),
+                    code="TYPING_MALFORMED",
+                    context={
+                        "rule": rule.phenotype,
+                        "missing_weights": ", ".join(missing),
+                        "unused_weights": ", ".join(unused),
+                    },
+                )
+            parsed = [parse_feature_name(feature) for feature in listed]
+            referenced = ((kind, name) for kind, name, _metric in parsed)
     for kind, name in referenced:
         known = gene_ids if kind == "gene" else locus_ids
         if name not in known:

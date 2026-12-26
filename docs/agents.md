@@ -13,13 +13,13 @@ Version, as one JSON line:
 
 ```console
 $ gspec --version --json
-{"schema":"gspec.version/1","name":"gspec","version":"0.10.0"}
+{"schema":"gspec.version/1","name":"gspec","version":"0.11.2"}
 ```
 
-Output schemas. Eighteen documents are introspectable: `report`, `typing_result`,
-`reads`, `reads2`, `cluster`, `cluster2`, `summary`, `error`, `version`, `dblist`,
-`dbsetup`, `dbinfo`, `dboutdated`, `datadir`, plus the database-side documents `features`,
-`typing`, `floors`, and `screen`. Each prints its full JSON Schema:
+Output schemas. Twenty-one documents are introspectable: `report`, `typing_result`,
+`reads`, `reads2`, `cluster`, `cluster2`, `composite_result`, `locus_map`, `summary`,
+`error`, `version`, `dblist`, `dbsetup`, `dbinfo`, `dboutdated`, `datadir`, plus the
+database-side documents `features`, `typing`, `floors`, `screen`, and `serotype`. Each prints its full JSON Schema:
 
 ```console
 $ gspec schema report          # gspec.report/1 (contig screening)
@@ -29,6 +29,8 @@ $ gspec schema reads2          # gspec.reads/2  (filtered FASTQ screening)
 $ gspec schema cluster         # gspec.cluster/1 (cluster-database screening)
 $ gspec schema cluster2        # gspec.cluster/2 (multi-scheme cluster screening)
 $ gspec schema composite_result # gspec.composite_result/1 (composite pipeline result)
+$ gspec schema locus_map       # gspec.locus_map/1 (cluster detail JSON)
+$ gspec schema serotype        # gspec.serotype/1|2 (serotype profile)
 $ gspec schema summary         # gspec.summary/1
 $ gspec schema error           # gspec.error/1
 $ gspec schema version         # gspec.version/1
@@ -72,7 +74,7 @@ For example, `gspec schema version` (real output):
 ```
 
 Databases: the database catalog and install state (`gspec db list --json`; real output,
-first two of twenty-three shown, trimmed):
+first two of forty-four shown, trimmed):
 
 ```console
 $ gspec db list --json

@@ -23,8 +23,16 @@ from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
-from gspec.cluster.build import build_cluster_database
+from gspec.cluster.build import (
+    build_cluster_database,
+    validate_kmer_references,
+)
 from gspec.cluster.gbfeatures import FeaturesDocument, LocusSequence
+from gspec.cluster.kmerdb import (
+    KmerDbDocument,
+    materialize_kmer_sets,
+    read_kmerdb_document,
+)
 from gspec.db.txn import staged_database
 from gspec.errors import DatabaseError
 from gspec.fasta import iter_fasta
@@ -100,12 +108,23 @@ def materialize_cluster_bundle(
     note(quiet, f"materializing bundled database {name} ({n_loci} loci) into {datadir}")
     loci = _reconstruct_loci(bundled)
     typing_schema = ""
+    typing_document = None
     if bundled.typing_path is not None:
-        document = read_typing_document(bundled.typing_path)
+        typing_document = read_typing_document(bundled.typing_path)
         validate_references(
-            document, FeaturesDocument(loci=tuple(locus.features for locus in loci))
+            typing_document, FeaturesDocument(loci=tuple(locus.features for locus in loci))
         )
         typing_schema = typing_schema_of(bundled.typing_path)
+    kmer_document: KmerDbDocument | None = (
+        read_kmerdb_document(bundled.kmer_path) if bundled.kmer_path is not None else None
+    )
+    if typing_document is not None:
+        validate_kmer_references(typing_document, kmer_document, loci)
+
+    def stage_kmerdb(staged: Path) -> None:
+        if kmer_document is not None:
+            materialize_kmer_sets(staged, kmer_document, staged / "sequences")
+
     with staged_database(db_dir) as build_dir:
         if manifest_path(db_dir).is_file():
             raise DatabaseError(
@@ -129,4 +148,5 @@ def materialize_cluster_bundle(
             content_license=bundled.metadata.license,
             content_note=bundled.metadata.note,
             source="bundled",
+            stage_extra=stage_kmerdb,
         )

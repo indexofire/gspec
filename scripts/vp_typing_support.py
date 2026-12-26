@@ -134,7 +134,7 @@ def write_json(document: TypingDocument, path: Path) -> None:
 def write_splits(
     rules: dict[str, list[ClusterMatchRule]], raw_of_resolved: dict[str, str], outdir: Path
 ) -> None:
-    """vp_ok_o.json / vp_ok_k.json beside the merged asset: the per-family
+    """vpa_ok_o.json / vpa_ok_k.json beside the merged asset: the per-family
     rule lists re-keyed on primary gene ids for the calibration harness."""
     outdir.mkdir(parents=True, exist_ok=True)
     for family, fallback in (("O", "OUT"), ("K", "KUT")):
@@ -162,7 +162,7 @@ def write_splits(
                 ]
             }
         )
-        write_json(split, outdir / f"vp_ok_{family.lower()}.json")
+        write_json(split, outdir / f"vpa_ok_{family.lower()}.json")
 
 
 def matrix_hard_loci(matrix: Path | None) -> set[str]:

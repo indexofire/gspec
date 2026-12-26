@@ -88,7 +88,7 @@ def test_ensure_input_file_parametrizes_the_kind(tmp_path: Path) -> None:
     """Given the shared existence helper, When a missing path is checked with
     a kind, Then InputError carries that kind in the message plus the
     INPUT_NOT_FOUND code and file context (bytes match the former inline
-    raises in screening.py / screening_reads.py)."""
+    raises in gspec.screening.*)."""
     missing = tmp_path / "nope.fq"
     with pytest.raises(InputError) as excinfo:
         ensure_input_file(missing, "reads file")
@@ -168,8 +168,9 @@ def test_error_schema_exposes_the_registered_code_enum() -> None:
 
 
 def test_every_raise_site_uses_a_registered_code() -> None:
-    """Given every typed raise helper/call in src/gspec, When scanned, Then
-    its code is in ERROR_CODES (so the public enum cannot drift)."""
+    """Given src/gspec, When scanned for typed raise sites, Then the raise
+    codes and the public ERROR_CODES enum are the same set — no unregistered
+    raise and no dead public code."""
     source = Path(__file__).parents[1] / "src" / "gspec"
     names = {"_fail", "GspecError", "DatabaseError", "InputError", "UsageError", "DependencyError"}
     found: set[str] = set()
@@ -196,4 +197,7 @@ def test_every_raise_site_uses_a_registered_code() -> None:
                 value = keyword.value.value
                 if isinstance(value, str):
                     found.add(value)
-    assert found <= ERROR_CODES, f"unregistered error codes: {sorted(found - ERROR_CODES)}"
+    assert found == ERROR_CODES, (
+        f"unregistered error codes: {sorted(found - ERROR_CODES)}; "
+        f"registered codes with no raise site: {sorted(ERROR_CODES - found)}"
+    )

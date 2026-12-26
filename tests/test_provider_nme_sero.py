@@ -40,12 +40,14 @@ def test_transform_yields_only_serogroup_ctrA_and_sodC(tmp_path: Path) -> None:
     assert len(records) == 8
 
 
-def test_finalize_writes_typing_screen_and_floors_without_sidecars(tmp_path: Path) -> None:
+def test_finalize_writes_screen_and_floors_without_sidecars(tmp_path: Path) -> None:
+    """finalize writes only the reads defaults and floors; typing.json is
+    installed from PROVIDER.typing by the fetch pipeline (no duplicate write)."""
     build = tmp_path / "build"
     build.mkdir()
     finalize(_workdir(tmp_path), build)
 
-    assert (build / "typing.json").is_file()
+    assert not (build / "typing.json").exists()
     assert (build / "floors.json").is_file()
     assert (build / "screen.json").is_file()
     assert not (build / "meningotype").exists()
@@ -56,13 +58,21 @@ def test_finalize_writes_typing_screen_and_floors_without_sidecars(tmp_path: Pat
     assert screen.reads.min_relative_depth == 0.10
     floors = read_floors(build / "floors.json")
     assert floors.genes["sodC"] == 80.0
-    typing = json.loads((build / "typing.json").read_text(encoding="utf-8"))
+    assert PROVIDER.typing is not None
+    typing = json.loads(PROVIDER.typing.read_text(encoding="utf-8"))
     assert typing["schemes"][0]["name"] == "men_serogroup"
     assert typing["schemes"][0]["control_gene"] == "sodC"
     wy_rule = next(rule for rule in typing["schemes"][0]["rules"] if rule["phenotype"] == "W/Y")
     assert any("EX7E" in note for note in wy_rule["notes"])
     assert any("NEXT STEP" in note for note in wy_rule["notes"])
     assert any("menwy" in note for note in wy_rule["notes"])
+
+
+def test_provider_declares_its_typing_asset() -> None:
+    from gspec.typing.models import typing_schema_of
+
+    assert PROVIDER.typing is not None and PROVIDER.typing.is_file()
+    assert typing_schema_of(PROVIDER.typing) == "gspec.typing/2"
 
 
 def test_provider_is_serogroup_only_fetch_on_demand() -> None:

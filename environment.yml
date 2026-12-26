@@ -18,7 +18,8 @@ dependencies:
   - blast>=2.15
   - minimap2>=2.24
   - mash>=2.3,<3
+  - pyrodigal>=3.7.1,<4
   - gseek>=0.10.6
   - pip
   - pip:
-      - gspec>=0.6.8
+      - gspec>=0.11.2

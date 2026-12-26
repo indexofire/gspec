@@ -54,6 +54,7 @@ plugins:
             Outputs: 输出
             Custom databases: 自定义数据库
             Typing schemes: 分型方案
+            Composite databases (multi-panel fusion): 复合数据库（多面板融合）
             Meningococcal serogroup typing (nme_sero): 脑膜炎奈瑟菌血清群分型（nme_sero）
             Databases: 数据库
             Database catalog: 数据库目录

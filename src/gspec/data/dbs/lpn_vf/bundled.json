@@ -6,6 +6,7 @@
   "kind": "gene",
   "snapshotted": "2026-11-06",
   "license": "MIT (LegionProfiler, Oluwafemi Sarumi, 2025)",
+  "attribution": "LegionProfiler 2025 (Oluwafemi Sarumi, MIT), https://imigitlab.uni-muenster.de/heiderlab/legionprofiler; converted 2026-11-06",
   "note": "275 virulence-factor proteins of L. pneumophila (Philadelphia-1 UniProt entries) from LegionProfiler (Sarumi 2025, PMID 40726111; MIT). Source FASTA repaired: Q5ZZC1 header restored. Screen-only.",
   "guidance": {
     "references": [
@@ -21,7 +22,7 @@
       "Source FASTA repaired: Q5ZZC1 header had lost '>' and was merged into Q5ZZD0"
     ],
     "usage": [
-      "gspec screen -d leg_vf *.fna"
+      "gspec screen -d lpn_vf *.fna"
     ]
   }
 }

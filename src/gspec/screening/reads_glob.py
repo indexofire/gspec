@@ -24,6 +24,7 @@ from pathlib import Path
 
 import click
 
+from gspec.cluster.kmerdb import read_kmerdb
 from gspec.db.bundled import resolve_screen_datadir
 from gspec.engines import Emit
 from gspec.errors import ensure_input_file, usage_fail
@@ -43,6 +44,7 @@ from gspec.screening.reads import ReadsParams, ReadsReport, ReadTypeEnum, screen
 from gspec.screening.reads_run import (
     reject_blastn_thresholds,
     resolve_read_preset,
+    screen_reads_kmer,
     validate_reads_usage,
 )
 
@@ -91,11 +93,19 @@ def run_screen_reads_positional(
     if database.kind == "cluster":
         usage_fail(
             "cluster databases are assembly-contig screening only;"
+            " positional FASTQ reads are not available (use --r1/--r2 with a"
+            " kmer.json cluster database for the k-mer containment path)"
+        )
+    if database.kind == "composite":
+        usage_fail(
+            "composite databases are assembly-contig screening only;"
             " positional FASTQ reads are not available"
+            " (use gspec screen -d NAME with positional FASTA)"
         )
     samples = pair_samples(files, warn=warn)
     lanes = [lane for sample in samples for lane in sample.lanes]
     resolved = resolve_read_preset(lanes, read_type, quiet)
+    gene_kmer = database.kind == "gene" and read_kmerdb(database.path) is not None
     warn_oversubscription(jobs, threads, quiet=quiet)
 
     def screen_sample(sample: SampleLanes) -> ReadsReport:
@@ -107,19 +117,32 @@ def run_screen_reads_positional(
                 str(path) for lane in sample.lanes for path in lane if path is not None
             )
             click.echo(f"Screening sample {sample.sample} reads: {read_list}", err=True)
-        report = screen_reads(
-            list(sample.lanes),
-            database,
-            read_type=resolved.value,
-            min_breadth=min_breadth,
-            threads=threads,
-            debug=debug,
-            min_identity=min_identity,
-            min_mapq=min_mapq,
-            min_depth=min_depth,
-            min_relative_depth=min_relative_depth,
-            relative_to=relative_to,
-        )
+        if gene_kmer:
+            sample_files = [path for lane in sample.lanes for path in lane if path is not None]
+            report = screen_reads_kmer(
+                sample_files,
+                db_name,
+                min_breadth,
+                min_identity,
+                datadir,
+                quiet=quiet,
+                min_depth=min_depth,
+                min_relative_depth=min_relative_depth,
+            )
+        else:
+            report = screen_reads(
+                list(sample.lanes),
+                database,
+                read_type=resolved.value,
+                min_breadth=min_breadth,
+                threads=threads,
+                debug=debug,
+                min_identity=min_identity,
+                min_mapq=min_mapq,
+                min_depth=min_depth,
+                min_relative_depth=min_relative_depth,
+                relative_to=relative_to,
+            )
         present = sum(1 for gene in report.genes if gene.present)
         if task_id is None and not quiet:
             click.echo(f"Detected {present} present genes in sample {sample.sample}", err=True)

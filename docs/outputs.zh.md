@@ -132,7 +132,7 @@ non-DEC。零命中文件不产生筛查行，因此不会出现在判定输出�
   "schema": "gspec.report/1",
   "tool": {
     "name": "gspec",
-    "version": "0.8.1"
+    "version": "0.11.2"
   },
   "created_at": "2026-09-19T01:12:20Z",
   "params": {
@@ -222,7 +222,7 @@ non-DEC。零命中文件不产生筛查行，因此不会出现在判定输出�
 ```json
 {
   "schema": "gspec.typing_result/1",
-  "tool": {"name": "gspec", "version": "0.8.1"},
+  "tool": {"name": "gspec", "version": "0.11.2"},
   "created_at": "2026-10-02T10:04:55Z",
   "source": ["dec.tsv"],
   "db": "eco_dec",
@@ -284,7 +284,9 @@ non-DEC。零命中文件不产生筛查行，因此不会出现在判定输出�
 `antigenic_formula`（血清型判定观测到的 `O:H1:H2`，WHO 表能唯一确定时写数字 O，
 未定/缺失相写 `-`），以及可选的 `runner_up`、
 `ambiguous[]`（并列的一对）、`neighbours[]`（mash 初筛的最近标签，筛表记录了邻居时才有）与 `notes[]`
-—— 与评估器在基因簇路径上产出的结构相同。
+—— 与评估器在基因簇路径上产出的结构相同。这些字段中的血清型名默认是英文；
+`gspec typing --serovar-lang zh` 按面板的 `serovar_names_zh` 表将它们本地化（未收录名称
+保持英文；schema 与字段结构不变）。
 TSV/Markdown 投影把每条判定压平为 `FILE`、`SCHEME`、`PHENOTYPE`、`FORMULA`、`GENES`、
 `CONFIDENCE`、`SCORE`、`RUNNER_UP`、`NOTES` 九列：`SCHEME` 是 typing 文档声明的
 scheme 名（每个 `(FILE, scheme)` 一行；数据库本身是根部的 `db` 字段与筛查表的
@@ -448,7 +450,7 @@ stdout 只有回执：
   "schema": "gspec.summary/1",
   "tool": {
     "name": "gspec",
-    "version": "0.8.1"
+    "version": "0.11.2"
   },
   "created_at": "2026-09-19T01:11:09Z",
   "params": {
@@ -571,15 +573,16 @@ agent 只凭二进制就能发现整个契约。
 
 ```console
 $ gspec --version --json
-{"schema":"gspec.version/1","name":"gspec","version":"0.8.1"}
+{"schema":"gspec.version/1","name":"gspec","version":"0.11.2"}
 ```
 
-`gspec schema <name>` 打印每个文档的 JSON Schema。十八个名字：`report`、
-`typing_result`、`reads`、`reads2`、`cluster`、`cluster2`、`summary`、`error`、
-`version`、`dblist`、`dbsetup`、`dboutdated`、`datadir`、`dbinfo`，外加数据库侧文档
+`gspec schema <name>` 打印每个文档的 JSON Schema。二十一个名字：`report`、
+`typing_result`、`reads`、`reads2`、`cluster`、`cluster2`、`composite_result`、`locus_map`、
+`summary`、`error`、`version`、`dblist`、`dbsetup`、`dboutdated`、`datadir`、`dbinfo`，外加数据库侧文档
 `features`（gspec.features/1，基因簇数据库的特征表）、`typing`（gspec.typing/2 或 /3，
 数据库的声明式评分规范）、`floors`（gspec.floors/1，reads/contig
-模式存在判定的逐基因一致性下限）和 `screen`（gspec.screen/1，每数据库筛查默认值）。
+模式存在判定的逐基因一致性下限）、`screen`（gspec.screen/1，每数据库筛查默认值）和
+`serotype`（gspec.serotype/1 或 /2）。
 `gspec schema report` 的裁剪片段：
 
 ```json

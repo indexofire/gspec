@@ -66,20 +66,23 @@ The port was run against a local SISTR install
 | O serogroups (wzx + wzy) | 46 |
 | H1 alleles (fliC) | 62 |
 | H2 alleles (fljB) | 25 |
-| antigen reference sequences | 1,549 |
-| subsp. enterica formula rows (incl. 52 phase-off aliases) | 1,577 |
-| reference sequences after collapsing at ≥99 % identity | 621 |
-| **reachable formula rows** | **1,536 (97.4 %)** |
+| antigen reference sequences | 1,441 (+15 standalone markers; 1,456 records) |
+| subsp. enterica formula rows | 2,779 (2,670 serovars) |
+| **reachable formula rows** | **2,621 (94.3 %)** |
 
-Two conversion steps keep the panel usable:
+The importer also embeds `serovar_names_zh.tsv` — a gspec-curated English → Simplified
+Chinese display-name table for common serovars/variants (332 entries, bare names such as
+`Typhimurium` → `鼠伤寒`) — as `serovar_names_zh` in `serotype.json`, filtered to names
+the panel carries; `--serovar-names-zh PATH` overrides the source table.
+`gspec typing --serovar-lang zh` uses it, and names without an entry stay English.
 
-- **References are collapsed at ≥99 % identity** (1,549 → 621). Contig screening
-  is unaffected — any of them would hit — but the *reads* path aggregates per
-  gene, so ~10 near-identical `fliC` references per antigen split the reads and
-  each reference falls under the breadth floor (measured: two `o_B` references at
-  100 %/98 % breadth, two `h1_i` references at 80 %/75 %). Gene ids are
-  renumbered after collapsing (`<family>_<antigen>`, then `__2`, `__3`) so a
-  rebuild does not shift them.
+Two conversion rules keep the panel usable:
+
+- **Only exact duplicate references are collapsed** (floor 100 %, first kept).
+  Contig screening is unaffected — any of them would hit — while the *reads*
+  path aggregates per gene, so a looser collapse would delete the allele a
+  genome carries and hand the win to a sibling antigen. Gene ids are renumbered
+  (`<family>_<antigen>`, then `__2`, `__3`) so a rebuild does not shift them.
 - **SISTR's similarity groups are ported** (`sistr_similarity_groups.json`,
   Apache-2.0, acknowledged in `bundled.json`). The `gspec.serotype/2` lookup is
   layered: the observed formula is matched **verbatim first** (several serovars
@@ -822,16 +825,22 @@ was splitting H1 evidence 80 %/75 %.
 ## How the panel is built
 
 ```
-sen_sero_markers.tsv     curated markers: id, role, genome, selector, note
-sen_sero_serovars.tsv    serovar rules: serovar, formula, requires/requires_any/excludes
-build_sen_sero.py        fetch (cached) -> sequences + markers.json + serotype.json
-                         + screen.json + bundled.json + info.json  in --dest
-identity_matrix.py       pairwise identity of the panel, the evidence behind the
-                         thresholds (run it whenever a marker is added)
+import_upstream.py         convert the SISTR/SeqSero2 source into the panel
+complete_formulas.py       restore upstream rows, mark unreachable rows, append
+                           the curated WKL9 supplement in place
+add_antigen_references.py  merge curated references / cross-label classes /
+                           neighbour rules into the built panel in place
+identity_matrix.py         pairwise identity of the markers, the threshold evidence
 ```
 
 ```bash
-python scripts/salmonella/build_sen_sero.py --dest src/gspec/data/dbs/sen_sero
+python scripts/salmonella/import_upstream.py sistr --source <SISTR data dir> \
+    --dest src/gspec/data/dbs/sen_sero --name sen_sero --bundle
+python scripts/salmonella/complete_formulas.py --dest src/gspec/data/dbs/sen_sero \
+    --source <SISTR data dir> --supplement scripts/salmonella/wkl9_2007_supplement.tsv
+python scripts/salmonella/add_antigen_references.py --dest src/gspec/data/dbs/sen_sero \
+    --cross-labels scripts/salmonella/cross_labels.json \
+    --neighbour-rules scripts/salmonella/neighbour_rules.json
 python scripts/salmonella/identity_matrix.py     # prints the calibration matrix
 ```
 

@@ -1,4 +1,4 @@
-"""Tests for the k-mer containment screening path (screening_kmer.py).
+"""Tests for the k-mer containment screening path (screening/kmer.py).
 
 Covers: FASTQ k-mer counting, per-locus containment → LocusCall conversion,
 typing evaluation on k-mer evidence, and an end-to-end simulated-reads

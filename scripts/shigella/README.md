@@ -13,6 +13,8 @@ This branch starts the gspec-native Shigella molecular serotype panel.
   - `screen.json`: contig/reads marker thresholds
 - `scripts/shigella/build_shigella_sero.py`: deterministic builder from
   ShigaTyper 2.0.5 `ShigellaRef5.fasta`.
+- `scripts/shigella/build_serotype_rules.py`: regenerate `serotype.json`
+  (`gspec.serotype/1`) from `markers.json` after a marker change.
 
 The bundle now carries `serotype.json` (`gspec.serotype/1`) and a first
 conservative marker-set resolver: `gspec typing` reads the screen table and

@@ -53,6 +53,7 @@ from gspec.progress import (
 from gspec.typing.cluster2 import evaluate_cluster2
 from gspec.typing.engine import evaluate_typing
 from gspec.typing.models import TypingDocument, uses_cluster_v2, validate_references
+from gspec.typing.rules import ClusterMatchRule
 
 _CLUSTER_DEFAULTS = (90.0, 90.0, 96.0)
 
@@ -170,7 +171,23 @@ def _screen_one(
     locus)."""
     if not quiet:
         click.echo(f"Processing: {path}", err=True)
-    report = screen_cluster_file(path, database, features, params, debug=debug, detail=detail)
+    with_kmers = document is not None and any(
+        isinstance(rule, ClusterMatchRule) and rule.key_kmers is not None
+        for scheme in document.schemes
+        for rule in scheme.rules
+    )
+    if with_kmers:
+        report = screen_cluster_file(
+            path,
+            database,
+            features,
+            params,
+            debug=debug,
+            detail=detail,
+            with_kmers=True,
+        )
+    else:
+        report = screen_cluster_file(path, database, features, params, debug=debug, detail=detail)
     if document is not None:
         if uses_cluster_v2(document):
             report = report.model_copy(

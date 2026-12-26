@@ -310,6 +310,19 @@ def test_the_cut_and_the_supplied_o_work_together() -> None:
     assert sum("supplied from the reference genomes" in note for note in call.notes) == 1
 
 
+def test_candidate_cut_keeps_every_overlapping_similarity_class() -> None:
+    """Overlapping similarity groups are common in sen_sero (one token appears
+    in several groups): the candidate cut must keep the union of all classes,
+    not only the first group."""
+    from gspec.typing.neighbours import candidate_antigens
+
+    panel = _panel(similarity_groups={"h1": [("i", "g,m"), ("i", "a")]})
+    antigens = candidate_antigens(["Alpha"], panel)
+    assert ("h1", "i") in antigens
+    assert ("h1", "g,m") in antigens
+    assert ("h1", "a") in antigens
+
+
 def test_rules_travel_through_the_typing_json(tmp_path: Path) -> None:
     """`gspec typing --format json` carries the neighbours of a serotype call as
     an additive member; the TSV carries them in NOTES. The genome is built from

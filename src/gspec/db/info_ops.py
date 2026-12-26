@@ -34,7 +34,11 @@ from gspec.formats.csvutil import tsv_cell
 from gspec.jsonio import read_json_optional
 from gspec.paths import manifest_path
 from gspec.providers import REGISTRY
+from gspec.providers.cluster_common import ClusterProvider
+from gspec.providers.common import Provider
 from gspec.records import Manifest, read_manifest
+from gspec.typing.models import typing_schema_of
+from gspec.typing.serotype_models import serotype_schema_of
 
 INFO_FILENAME = "info.json"
 
@@ -161,6 +165,40 @@ def _sketch_library(directory: Path) -> str | None:
     )
 
 
+def _typing_schema_of(
+    name: str,
+    directory: Path,
+    manifest: Manifest | None,
+    bundled: BundledDatabase | None,
+) -> str | None:
+    """The database's typing schema tag from manifest or shipped asset."""
+    if manifest is not None and manifest.typing_schema:
+        return manifest.typing_schema
+    candidates: list[Path] = []
+    installed_typing = directory / "typing.json"
+    if manifest is not None:
+        # Installed state reports what is on disk: never promise a wheel or
+        # provider typing asset the installed directory does not carry.
+        if installed_typing.is_file():
+            candidates.append(installed_typing)
+    else:
+        if installed_typing.is_file():
+            candidates.append(installed_typing)
+        if bundled is not None and bundled.typing_path is not None:
+            candidates.append(bundled.typing_path)
+        provider = REGISTRY.get(name)
+        if isinstance(provider, (Provider, ClusterProvider)) and provider.typing is not None:
+            candidates.append(provider.typing)
+    for path in candidates:
+        if not path.is_file():
+            continue
+        try:
+            return typing_schema_of(path)
+        except DatabaseError:
+            return None
+    return None
+
+
 def collect_db_info(name: str, datadir: Path | None) -> DbInfoDocument:
     """Assemble one database's ``gspec.dbinfo/1`` document.
 
@@ -202,12 +240,21 @@ def collect_db_info(name: str, datadir: Path | None) -> DbInfoDocument:
         if entry.installed
         else ("bundled" if entry.source == "bundled" else "available")
     )
-    serotype_schema = (
-        "gspec.serotype/1"
-        if (directory / "serotype.json").is_file()
-        or (bundled is not None and bundled.serotype_path is not None)
-        else None
-    )
+    typing_schema = _typing_schema_of(name, directory, manifest, bundled)
+    if typing_schema is None:
+        serotype_path = directory / "serotype.json"
+        if (
+            manifest is None
+            and not serotype_path.is_file()
+            and bundled is not None
+            and bundled.serotype_path is not None
+        ):
+            serotype_path = bundled.serotype_path
+        if serotype_path.is_file():
+            try:
+                typing_schema = serotype_schema_of(serotype_path)
+            except DatabaseError:
+                typing_schema = None
     return DbInfoDocument(
         name=name,
         description=entry.description or (bundled.metadata.description if bundled else ""),
@@ -224,10 +271,7 @@ def collect_db_info(name: str, datadir: Path | None) -> DbInfoDocument:
         license=(manifest.license if manifest and manifest.license else entry.license),
         attribution=(bundled.metadata.attribution or None) if bundled else None,
         snapshot=bundled.metadata.snapshotted if bundled else None,
-        typing_schema=(
-            (manifest.typing_schema if manifest and manifest.typing_schema else None)
-            or serotype_schema
-        ),
+        typing_schema=typing_schema,
         source_urls=manifest.source_urls if manifest else (),
         note=(
             (manifest.note if manifest and manifest.note else None)
@@ -265,6 +309,7 @@ def render_db_info(document: DbInfoDocument) -> str:
         ("RECORDS", str(document.records) if document.records is not None else ""),
         ("DESTINATION", document.destination or ""),
         ("LICENSE", document.license or ""),
+        ("ATTRIBUTION", document.attribution or ""),
         ("SNAPSHOT", document.snapshot or ""),
         ("TYPING_SCHEMA", document.typing_schema or ""),
         ("SKETCH_LIBRARY", document.sketch_library or ""),

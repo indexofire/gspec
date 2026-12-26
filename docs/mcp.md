@@ -40,14 +40,16 @@ transcribed from the live `tools/list` `inputSchema` objects.
 `typing` accepts the screen table text directly (the `table` argument), so an
 agent can pipe `screen` with `format: "tsv"` into it without writing a file.
 For a W/Y call the typing result's `notes` carry the follow-up: run the synG
-EX7E check with `menwy`.
+EX7E check with `menwy`. Set `serovar_lang: "zh"` to localize serotype names
+from the panel's `serovar_names_zh` table (bundled `sen_sero` carries one);
+unmapped names stay English.
 
 | Tool | Arguments | Returns |
 |---|---|---|
-| `screen` | `files` (array of strings, required), `db` (string, required — no default), `minid` (number), `mincov` (number), `format` (string: `json` \| `tsv` \| `csv` \| `md`, default `json`), `aligner` (string: `blastn` \| `minimap2`, default `blastn`), `merge_fragments` (boolean, default `false`; blastn only — cross-contig fragment merging), `compat` (string: `abricate`; gene-db contig tsv/csv only — frozen abricate quirks, sidecars ignored), `min_breadth` (number 0–100, default `90`; minimap2 only), `min_identity` (number 0–100, default `0`; minimap2 only), `min_mapq` (integer ≥ 0, default `0`; minimap2 only), `all_genes` (boolean; minimap2 only), `min_gene_cov` (number 0–100, default `90`; cluster dbs only), `min_gene_id` (number 0–100, default `90`; cluster dbs only), `min_cluster_cov` (number 0–100, default `96`; cluster dbs only), `mash_library` (string; blastn only — a sketch library's `mash.json` or its directory, replacing the one the database declares), `no_mash` (boolean, default `false`; blastn only — skip the mash prescreen a declared library turns on), `mash_neighbours` (integer ≥ 1; blastn only — cap the neighbour labels per genome), `datadir` (string) | Report text: `gspec.report/1` JSON by default, TSV/CSV/Markdown per `format`; `aligner minimap2` runs the reads engine and emits `gspec.reads/1`. A cluster-kind `db` emits `gspec.cluster/1`: best-locus call, per-gene verdicts, and — when the database carries a single-scheme `typing.json` — the phenotype call with its `phenotype_detail` score breakdown; a multi-scheme `typing.json` emits `gspec.cluster/2` with a `phenotypes` map of every scheme's call |
-| `screen_reads` | `r1` (array of strings, required — one path per lane), `r2` (array of strings, same count as `r1`), `read_type` (string: `sr` \| `map-ont` \| `map-hifi`, default `sr`), `min_breadth` (number 0–100, default `90`), `min_identity` (number 0–100, default `0`), `min_mapq` (integer ≥ 0, default `0`), `all_genes` (boolean), `format` (string: `json` \| `tsv` \| `csv` \| `md`, default `json`), `db` (string, required — no default), `datadir` (string) | `gspec.reads/1` JSON by default or TSV/CSV/Markdown per `format`; `min_identity`/`min_mapq` > 0 switches to `gspec.reads/2` |
-| `summary` | `files` (array of report table paths, required), `identity` (boolean), `nopath` (boolean) | `gspec.summary/1` JSON |
-| `typing` | `table` (string, required — screen result TSV/CSV text), `datadir` (string), `format` (string: `json` \| `tsv` \| `md`, default `json`) | `gspec.typing_result/1` JSON by default; `notes` carry follow-up guidance (W/Y → synG EX7E) |
+| `screen` | `files` (array of strings, required), `db` (string, required — no default), `minid` (number), `mincov` (number), `format` (string: `json` \| `tsv` \| `csv` \| `md`, default `json`), `aligner` (string: `blastn` \| `minimap2`, default `blastn`), `merge_fragments` (boolean, default `false`; blastn only — cross-contig fragment merging), `compat` (string: `abricate`; gene-db contig tsv/csv only — frozen abricate quirks, sidecars ignored), `min_breadth` (number 0–100, default `90`; minimap2 only), `min_identity` (number 0–100, default `0`; minimap2 only), `min_mapq` (integer ≥ 0, default `0`; minimap2 only), `min_depth` (number ≥ 0, default `0`; minimap2 only), `min_relative_depth` (number 0–1, default `0`; minimap2 only), `relative_to` (string, default `lpxA`; minimap2 only), `all_genes` (boolean; minimap2 only), `min_gene_cov` (number 0–100, default `90`; cluster dbs only), `min_gene_id` (number 0–100, default `90`; cluster dbs only), `min_cluster_cov` (number 0–100, default `96`; cluster dbs only), `mash_library` (string; blastn only — a sketch library's `mash.json` or its directory, replacing the one the database declares), `no_mash` (boolean, default `false`; blastn only — skip the mash prescreen a declared library turns on), `mash_neighbours` (integer ≥ 1; blastn only — cap the neighbour labels per genome), `datadir` (string) | Report text: `gspec.report/1` JSON by default, TSV/CSV/Markdown per `format`; `aligner minimap2` runs the reads engine and emits `gspec.reads/1`. A cluster-kind `db` emits `gspec.cluster/1`: best-locus call, per-gene verdicts, and — when the database carries a single-scheme `typing.json` — the phenotype call with its `phenotype_detail` score breakdown; a multi-scheme `typing.json` emits `gspec.cluster/2` with a `phenotypes` map of every scheme's call |
+| `screen_reads` | `r1` (array of strings, required — one path per lane), `r2` (array of strings, same count as `r1`), `read_type` (string: `sr` \| `map-ont` \| `map-hifi`, default `sr`), `min_breadth` (number 0–100, default `90`), `min_identity` (number 0–100, default `0`), `min_mapq` (integer ≥ 0, default `0`), `min_depth` (number ≥ 0, default `0`), `min_relative_depth` (number 0–1, default `0`), `relative_to` (string, default `lpxA`), `all_genes` (boolean), `format` (string: `json` \| `tsv` \| `csv` \| `md`, default `json`), `db` (string, required — no default), `datadir` (string) | `gspec.reads/1` JSON by default or TSV/CSV/Markdown per `format`; any nonzero `min_identity`/`min_mapq`/`min_depth`/`min_relative_depth` switches to `gspec.reads/2` |
+| `summary` | `files` (array of report table paths, required), `identity` (boolean), `coverage` (boolean — include `%COVERAGE` alongside `%IDENTITY`), `nopath` (boolean) | `gspec.summary/1` JSON |
+| `typing` | `table` (string, required — screen result TSV/CSV text), `datadir` (string), `format` (string: `json` \| `tsv` \| `md`, default `json`), `serovar_lang` (string: `en` \| `zh`, default `en` — Chinese serovar names from the panel's `serovar_names_zh` table) | `gspec.typing_result/1` JSON by default; `notes` carry follow-up guidance (W/Y → synG EX7E) |
 | `schema` | `name` (string, required, one of `report`, `reads`, `reads2`, `cluster`, `cluster2`, `summary`, `error`, `version`, `dblist`, `dbsetup`, `dboutdated`, `datadir`, `dbinfo`, `features`, `typing`, `typing_result`, `floors`, `screen`) | The JSON Schema of that output document |
 | `db_list` | `datadir` (string) | `gspec.dblist/1`: database names, install state, record counts, indexed flag |
 | `db_path` | `datadir` (string) | `gspec.datadir/1`: resolved datadir, existence, and source |
@@ -59,9 +61,10 @@ EX7E check with `menwy`.
 
 Omitted `screen` thresholds fall back to the CLI defaults (`minid` 80,
 `mincov` 80; with `aligner minimap2`: `min_breadth` 90, `min_identity` 0,
-`min_mapq` 0), matching `gspec screen`. The `min_breadth`/`min_identity`/
-`min_mapq` arguments are rejected on the default `blastn` path (they are
-reads-engine parameters); `minid`/`mincov` are ignored by `minimap2`.
+`min_mapq` 0, `min_depth` 0, `min_relative_depth` 0, `relative_to` `lpxA`),
+matching `gspec screen`. The `min_breadth`/`min_identity`/`min_mapq`/`min_depth`/
+`min_relative_depth`/`relative_to` arguments are rejected on the default `blastn`
+path (they are reads-engine parameters); `minid`/`mincov` are ignored by `minimap2`.
 
 Notes:
 
@@ -109,7 +112,7 @@ EOF
 Response line 1, verbatim:
 
 ```text
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"gspec","version":"0.10.0"}}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"gspec","version":"0.11.2"}}}
 ```
 
 Response line 2 (real output, elided in the middle; each tool carries its full
@@ -132,7 +135,7 @@ the same run):
 ```json
 {
   "schema": "gspec.report/1",
-  "tool": {"name": "gspec", "version": "0.10.0"},
+  "tool": {"name": "gspec", "version": "0.11.2"},
   "created_at": "2026-09-19T01:15:44Z",
   "params": {"db": "tinyamr", "minid": 80.0, "mincov": 80.0, "threads": 1},
   "files": [
@@ -196,7 +199,7 @@ the same run):
 ```json
 {
   "schema": "gspec.reads/1",
-  "tool": {"name": "gspec", "version": "0.10.0"},
+  "tool": {"name": "gspec", "version": "0.11.2"},
   "created_at": "2026-09-22T00:07:35Z",
   "params": {
     "db": "tinyreads",
@@ -271,7 +274,7 @@ hit is the gene the agent just built the database from (real output):
 ```json
 {
   "schema": "gspec.report/1",
-  "tool": {"name": "gspec", "version": "0.10.0"},
+  "tool": {"name": "gspec", "version": "0.11.2"},
   "created_at": "2026-09-20T13:38:39Z",
   "params": {"db": "myamr", "minid": 80.0, "mincov": 80.0, "threads": 1},
   "files": [

@@ -11,6 +11,7 @@ from pathlib import Path
 from click.testing import CliRunner, Result
 
 from gspec.cli import app
+from gspec.errors import ErrorEnvelope
 from gspec.records import Manifest, Record, write_manifest, write_records
 
 SEQ = "ACGTAG" * 10  # 60 bp, matches the synthetic-fixture convention
@@ -234,8 +235,9 @@ def test_db_outdated_malformed_fetched_at_is_manifest_malformed(
     result = outdated("--datadir", str(datadir))
 
     assert result.exit_code == 5
-    envelope = last_envelope(result.stderr)
-    assert envelope["code"] == "MANIFEST_MALFORMED"
+    envelope = ErrorEnvelope.model_validate(last_envelope(result.stderr))
+    assert envelope.code == "MANIFEST_MALFORMED"
+    assert envelope.context["file"] == str(datadir / "tinyamr" / "gspec-manifest.json")
 
 
 # ------------------------------------------------------------------ search --

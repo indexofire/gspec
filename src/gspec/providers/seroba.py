@@ -78,13 +78,10 @@ def preprocess(workdir: Path) -> Path:
 
 def finalize(workdir: Path, build_dir: Path) -> None:
     """Copy kmer.json, materialize .u64 sets, and write cluster.json."""
-    from gspec.cluster.kmerdb import KmerDbDocument, materialize_kmer_sets
+    from gspec.cluster.kmerdb import materialize_kmer_sets, read_kmerdb_document
 
     if _KMERDB_PATH.is_file():
-        kmer_doc = KmerDbDocument.model_validate_json(_KMERDB_PATH.read_text(encoding="utf-8"))
-        (build_dir / "kmer.json").write_text(
-            kmer_doc.model_dump_json(indent=1, by_alias=True), encoding="utf-8"
-        )
+        kmer_doc = read_kmerdb_document(_KMERDB_PATH)
         materialize_kmer_sets(build_dir, kmer_doc, build_dir / "sequences")
     cluster_profile = {
         "schema": "gspec.cluster_profile/1",

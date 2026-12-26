@@ -48,7 +48,7 @@ argannot	ARG-ANNOT acquired resistance genes	available	nucl	gene	-	IHU Méditerr
 cje_cps	Campylobacter jejuni Penner capsule (CPS) multiplex PCR panel	installed (42)	nucl	gene	command	gspec-curated (Poly 2015; CC0 + NCBI public domain)
 ```
 
-(twenty-eight catalog databases in total: the seven bundled ones now read `installed` in
+(forty-four catalog databases in total: the twenty bundled ones now read `installed` in
 this datadir, the rest read `available` until you `gspec db fetch` them)
 
 ## 2. Screen a contig file
@@ -97,7 +97,7 @@ gspec screen tests/data/contigs/full.fa --db tinyamr --format json
   "schema": "gspec.report/1",
   "tool": {
     "name": "gspec",
-    "version": "0.10.0"
+    "version": "0.11.2"
   },
   "created_at": "2026-09-19T01:11:06Z",
   "params": {

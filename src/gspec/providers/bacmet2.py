@@ -71,9 +71,9 @@ PROVIDER = Provider(
             ),
         ),
         caveats=(
-            "This is a PROTEIN database: gspec runs blastx, and --minid is deliberately not"
-            " applied to protein databases (the baseline contract), so hits are filtered by"
-            " coverage only.",
+            "This is a PROTEIN database: gspec runs blastx and applies --minid to the"
+            " protein hits by default; only --compat abricate restores the legacy"
+            " abricate quirk of ignoring --minid on protein databases.",
             "Biocide/metal resistance is not antibiotic resistance. Cross-resistance exists"
             " (efflux pumps) but a BacMet hit is not an AMR call.",
         ),

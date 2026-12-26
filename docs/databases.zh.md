@@ -5,7 +5,7 @@ gspec 数据库是一个参考基因目录，你用 contigs 和 reads 去筛查�
 共享、conda/Docker 规范和数据库结构见[数据目录](./datadir.md)。筛查如何使用
 它们见 [screen.md](./screen.md)。
 
-## 数据库命名
+## 数据库命名 {#database-naming}
 
 新数据库名由物种短码加内容后缀组成：
 
@@ -240,7 +240,7 @@ $ gspec db info -d vpa_ok --json | head -1
 发布，首次使用时物化）或 `available`（抓取时下载）。未知名称退出码 4
 `DATABASE_NOT_FOUND`；边车文件损坏退出码 4 `DBINFO_MALFORMED`。
 
-**目录里的每个数据库都有文档。** `db info` 页面不只覆盖内置面板：二十一个提供商各自在
+**目录里的每个数据库都有文档。** `db info` 页面不只覆盖内置面板：二十四个提供商各自在
 provider 模块里声明自己的文献与解读注意事项，内置面板则写在 `bundled.json` 中。因此
 `gspec db info -d card`、`-d resfinder`、`-d kpsc_k` 等都能给出引文和必须遵守的边界
 （CARD 的模型阈值与 gspec 的 80/80 筛查之别、ResFinder 只含获得性基因、
@@ -296,7 +296,7 @@ wheel 发布，因为它们的再分发条款和来源风险不应由 MIT 包承
 | `sag_sero` | GBS 荚膜血清型，10 型 + III 亚型（14 条，GBS-SBG） | 2026-11-06 | `gspec.typing/2`（`serotype`、`serotype_iii`） |
 | `sau_ent` | 金黄色葡萄球菌肠毒素面板：SEA-SEE、SEG-SEY、SEl26-28、SEl30-33、SElV/X/Z、SE02、SEU、SEO、SElU2、TSST-1 + `nuc` 物种内参 + SEC/SEI/SEN/SEU/TSST-1 变异等位基因（41 条；`indexofire/enterotoxin` 的 MIT 转换 + 策展 INSDC 补充，含审计后的 sel26/27/28 与 SElU2/SElW 命名） | 2026-11-17 | -（仅筛查） |
 | `pau_sero` | 铜绿假单胞菌 OSA 血清群 O1-O17 + wzyB（14 位点，pasty；cluster 类） | 2026-11-06 | `gspec.typing/2`（`osa_serogroup`、`wzyb`） |
-| `sen_sero` | 肠道沙门氏菌 SISTR O/H 抗原等位基因 + 抗原式表（1,456 条记录；2026-11-16 将 `g,m`/`g,q` 交叉标记并入相似群；抗原没有参考序列的行保留并标记 `unreachable`——四个 gspec 整理的扩展类又让 69 行变为可达，现为 158 行——并按 White-Kauffmann-Le Minor 方案第 9 版补入 13 行，2026-11-30；随包携带 3,405 个带标签参考基因组的 mash sketch 库，gzip 压缩，首次使用时解压——2026-12-01） | 2026-11-30 | `gspec.serotype/2` |
+| `sen_sero` | 肠道沙门氏菌 SISTR O/H 抗原等位基因 + 抗原式表（1,456 条记录；2026-11-16 将 `g,m`/`g,q` 交叉标记并入相似群；抗原没有参考序列的行保留并标记 `unreachable`——四个 gspec 整理的扩展类又让 69 行变为可达，现为 158 行——并按 White-Kauffmann-Le Minor 方案第 9 版补入 12 行，2026-11-30；随包携带 3,405 个带标签参考基因组的 mash sketch 库，gzip 压缩，首次使用时解压——2026-12-01） | 2026-11-30 | `gspec.serotype/2` |
 | `vpa_vf` | 副溶血性弧菌溶血素标记：`tlh` 种内对照 + `tdh` + `trh` TRH1/TRH2 等位基因（4 条记录，INSDC） | 2026-11-13 | -（仅筛查） |
 
 **许可证来源声明。** `eco_dec` 的每条记录都取自公共领域的一级提交（NCBI
@@ -544,17 +544,17 @@ Dublin——牛；Choleraesuis——猪；Gallinarum（含其生物型 Pullorum�
 和公共卫生系统都按名称报告。
 
 血清型就是一个抗原式 **`O:H1:H2`**，面板为每个抗原各备一套参考序列（SISTR 的等位
-基因；2,781 条抗原式记录，覆盖 2,672 个血清型名，其中 2,623 行可以叫出）。记录分三类：
-2,541 条从 SISTR 的 WHO-2007 表转换而来——2,314 条按转换后的参考即可叫出，69 行靠 gspec 为
+基因；2,779 条抗原式记录，覆盖 2,670 个血清型名，其中 2,621 行可以叫出）。记录分三类：
+2,767 条从 SISTR 的 WHO-2007 表转换而来——2,609 条按转换后的参考即可叫出，69 行靠 gspec 为
 “参考序列与某个已声明抗原相同、只是名字不同”的抗原整理的四个**扩展类**到达（O:48 群，在
 SISTR 的 FASTA 里叫 `Y`、表里写 `Y1`；Oakland 的第 2 相 `1,6,7` 与 Franken、California 的
 `z67`，它们就是已声明的 `1,6` 和 `z6` 鞭毛蛋白；Dortmund、Melaka 的 `1,2,5`，是 `1,2` 鞭毛
 蛋白——基因组读出已声明的抗原后，只有在没有一行精确匹配时才会到达这些行）；另有 158 行
 （152 个血清型名：O:54 群、第 1 相 `z44`、`z60`、`z91`，第 2 相 `z64`、`1,(2),5` 等）保留并标记
 `unreachable`，因为公开数据里没有任何序列能把它们的抗原与同族抗原分开——Uccle、Bulovka、
-Mygdal、Aesch 仍是面板认识的名字，却永远叫不出；还有 13 个 **White-Kauffmann-Le Minor 方案
+Mygdal、Aesch 仍是面板认识的名字，却永远叫不出；还有 12 个 **White-Kauffmann-Le Minor 方案
 第 9 版（2007）**里 SISTR 的表所没有的血清型（Amberg、Aminatu、Bahrenfeld、Chichiri、Lindern、
-Madelia、Martonos、Masembe、Midway、Moussoro、Oxford、Schleissheim、Soahanina），由 gspec 整理。它们排在上游行之后，因为其中
+Madelia、Martonos、Masembe、Midway、Moussoro、Oxford、Soahanina），由 gspec 整理。它们排在上游行之后，因为其中
 10 个是上游某个血清型的孪生型——H 相相同、O 因子只在血清群 H 或 E1 内部不同（Midway
 `6,14,24:d:1,7` 与 Florida `[1],6,14,[25]:d:1,7`），而面板按血清群字母存 O，分不开它们：
 上游血清型仍是判定，孪生型进 RUNNER_UP。只有 Aminatu、Masembe、Oxford 有自己的抗原式
@@ -614,6 +614,10 @@ Claibornei、Detmold 和 Typhimurium 单相变异株的判定，所以面板不�
   Chailey 列在 `RUNNER_UP`；读到了第二相的 Chailey 仍是 Chailey。
 - **gspec 读的是基因，不是正在表达的鞭毛蛋白。** 一个只处于 1 相的培养物仍然携带
   `fljB`，按两个相分型；对这株菌做玻片凝集会漏掉 H2。
+- **中文血清型名需显式开启。** 内置面板的 `serotype.json` 携带 `serovar_names_zh`
+  （332 个常见血清型及变种，整理自 `scripts/salmonella/serovar_names_zh.tsv`）；
+  `gspec typing --serovar-lang zh` 以简体中文输出（见[分型方案](./typing.zh.md)）。
+  未收录名称保持英文，默认输出不变。
 - **血清型不是毒力等级**，而且存在抗原看不见的生物型：Gallinarum（连同它的生物型
   Pullorum）和 Berta 读作 Enteritidis（`9,12:g,m:-`）；`6,7:c:1,5` 报为
   `Paratyphi C or Choleraesuis or Typhisuis`。用 cgMLST 或生化试验区分。
@@ -902,7 +906,7 @@ O5 **不在**参考集中，O5 菌株（PAO1）与 O2 以 99.8% 的一致性交�
 ## 检查数据库新鲜度
 
 `gspec db outdated` 报告每个已安装数据库相对于过期阈值的年龄。对装满的数据
-目录（输出裁剪到二十四行中的三行）：
+目录（输出裁剪到四十四行中的三行）：
 ```console
 $ gspec db outdated --days 30
 NAME	FETCHED_AT	AGE_DAYS	STATUS
@@ -991,7 +995,7 @@ $ gspec db search "tet(M)" --field gene --exact --json | head -1
 
 ## 提供商
 
-gspec 自带二十一个提供商。每一个——包括 `card`、`ncbi` 和 `vfdb`——都在抓取时从
+gspec 自带二十四个提供商。每一个——包括 `card`、`ncbi` 和 `vfdb`——都在抓取时从
 上游下载。包里不内置任何提供商快照，只有上文七个由 gspec 策划、许可宽松的内置库随
 wheel 发布。多家上游许可（CARD 的 McMaster 条款、VFDB 的 CC BY-NC、
 Kaptive 的 GPL-3.0）禁止随 MIT 许可的发行版再分发；即使是许可宽松的提供商快照也
@@ -1185,7 +1189,7 @@ manifest，来自 plasmidfinder 数据库：
   "upstream_version": "",
   "tool": {
     "name": "gspec",
-    "version": "0.10.0"
+    "version": "0.11.2"
   },
   "makeblastdb_version": "blastn: 2.17.0+",
   "minimap2_version": "2.31-r1302"
@@ -1411,6 +1415,27 @@ gspec: BLAST index built (nucl)
 基因簇数据库不能这样就地重建：它们的位点 FASTA 与 `features.json` 由源 GBK/GFF 生成
 （且 typing 规则以已解析的基因 id 为键），因此会以 `DB_REBUILD_CLUSTER` 失败——请用
 `gspec db build NAME FILE` 从源文件重建。
+
+### 重命名已安装数据库
+
+`gspec db rename OLD NEW` 无需重新下载即可把数据库换到新名字：
+
+```console
+$ gspec db rename cam cam_vf
+gspec: renaming cam -> cam_vf (gene database)
+gspec: BLAST index built (nucl)
+{"db":"cam_vf","renamed_from":"cam","records":17,"kind":"gene","destination":".../cam_vf"}
+```
+
+基因数据库的名字写在每条 `records.jsonl` 记录与每个 `gspec/v1` 表头中，因此目录
+通过标准构建流水线重建并把 `db` 重指向新名（记录、`sequences`、自检、BLAST 索引、
+清单）。基因簇数据库的名字只在清单里——位点表头是裸 id——所以内容原样复制并重盖
+清单。typing/floors/features 边车随之迁移，两条路径都走暂存目录：失败时 OLD 保持
+不变，新目录发布成功后才删除 OLD（清单来源信息包括 `fetched_at` 保留）。
+
+当旧名字早于[命名约定](#database-naming)时使用它，也可作为实验室自定义命名的通用出口。
+`--force` 替换已存在的目标。没有 manifest 的目录不会被识别为数据库——请用
+`db build` 重建旧内容。
 
 ### 手动 datadir 路径
 

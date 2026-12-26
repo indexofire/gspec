@@ -145,7 +145,7 @@ with file arguments is a usage error (v1 takes either stdin or files, never both
 piped table's JSON `source` renders as `["-"]`.
 
 Usage: `gspec typing RESULT.tsv [RESULT2.tsv ...] [-D datadir] [-f tsv|json|md] [-o FILE]
-[-q]`, or piped as above (`-` for explicit stdin). The default TSV carries one row per
+[-l en|zh] [-q]`, or piped as above (`-` for explicit stdin). The default TSV carries one row per
 (FILE, scheme) with the columns `FILE`, `SCHEME`,
 `PHENOTYPE`, `FORMULA`, `GENES`, `CONFIDENCE`, `SCORE`, `RUNNER_UP`, `NOTES` — ambiguous
 calls render `-` for the phenotype (and runner-up) and carry the candidate pair in NOTES;
@@ -182,6 +182,18 @@ a guess. `oafA` presence is reported as a note (`O:5 may be positive`), never fo
 into the table's `[5]`. The formal name is `Salmonella enterica subsp. enterica
 serovar <PHENOTYPE>` for the enterica subspecies, and the numeral plus the formula
 (`Salmonella enterica subsp. diarizonae 47:l,v:1,7`) for the rest.
+
+Serovar names are English by default. `--serovar-lang zh` (alias `--lang zh`) renders
+them in Simplified Chinese from the panel's optional `serovar_names_zh` table — the
+bundled `sen_sero` embeds a gspec-curated table
+(`scripts/salmonella/serovar_names_zh.tsv`, 332 common serovars and variants;
+`Typhimurium` → `鼠伤寒`, `Enteritidis` → `肠炎`, `Heidelberg` → `海德堡`). The
+localization covers `phenotype`, `runner_up`, `ambiguous`, `neighbours` labels, and
+serovar names embedded in `notes` across TSV, JSON, and Markdown; the surrounding
+note prose and unmapped names stay English. The default `en` is byte-identical to
+the output without the option, and `gspec.typing_result/1` keeps the same schema.
+`--serovar-lang` has no effect on non-serotype schemes or on cluster JSON, whose
+already-evaluated calls carry no panel name table.
 
 One enterica formula the table carries without a serovar name is named by the panel:
 `1,4,[5],12:i:-`, the monophasic variant of Typhimurium, is reported as

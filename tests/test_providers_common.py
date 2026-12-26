@@ -138,6 +138,85 @@ def test_fetch_provider_runs_full_pipeline(
     assert "kept 3" in captured.err
 
 
+def test_fetch_provider_validates_and_records_declared_typing(tmp_path: Path) -> None:
+    """Given a gene provider declaring a typing asset, When fetched, Then the
+    asset is copied and its schema tag is stamped into the manifest; a typing
+    reference to an unknown gene fails TYPING_UNKNOWN_GENE before publishing."""
+    import json
+
+    from gspec.errors import DatabaseError as DbError
+
+    url = write_source(tmp_path)
+    typing = tmp_path / "typing.json"
+    typing.write_text(
+        json.dumps(
+            {
+                "schema": "gspec.typing/2",
+                "schemes": [
+                    {
+                        "name": "panel",
+                        "cutoff": 0.5,
+                        "ambiguity_margin": 0.0,
+                        "fallback": "untypeable",
+                        "rules": [
+                            {
+                                "model": "weighted_genes",
+                                "phenotype": "hit",
+                                "weights": {"bbb_plain": 1.0},
+                                "identity_floor": 80.0,
+                            }
+                        ],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    provider = Provider(
+        name=SYN,
+        description="typed synthetic",
+        vendor="Synthetica",
+        source_urls=(url,),
+        dbtype="nucl",
+        transform=syn_transform,
+        typing=typing,
+        note="synthetic provenance note",
+    )
+    manifest = fetch_provider(provider, tmp_path / "typed", fetched_at=FETCHED_AT)
+    assert manifest.typing_schema == "gspec.typing/2"
+    assert manifest.note == "synthetic provenance note"
+    assert (tmp_path / "typed" / "typing.json").is_file()
+
+    typing.write_text(
+        json.dumps(
+            {
+                "schema": "gspec.typing/2",
+                "schemes": [
+                    {
+                        "name": "panel",
+                        "cutoff": 0.5,
+                        "ambiguity_margin": 0.0,
+                        "fallback": "untypeable",
+                        "rules": [
+                            {
+                                "model": "weighted_genes",
+                                "phenotype": "hit",
+                                "weights": {"ghost": 1.0},
+                                "identity_floor": 80.0,
+                            }
+                        ],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(DbError) as bad:
+        fetch_provider(provider, tmp_path / "bad_typed", fetched_at=FETCHED_AT)
+    assert bad.value.code == "TYPING_UNKNOWN_GENE"
+    assert not (tmp_path / "bad_typed" / "gspec-manifest.json").exists()
+
+
 def test_fetch_provider_stamps_license_into_manifest(tmp_path: Path) -> None:
     """Given a provider pinning a content license, When fetched, Then the
     written manifest carries it; a provider without one omits the field

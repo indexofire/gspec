@@ -40,8 +40,10 @@ from gspec import paths
 from gspec.align.mash import SKETCH_FILENAME, load_sketch_library
 from gspec.composite.models import DOCUMENT_FILENAME, CompositeDocument, read_composite
 from gspec.db import core as db
+from gspec.db.txn import staged_database
 from gspec.errors import DatabaseError, InputError
 from gspec.paths import MANIFEST_NAME
+from gspec.records import Manifest, write_manifest
 
 BUNDLE_DIRNAME = "dbs"
 
@@ -71,23 +73,42 @@ def panel_names(document: CompositeDocument) -> set[str]:
     }
 
 
-def _copy_library(source: Path, destination: Path) -> None:
-    """Copy a relative sketch library next to the installed document.
+def _copy_library(source: Path, target: Path, *, document_name: str = SKETCH_FILENAME) -> None:
+    """Copy a validated sketch library into ``target``, preserving nested paths.
 
-    The library's three files (``mash.json``, the sketch, the label table) keep
-    their names inside a directory of the library's own name, so the document's
-    relative ``library`` path resolves unchanged. The library is loaded first:
-    a document that does not read, or names a file that is not there, is a
-    typed error before anything is copied.
+    ``source`` may be the library directory or its document; the copied
+    directory must be the exact relative path the document names, so nested
+    library paths keep resolving after install. The sketch and label table
+    keep their relative path under the library directory (the installed
+    document is written under the caller-named ``document_name``).
     """
     library = load_sketch_library(source)
-    directory = source if source.is_dir() else source.parent
-    target = destination / directory.name
-    if directory.resolve() == target.resolve():
+    directory = (source if source.is_dir() else source.parent).resolve()
+    document_path = directory / SKETCH_FILENAME if source.is_dir() else source
+    if directory == target.resolve():
         return  # the document is installed from the library's own directory
     target.mkdir(parents=True, exist_ok=True)
-    for name in (SKETCH_FILENAME, Path(library.sketches).name, Path(library.label_table).name):
-        shutil.copy2(directory / name, target / name)
+    shutil.copy2(document_path, target / document_name)
+    for asset in (Path(library.sketches), Path(library.label_table)):
+        resolved = asset.resolve()
+        try:
+            relative = resolved.relative_to(directory)
+        except ValueError:
+            relative = Path(resolved.name)
+        destination = target / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(resolved, destination)
+
+
+def _relative_part(path: Path, *, label: str, composite: str) -> Path:
+    """A relative sidecar path that cannot escape the installed database."""
+    if path.is_absolute() or ".." in path.parts or path == Path("."):
+        raise DatabaseError(
+            f"composite {composite!r} has an invalid relative {label} path {str(path)!r}",
+            code="COMPOSITE_MALFORMED",
+            context={"composite": composite, label: str(path)},
+        )
+    return path
 
 
 def _installed_databases(datadir: Path | None) -> dict[str, Path]:
@@ -104,20 +125,18 @@ def _write_manifest(
     source: Literal["bundled"] | None = None,
 ) -> None:
     """A manifest so ``db list``/``db info``/rename treat this as a database."""
-    manifest: dict[str, object] = {
-        "schema": "gspec.manifest/1",
-        "name": name,
-        "source_urls": ["local"],
-        "fetched_at": "2026-01-01T00:00:00Z",
-        "sha256": "0" * 64,
-        "n_records": len(document.stages),
-        "dbtype": "nucl",
-        "kind": "composite",
-    }
-    if source is not None:
-        manifest["source"] = source
-    (destination / MANIFEST_NAME).write_text(
-        json.dumps(manifest, indent=1) + "\n", encoding="utf-8"
+    write_manifest(
+        Manifest(
+            name=name,
+            source_urls=("local",),
+            fetched_at="2026-01-01T00:00:00Z",
+            sha256="0" * 64,
+            n_records=len(document.stages),
+            dbtype="nucl",
+            kind="composite",
+            source=source,
+        ),
+        destination / MANIFEST_NAME,
     )
 
 
@@ -166,39 +185,25 @@ def build_composite(
         )
 
     destination = paths.datadir_path(datadir) / composite_name
-    if destination.exists():
-        if not force:
-            raise DatabaseError(
-                f"database {composite_name!r} already exists at {destination}"
-                " (pass --force to replace)",
-                code="DB_ALREADY_EXISTS",
-                context={"name": composite_name, "destination": str(destination)},
-            )
-        shutil.rmtree(destination)
-    destination.mkdir(parents=True, exist_ok=True)
-
-    installed_document = destination / DOCUMENT_FILENAME
-    if bundle:
-        bundled = document.model_copy(update={"db_root": BUNDLE_DIRNAME})
-        installed_document.write_text(
-            json.dumps(bundled.model_dump(by_alias=True, exclude_none=True), indent=1) + "\n",
-            encoding="utf-8",
+    if destination.exists() and not force:
+        raise DatabaseError(
+            f"database {composite_name!r} already exists at {destination}"
+            " (pass --force to replace)",
+            code="DB_ALREADY_EXISTS",
+            context={"name": composite_name, "destination": str(destination)},
         )
-        # Stages share panels (three tiers of one database): copy each once.
-        for panel in sorted(panel_names(document)):
-            shutil.copytree(installed[panel], destination / BUNDLE_DIRNAME / panel)
-    else:
-        shutil.copy2(source, installed_document)
 
-    # Relative sidecars (primer sets) travel with the document: the composite's
-    # own resolution rule is "next to the document", so copying keeps it valid.
+    # Validate every relative sidecar before touching the destination: a bad
+    # recipe must never delete or truncate an existing database.
     source_dir = source.resolve().parent
+    primer_copies: list[tuple[Path, Path]] = []
     for stage in document.stages:
         if stage.kind != "pcr" or not stage.primers:
             continue
         primer = Path(stage.primers)
         if primer.is_absolute():
             continue
+        primer = _relative_part(primer, label="primer", composite=composite_name)
         origin = source_dir / primer
         if not origin.is_file():
             raise InputError(
@@ -207,16 +212,15 @@ def build_composite(
                 code="INPUT_NOT_FOUND",
                 context={"file": str(origin), "composite": composite_name},
             )
-        shutil.copy2(origin, destination / primer.name)
-
-    # Relative sketch libraries travel the same way: copied beside the document
-    # under their own name, so the stage's relative path keeps resolving.
+        primer_copies.append((origin, primer))
+    library_copies: list[tuple[Path, Path, str]] = []
     for stage in document.stages:
         if stage.kind != "mash" or stage.library is None:
             continue
         given = Path(stage.library)
         if given.is_absolute():
             continue
+        given = _relative_part(given, label="library", composite=composite_name)
         origin = source_dir / given
         if not origin.exists():
             raise InputError(
@@ -225,10 +229,40 @@ def build_composite(
                 code="INPUT_NOT_FOUND",
                 context={"file": str(origin), "composite": composite_name},
             )
-        _copy_library(origin, destination)
+        load_sketch_library(origin)  # typed SKETCHLIB_MALFORMED before any write
+        target_relative = given if origin.is_dir() else given.parent
+        document_name = SKETCH_FILENAME if origin.is_dir() else origin.name
+        library_copies.append((origin, target_relative, document_name))
 
-    _write_manifest(destination, composite_name, document, source=source_kind)
-    return installed_document
+    with staged_database(destination) as build_dir:
+        if destination.exists() and not force:
+            raise DatabaseError(
+                f"database {composite_name!r} already exists at {destination}"
+                " (pass --force to replace)",
+                code="DB_ALREADY_EXISTS",
+                context={"name": composite_name, "destination": str(destination)},
+            )
+        installed_document = build_dir / DOCUMENT_FILENAME
+        if bundle:
+            bundled = document.model_copy(update={"db_root": BUNDLE_DIRNAME})
+            installed_document.write_text(
+                json.dumps(bundled.model_dump(by_alias=True, exclude_none=True), indent=1) + "\n",
+                encoding="utf-8",
+            )
+            # Stages share panels (three tiers of one database): copy each once.
+            for panel in sorted(panel_names(document)):
+                shutil.copytree(installed[panel], build_dir / BUNDLE_DIRNAME / panel)
+        else:
+            shutil.copy2(source, installed_document)
+
+        for origin, relative in primer_copies:
+            target = build_dir / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(origin, target)
+        for origin, relative, document_name in library_copies:
+            _copy_library(origin, build_dir / relative, document_name=document_name)
+        _write_manifest(build_dir, composite_name, document, source=source_kind)
+    return destination / DOCUMENT_FILENAME
 
 
 def composite_summary(document: CompositeDocument) -> dict[str, Any]:

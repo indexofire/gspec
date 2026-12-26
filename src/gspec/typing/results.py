@@ -5,7 +5,7 @@ Shared by both evaluation paths: PhenotypeDetail annotates gspec.cluster/1's
 ``files[].phenotypes`` object of gspec.typing_result/1 (the ``gspec
 typing`` command over typed gene dbs), and
 ScoreComponent/PhenotypeScore/ScoredRule are the explainable-breakdown
-building blocks the decision layer in typing_engine/typing_gene consumes.
+building blocks the decision layer in typing.engine/typing.gene consumes.
 Pure pydantic value models — no I/O, no arithmetic.
 """
 
