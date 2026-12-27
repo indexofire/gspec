@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 import subprocess
 import sys
 from io import StringIO
@@ -60,7 +61,19 @@ def test_bundled_panel_embeds_the_curated_zh_table() -> None:
     assert document.serovar_names_zh["Heidelberg"] == "海德堡"
     assert document.serovar_names_zh["Paratyphi B var. Java"] == "乙型副伤寒爪哇变种"
     assert document.serovar_names_zh["Typhimurium monophasic variant"] == "鼠伤寒单相变异株"
-    assert len(document.serovar_names_zh) >= 300
+    named = {
+        row.serovar
+        for row in document.formulas
+        if re.fullmatch(r"[A-Za-z][A-Za-z' .()-]*", row.serovar)
+        and not re.match(r"^(I|II|IIIa|IIIb|IV|V|VI)\s", row.serovar)
+    }
+    assert len(named) == 1534
+    assert set(document.serovar_names_zh) == named
+    assert len(document.serovar_names_zh) == 1534
+    assert all(
+        re.search(r"[\u4e00-\u9fff]", value) is not None
+        for value in document.serovar_names_zh.values()
+    )
 
 
 @pytest.mark.parametrize(

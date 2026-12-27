@@ -616,9 +616,9 @@ Claibornei、Detmold 和 Typhimurium 单相变异株的判定，所以面板不�
 - **gspec 读的是基因，不是正在表达的鞭毛蛋白。** 一个只处于 1 相的培养物仍然携带
   `fljB`，按两个相分型；对这株菌做玻片凝集会漏掉 H2。
 - **中文血清型名需显式开启。** 内置面板的 `serotype.json` 携带 `serovar_names_zh`
-  （332 个常见血清型及变种，整理自 `scripts/salmonella/serovar_names_zh.tsv`）；
-  `gspec typing --serovar-lang zh` 以简体中文输出（见[分型方案](./typing.zh.md)）。
-  未收录名称保持英文，默认输出不变。
+  （面板全部 1,534 个有名称的血清型及变种，整理自 `scripts/salmonella/serovar_names_zh.tsv`；
+  非肠道亚种的抗原式标签保持抗原式）；`gspec typing --serovar-lang zh` 以简体中文输出
+  （见[分型方案](./typing.zh.md)）。默认输出不变。
 - **血清型不是毒力等级**，而且存在抗原看不见的生物型：Gallinarum（连同它的生物型
   Pullorum）和 Berta 读作 Enteritidis（`9,12:g,m:-`）；`6,7:c:1,5` 报为
   `Paratyphi C or Choleraesuis or Typhisuis`。用 cgMLST 或生化试验区分。

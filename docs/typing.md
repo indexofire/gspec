@@ -188,8 +188,9 @@ serovar <PHENOTYPE>` for the enterica subspecies, and the numeral plus the formu
 Serovar names are English by default. `--serovar-lang zh` (alias `--lang zh`) renders
 them in Simplified Chinese from the panel's optional `serovar_names_zh` table — the
 bundled `sen_sero` embeds a gspec-curated table
-(`scripts/salmonella/serovar_names_zh.tsv`, 332 common serovars and variants;
-`Typhimurium` → `鼠伤寒`, `Enteritidis` → `肠炎`, `Heidelberg` → `海德堡`). The
+(`scripts/salmonella/serovar_names_zh.tsv`; complete for all 1,534 named
+serovars and variants, with `Typhimurium` → `鼠伤寒`, `Enteritidis` → `肠炎`,
+`Heidelberg` → `海德堡`). The
 localization covers `phenotype`, `runner_up`, `ambiguous`, `neighbours` labels, and
 serovar names embedded in `notes` across TSV, JSON, and Markdown; the surrounding
 note prose and unmapped names stay English. The default `en` is byte-identical to

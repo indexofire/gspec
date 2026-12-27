@@ -79,10 +79,12 @@ The port was run against a local SISTR install
 | **reachable formula rows** | **2,621 (94.3 %)** |
 
 The importer also embeds `serovar_names_zh.tsv` — a gspec-curated English → Simplified
-Chinese display-name table for common serovars/variants (332 entries, bare names such as
-`Typhimurium` → `鼠伤寒`) — as `serovar_names_zh` in `serotype.json`, filtered to names
-the panel carries; `--serovar-names-zh PATH` overrides the source table.
-`gspec typing --serovar-lang zh` uses it, and names without an entry stay English.
+Chinese display-name table, complete for all 1,534 named serovars/variants (bare names
+such as `Typhimurium` → `鼠伤寒`; common names follow Chinese lab usage and uncommon
+names use standard proper-name transliteration) — as `serovar_names_zh` in
+`serotype.json`, filtered to names the panel carries; `--serovar-names-zh PATH`
+overrides the source table. `gspec typing --serovar-lang zh` uses it for every named
+serotype; antigenic-formula labels for other subspecies stay formulas.
 
 Two conversion rules keep the panel usable:
 

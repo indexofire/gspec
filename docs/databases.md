@@ -705,10 +705,10 @@ Reading a call:
   carries `fljB` and types by both phases; slide agglutination of that isolate would miss
   H2.
 - **Chinese serovar names are opt-in.** The bundled panel's `serotype.json` carries
-  `serovar_names_zh` (332 common serovars and variants, curated in
-  `scripts/salmonella/serovar_names_zh.tsv`); `gspec typing --serovar-lang zh` renders
-  them in Simplified Chinese (see [Typing schemes](./typing.md)). Unmapped names stay
-  English and the default output is unchanged.
+  `serovar_names_zh` (all 1,534 named serovars and variants, curated in
+  `scripts/salmonella/serovar_names_zh.tsv`; non-enterica antigenic-formula labels
+  stay formulas); `gspec typing --serovar-lang zh` renders them in Simplified Chinese
+  (see [Typing schemes](./typing.md)). The default output is unchanged.
 - **A serovar is not a virulence grade**, and biovars invisible to antigens exist:
   Gallinarum (with its biovar Pullorum) and Berta read as Enteritidis (`9,12:g,m:-`), and
   `6,7:c:1,5` is

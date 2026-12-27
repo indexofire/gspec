@@ -32,12 +32,14 @@
 
 - **Chinese serovar names for `sen_sero`.** The bundled panel now embeds a
   gspec-curated English → Simplified Chinese display-name table
-  (`scripts/salmonella/serovar_names_zh.tsv`, 332 common serovars and variants) as
-  `serovar_names_zh` in `serotype.json`; `gspec typing --serovar-lang zh` (alias
-  `-l zh` / `--lang zh`) renders Chinese serovar names in TSV/JSON/Markdown, including
-  runner-up/ambiguous calls, neighbour labels, and serovar names inside notes.
-  Unmapped names stay English, default output is byte-identical, and the
-  `gspec.typing_result/1` schema is unchanged. MCP `typing` gains `serovar_lang`.
+  (`scripts/salmonella/serovar_names_zh.tsv`; complete for all 1,534 named serovars
+  and variants, with common names following Chinese lab usage and uncommon names
+  transliterated) as `serovar_names_zh` in `serotype.json`; `gspec typing
+  --serovar-lang zh` (alias `-l zh` / `--lang zh`) renders Chinese serovar names in
+  TSV/JSON/Markdown, including runner-up/ambiguous calls, neighbour labels, and
+  serovar names inside notes. Default output is byte-identical, non-enterica
+  antigenic-formula labels stay formulas, and the `gspec.typing_result/1` schema is
+  unchanged. MCP `typing` gains `serovar_lang`.
 - **MCP depth/relative-depth and summary coverage arguments.** The `screen` and
   `screen_reads` tools now accept `min_depth`, `min_relative_depth`, and `relative_to`;
   `summary` accepts `coverage` alongside `identity`, matching the CLI. `--compat abricate`

@@ -155,8 +155,8 @@ O 都是猜。`oafA` 只作为备注报告（`O:5 may be positive`），不改�
 
 血清型名默认使用英文。`--serovar-lang zh`（别名 `--lang zh`）按面板可选的
 `serovar_names_zh` 对照表输出简体中文名——内置 `sen_sero` 携带 gspec 整理的对照表
-（`scripts/salmonella/serovar_names_zh.tsv`，332 个常见血清型及变种：`Typhimurium`
-→ `鼠伤寒`、`Enteritidis` → `肠炎`、`Heidelberg` → `海德堡`）。本地化覆盖
+（`scripts/salmonella/serovar_names_zh.tsv`，覆盖面板全部 1,534 个有名称的血清型及变种：
+`Typhimurium` → `鼠伤寒`、`Enteritidis` → `肠炎`、`Heidelberg` → `海德堡`）。本地化覆盖
 `phenotype`、`runner_up`、`ambiguous`、`neighbours` 标签以及 `notes` 中出现的血清型名，
 对 TSV、JSON、Markdown 一致生效；备注其余英文说明与未收录名称保持英文。默认 `en`
 与不传该参数时逐字节相同，`gspec.typing_result/1` 的字段结构不变。
