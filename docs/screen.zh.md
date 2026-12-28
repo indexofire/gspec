@@ -6,8 +6,8 @@ contig TSV 保持 15 列 abricate 表格形状，同时带有 gspec 自己的行
 是一等替代格式（见 [./outputs.md](./outputs.md)）；需要严格旧版逐字节兼容时用
 `--compat abricate`（见下文）。
 
-数据库的搭建见 [./databases.md](./databases.md)；完整的上手演练在
-[./quickstart.md](./quickstart.md)。
+stdout 默认是 15 列 TSV；`--output` 未指定 `--format` 时写出 JSON。数据库的搭建见
+[./databases.md](./databases.md)；完整的上手演练在 [./quickstart.md](./quickstart.md)。
 
 ## 选项
 
@@ -35,8 +35,8 @@ contig TSV 保持 15 列 abricate 表格形状，同时带有 gspec 自己的行
 | `--noheader` | `-n` | 开关 | 关闭 | 不输出 `#FILE ...` 表头行。 |
 | `--nopath` | `-p` | 开关 | 关闭 | FILE 列只保留文件名。 |
 | `--debug` | `-v` | 开关 | 关闭 | 详细的 stderr 诊断；回显原生归一化步骤与 gseek BLAST 参数。 |
-| `--format` | `-f` | tsv\|csv\|json\|md | `tsv` | 输出格式（tsv 在所有路径上都是默认值：reads 模式每完成一个文件或样本就流出对应的表格行/分块）。json/md 是给 agent 的显式选项；json 在结束时一次性写出（单一文档）。 |
-| `--output` | `-o` | path | stdout | 把报告写入 PATH 而不是 stdout（截断已存在的文件）。流式格式逐文件刷新；此时 stdout 不输出任何数据。 |
+| `--format` | `-f` | tsv\|csv\|json\|md | stdout 默认 tsv，`--output` 默认 json | 输出格式；显式选择始终优先。否则由目的地决定默认值：stdout/终端默认 tsv（reads 模式每完成一个文件或样本就流出对应的表格行/分块），`--output` 写文件时默认 json（单一文档）；md 是 Markdown 报告。 |
+| `--output` | `-o` | path | stdout | 把报告写入 PATH 而不是 stdout（截断已存在的文件）；未指定 `--format` 时文件默认 JSON。流式格式逐文件刷新；此时 stdout 不输出任何数据。 |
 | `--aligner` | `-a` | blastn\|minimap2 | 按输入决定 | 比对引擎（默认：contig 文件用 blastn，`--r1`/`--r2` reads 用 minimap2）。`--aligner minimap2` 把位置参数给出的 FASTA 装配体送进 minimap2 引擎（要求 FASTA 内容；见 [./reads.md](./reads.md)）。 |
 | `--r1` | `-1` | str | 无 | *reads 模式。* reads 或 assembly FASTA 文件，逗号分隔，每条 lane 一个。 |
 | `--r2` | `-2` | str | 无 | *reads 模式。* 逗号分隔的 mate FASTQ 文件；数量必须与 `--r1` 一致。 |
@@ -278,11 +278,12 @@ rich 进度条 —— 转轮、当前文件基名、进度条、M/N 计数、百
 当 `--db` 指向带 `typing.json` 构建的基因数据库（捆绑的 `eco_dec`，或任何
 `gspec db build --typing` 构建）时，筛查是纯基因检测：每种格式的输出都是逐字节相同
 的冻结 15 列 abricate 表——typed 与 untyped 基因数据库在筛查面上无法区分。判定来自
-两阶段流水线的第二阶段：用 `--output`（或重定向）写出结果表，再对它运行
+两阶段流水线的第二阶段：用 `--format tsv --output`（或重定向默认 TSV 的 stdout）
+写出结果表，再对它运行
 [`gspec typing`](./typing.zh.md#two-stage-workflow)——或者直接经管道送入，规范一行式：
 
 ```console
-$ gspec screen dec_s3_stx2a_escV_aggR_uidA.fasta dec_s2_pic_astA_uidA.fasta --db eco_dec --output dec.tsv --nopath --quiet
+$ gspec screen dec_s3_stx2a_escV_aggR_uidA.fasta dec_s2_pic_astA_uidA.fasta --db eco_dec --format tsv --output dec.tsv --nopath --quiet
 $ gspec typing dec.tsv --quiet
 FILE	SCHEME	PHENOTYPE	FORMULA	GENES	CONFIDENCE	SCORE	RUNNER_UP	NOTES
 dec_s3_stx2a_escV_aggR_uidA.fasta	gb4789_6	EHEC	-	aggR;escV;stx2a;uidA	high	1.0000	EAEC (1.0000)	GB 4789.6-2016: EHEC = stx (any subunit) + escV (LEE); severity order EHEC>STEC/EPEC>ETEC>EIEC>EAEC: rules are declared in severity order so hybrids surface as runner_up
@@ -324,6 +325,12 @@ $ gspec screen -d eco_dec *.fna --quiet | gspec summary
   FASTQ 通配符路径（`screen -d db *.fastq.gz`，见 [./reads.md](./reads.md)）按样本遵
   循同一契约：`--jobs` 并行各样本，md 先流出静态 frontmatter、每完成一个样本即流
   出其 `## <样本>` 小节，批量中途失败时 `--output` 保留已流出的前缀。
+- **管道 TSV/CSV 的逐文件边界。** 非 compat 的多文件运行中，每个已完成的非空文件分
+  块之后会跟一行注释 `# gspec: file-end`（单文件运行、`--compat abricate` 以及
+  FILE 标签冲突的运行从不写它）。表格消费方会跳过 `#` 开头的行，而这个边界让
+  `gspec typing` 在下一个文件仍
+  在筛查时就先输出该文件的判定 TSV——因此 `gspec screen ... | gspec typing` 按文件
+  流式输出。
 - **md 流式输出；json 在结束时一次性写出。** Markdown frontmatter 是**静态**元数据
   （schema、tool、`created_at`、db、阈值 —— 不含运行总数），因此可以先行输出，每个
   文件的小节随文件完成即时流出，与 tsv 行完全一致。基因簇数据库的每个文件小节自带
@@ -331,7 +338,8 @@ $ gspec screen -d eco_dec *.fna --quiet | gspec summary
   单一对象，在结束时一次性写出。
 - **`--output PATH`**（所有引擎，含 reads 模式）把报告写入 PATH 而不是 stdout：文
   件在第一个输出字节时打开（截断已存在的文件 —— v1 为覆盖语义，不追加），每个流
-  式分块都刷新落盘，此时 stdout **不输出任何数据**（stderr 诊断不变）。
+  式分块都刷新落盘，此时 stdout **不输出任何数据**（stderr 诊断不变）。文件格式
+  未指定 `--format` 时默认 JSON；要流式格式请传 `--format tsv`（或 csv/md）。
 - **批内出错。** 若文件 1..*k-1* 已流出后第 *k* 个文件失败，已发射的输出原样保留
   —— stdout 上已打印；`--output` 文件里保留表头/frontmatter 和文件 1..*k-1* ——
   然后在 stderr 打印类型化的 `gspec.error/1` 信封并按文档退出码退出。在任何输出产
@@ -340,7 +348,7 @@ $ gspec screen -d eco_dec *.fna --quiet | gspec summary
 ### `--output`
 
 ```console
-$ gspec screen tests/data/contigs/full.fa tests/data/contigs/gap.fa --db tinyamr --output report.tsv
+$ gspec screen tests/data/contigs/full.fa tests/data/contigs/gap.fa --db tinyamr --format tsv --output report.tsv
 Processing: tests/data/contigs/full.fa
 Found 1 genes in tests/data/contigs/full.fa
 Processing: tests/data/contigs/gap.fa
@@ -348,11 +356,13 @@ Found 1 genes in tests/data/contigs/gap.fa
 $ cat report.tsv
 #FILE	SEQUENCE	START	END	STRAND	GENE	COVERAGE	COVERAGE_MAP	GAPS	%COVERAGE	%IDENTITY	DATABASE	ACCESSION	PRODUCT	RESISTANCE
 tests/data/contigs/full.fa	contig1	1	79	+	tetA	1-79/79	===============	0/0	100.00	100.00	tinyamr	NC_000913.3:100-900	tetracycline efflux pump TetA	TETRACYCLINE
+# gspec: file-end
 tests/data/contigs/gap.fa	contig1	1	97	+	sul1	1-94/94	========/======	1/3	100.00	96.91	tinyamr	U12338.4:1-940	sulfonamide-resistant dihydropteroate synthase Sul1	SULFONAMIDE
 ```
 
-`Processing:`/`Found` 行走 stderr；stdout 为空，`report.tsv` 的内容与同一运行打印
-的字节完全相同。
+`--format tsv` 选择表格；不传时 `--output report.tsv` 会写入单个 `gspec.report/1` JSON
+文档（文件默认）。`Processing:`/`Found` 行走 stderr；stdout 为空，`report.tsv` 的
+内容与同一 tsv 运行打印的字节完全相同。
 
 ### `--debug`
 

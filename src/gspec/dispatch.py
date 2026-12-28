@@ -118,6 +118,16 @@ def stdin_is_tty() -> bool:
     return sys.stdin.isatty()
 
 
+def stdin_requested(files: list[Path], *, noun: str, verb: str) -> bool:
+    """Whether the input comes from stdin: the argument-less piped invocation
+    or the explicit ``-`` marker (mixing ``-`` with files is a usage error)."""
+    if any(str(path) == "-" for path in files):
+        if len(files) > 1:
+            usage_fail(f"{verb} either '-' (stdin) or {noun} file(s), not both")
+        return True
+    return not files
+
+
 def stdin_table(files: list[Path], *, code: str, noun: str, verb: str) -> str | None:
     """Stdin's table text when stdin is the input, else None.
 
@@ -126,24 +136,16 @@ def stdin_table(files: list[Path], *, code: str, noun: str, verb: str) -> str | 
     ``noun``/``verb`` name the table and the action in the frozen messages;
     non-UTF-8 bytes are a ``code`` input error carrying the ``-`` label.
     """
-
-    def read() -> str:
-        try:
-            return sys.stdin.read()
-        except UnicodeDecodeError as exc:
-            raise InputError(
-                f"{noun} piped to stdin is not valid UTF-8",
-                code=code,
-                context={"file": "-"},
-            ) from exc
-
-    if any(str(path) == "-" for path in files):
-        if len(files) > 1:
-            usage_fail(f"{verb} either '-' (stdin) or {noun} file(s), not both")
-        return read()
-    if files:
+    if not stdin_requested(files, noun=noun, verb=verb):
         return None
-    return read()
+    try:
+        return sys.stdin.read()
+    except UnicodeDecodeError as exc:
+        raise InputError(
+            f"{noun} piped to stdin is not valid UTF-8",
+            code=code,
+            context={"file": "-"},
+        ) from exc
 
 
 def dispatch(action: Callable[[], None]) -> None:

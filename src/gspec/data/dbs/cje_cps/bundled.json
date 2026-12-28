@@ -32,7 +32,7 @@
       }
     ],
     "usage": [
-      "gspec screen isolate.fa --db cje_cps --output cps.tsv   # stage 1: detect CPS amplicons",
+      "gspec screen isolate.fa --db cje_cps --format tsv --output cps.tsv   # stage 1: detect CPS amplicons",
       "gspec typing cps.tsv                                   # stage 2: penner_cps call",
       "gspec screen isolate.fa --db cje_cps --format json      # single-shot agent-readable output"
     ],

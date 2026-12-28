@@ -447,7 +447,7 @@ def main(argv: list[str] | None = None) -> int:
                         ),
                     ],
                     "usage": [
-                        "gspec screen isolate.fa -d sau_ent --output sae.tsv",
+                        "gspec screen isolate.fa -d sau_ent --format tsv --output sae.tsv",
                         "gspec screen isolate.fa -d sau_ent --format json",
                     ],
                 },

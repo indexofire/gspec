@@ -219,6 +219,9 @@ fixture datadir (setup recipe in `./mcp.md`).
    sampleB.tsv	0	.
    ```
 
+   Redirection keeps the stdout default TSV. `--output FILE` instead writes JSON by default
+   (add `--format tsv` when a table file is needed); MCP tools default to JSON.
+
 Screening options: `./screen.md`. Summary semantics: `./summary.md`.
 
 ## Tool-runtime integration

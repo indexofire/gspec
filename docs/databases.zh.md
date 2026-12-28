@@ -98,7 +98,8 @@ $ for name in $(gspec db list -n); do gspec db setup -d "$name"; done
 （`gspec screen`）；KIND 区分 gene / cluster 数据库，TYPING 说明可选的判定方式
 （数据库携带 `typing.json` 时）：
 
-- `command` —— 基因数据库：先筛查出结果表，再运行 `gspec typing RESULT.tsv`。
+- `command` —— 基因数据库：先筛查出报告文件（默认 JSON；要表格加 `--format tsv`），
+  再运行 `gspec typing RESULT.json`。
 - `integrated` —— 基因簇数据库：表型判定集成在 `gspec screen` 本身。
   `gspec typing` 可以重新格式化 cluster JSON（`cluster/2` 或 `locus_map/1`），
   但不会重新判定；cluster TSV 不能重新分型。
@@ -194,8 +195,8 @@ NAME
        cje_cps — Campylobacter jejuni Penner capsule (CPS) multiplex PCR panel
 
 SYNOPSIS
-       $ gspec screen -d cje_cps [FILE]... -o RESULT.tsv
-       $ gspec typing RESULT.tsv
+       $ gspec screen -d cje_cps [FILE]... -o RESULT.json
+       $ gspec typing RESULT.json
        $ gspec db info -d cje_cps
 
 DESCRIPTION
@@ -412,7 +413,7 @@ fallback（`TIER=AMP`），Poly 2015 引物再给复合型加括号；仅支持 
 `control_gene`）：
 
 ```console
-$ gspec screen isolate.fa --db cje_cps --output cj.tsv --quiet
+$ gspec screen isolate.fa --db cje_cps --format tsv --output cj.tsv --quiet
 $ gspec typing cj.tsv --quiet
 FILE	SCHEME	PHENOTYPE	FORMULA	GENES	CONFIDENCE	SCORE	RUNNER_UP	NOTES
 isolate.fa	penner_cps	HS4 complex (HS4/13/43/50/62/65)	-	HS4A;lpxA	high	1.0000	HS16 (0.0000)	...
@@ -452,7 +453,7 @@ PCR 分群（Doumith 等 2004，J Clin Microbiol 42:3819），并扩展了 Huang
 4b 变体：`prs` 作为属级控制基因把关整个方案，`IIa`（1/2a 或 3a）、`IIc`
 （1/2c 或 3c）、`IIb`（1/2b、3b 或 7）、`IVb`（4b、4d 或 4e）与 `IVb-v`（携带
 lmo0737 的 4b 变体）—— 与 LisSero 等工具的 in-silico 语义一致。判定走两阶段
-管线：`gspec screen -o table.tsv --db lmo_sero`，然后 `gspec typing
+管线：`gspec screen --format tsv -o table.tsv --db lmo_sero`，然后 `gspec typing
 table.tsv`。
 
 已知的局限（相关处以 notes 形式随判定输出）：
@@ -1536,8 +1537,9 @@ cluster 构建不会在数据库目录里写 minimap2 target 索引；gseek 在�
 "cutoff": ..., "ambiguity_margin": ..., "fallback": ...}]`，名称限 `[a-z0-9_]` 且
 唯一）；`gspec.typing/3` 增加可选的 k-mer/解析集合扩展。`--typing` 也可用于基因（FASTA）
 构建；基因引用对照 FASTA 记录校验。typed 基因数据库的筛查输出与 untyped 完全相同
-（纯基因检测）；其判定来自两阶段流水线 —— `gspec screen -o result.tsv` 写出结果表，
-`gspec typing result.tsv` 按 scheme 渲染判定，输出 `gspec.typing_result/1`
+（纯基因检测）；其判定来自两阶段流水线 —— `gspec screen -o result.json` 写出报告
+（`--output` 默认格式；要表格加 `--format tsv`），`gspec typing result.json` 按 scheme
+渲染判定，输出 `gspec.typing_result/1`
 （见[分型方案](./typing.zh.md#two-stage-workflow)）。
 
 第二阶段原语（全部可选、纯附加；完整定义见 `gspec schema typing`）新增六个规则/scheme 原语：`exact_set` 规则（Doumith/志贺氏菌式标记表 —— 所有

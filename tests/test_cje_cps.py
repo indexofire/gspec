@@ -161,6 +161,8 @@ def test_cje_cps_reads_call_hs16(tmp_path: Path) -> None:
             str(tmp_path / "datadir"),
             "--output",
             str(table),
+            "--format",
+            "tsv",
             "--quiet",
         ],
     )

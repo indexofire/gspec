@@ -384,8 +384,8 @@ def db_list_status(entry: DbListEntry) -> str:
 def db_list_typing(entry: DbListEntry) -> str:
     """TYPING cell text: how the database designates, when it can.
 
-    ``command`` — a gene-kind database: screen to a table, then run
-    ``gspec typing RESULT.tsv``. ``integrated`` — a typed cluster database:
+    ``command`` — a gene-kind database: screen to a report file (JSON by
+    default), then run ``gspec typing RESULT.json``. ``integrated`` — a typed cluster database:
     the phenotype is evaluated by ``gspec screen`` itself; ``gspec typing``
     can reformat the cluster JSON but does not re-evaluate it. ``-`` — no
     typing.json, screen-only."""

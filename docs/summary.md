@@ -19,7 +19,8 @@ Transcribed from `gspec summary --help` (gspec 0.12.0):
 | `--coverage` / `-c` | flag | off | Cells show %COVERAGE values (default: `+`/`-`). |
 | `--nopath` | flag | off | Basename row keys (FILE values / input filenames). |
 | `--quiet` | flag | off | Silence stderr diagnostics. |
-| `--format` | tsv\|csv\|json\|md | `tsv` | Output format. |
+| `--format` | tsv\|csv\|json\|md | tsv on stdout, json with `--output` | Output format; an explicit choice always wins. |
+| `--output` / `-o` | path | stdout | Write the summary to PATH instead of stdout (truncates); without `--format` the file defaults to json. |
 
 ## Dutch mode vs multi-file mode
 
@@ -69,7 +70,8 @@ dec_s3_stx2a_escV_aggR_uidA.fna	4	+	-	+	-	+	+
 ```
 
 The same matrix `gspec summary combined.tsv` prints after
-`gspec screen -d eco_dec *.fna --output combined.tsv`. Rules:
+`gspec screen -d eco_dec *.fna --format tsv --output combined.tsv` (the screen `--output`
+default is JSON, so a table needs explicit `--format tsv`). Rules:
 
 - **Bare `gspec summary` at a terminal keeps printing help** (exit 2); with a pipe or a
   redirect attached it reads stdin instead.
@@ -79,6 +81,9 @@ The same matrix `gspec summary combined.tsv` prints after
   never both).
 - **Non-UTF-8 stdin** exits 5 with a `SUMMARY_MALFORMED` envelope naming `-`; a malformed
   piped row names `-` and its line number.
+- **Boundary comments are skipped.** Multi-file `gspec screen` TSV output carries
+  `# gspec: file-end` lines between files; like any `#` row after the header they are
+  skipped by the parser.
 
 ## Cell modes
 
@@ -140,9 +145,10 @@ tests/data/summary/sample_a.tsv	2	+	+
 
 ## Output formats
 
-`--format tsv` (default) and `--format csv` print the matrix above. `--format json` and
-`--format md` emit the `gspec.summary/1` document, which keeps every cell string and adds
-machine-readable params:
+`--format tsv` (the stdout default) and `--format csv` print the matrix above. `--format
+json` and `--format md` emit the `gspec.summary/1` document, which keeps every cell string
+and adds machine-readable params. With `--output PATH` and no `--format`, the file defaults
+to json; pass `--format tsv` to write the table to a file:
 
 ```console
 $ gspec summary tests/data/summary/sample_a.tsv tests/data/summary/sample_b.tsv --format json --quiet

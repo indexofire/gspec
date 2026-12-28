@@ -2,9 +2,10 @@
 
 Lives outside cli.py to keep that module small; cli.py registers it via
 ``register_typing_command``. The second stage of the designation pipeline:
-``gspec screen -o result.tsv --db NAME`` detects genes (contig or reads
-mode), then ``gspec typing result.tsv`` resolves NAME from the table's
-DATABASE column and designates (the use-case lives in gspec.typing.ops).
+``gspec screen -o result.json --db NAME`` detects genes (contig or reads
+mode; a file defaults to JSON, stdout to TSV), then ``gspec typing
+result.json`` resolves NAME from the report and designates (the use-case
+lives in gspec.typing.ops).
 The table also arrives on stdin: ``gspec screen 1.fna --db NAME | gspec
 typing`` types the piped output, and the explicit ``-`` marker reads stdin
 even under a terminal (until EOF).
@@ -21,9 +22,9 @@ from gspec.dispatch import (
     output_target,
     quiet_option,
     stdin_is_tty,
-    stdin_table,
+    stdin_requested,
 )
-from gspec.engines import OutputFormat
+from gspec.engines import OutputFormat, resolve_output_format
 from gspec.typing.ops import run_typing
 
 
@@ -51,8 +52,11 @@ def _stdin_is_tty() -> bool:
     "-f",
     "output_format",
     type=click.Choice([OutputFormat.tsv.value, OutputFormat.json.value, OutputFormat.md.value]),
-    default=OutputFormat.tsv.value,
-    help="Output format: tsv, json, or md.",
+    default=None,
+    help=(
+        "Output format: tsv, json, or md. Defaults to tsv on stdout, json when"
+        " --output writes a file."
+    ),
 )
 @quiet_option()
 @click.option(
@@ -73,8 +77,9 @@ def _stdin_is_tty() -> bool:
     "-o",
     type=click.Path(path_type=Path),
     help=(
-        "Write the typing results to PATH instead of stdout (truncates; stdout"
-        " then carries no data)."
+        "Write the typing results to PATH instead of stdout (truncates;"
+        " defaults to json unless --format is given; stdout then carries no"
+        " data)."
     ),
 )
 @click.pass_context
@@ -82,7 +87,7 @@ def typing_command(
     ctx: click.Context,
     files: tuple[Path, ...],
     datadir: Path | None,
-    output_format: str,
+    output_format: str | None,
     quiet: bool,
     serovar_lang: str,
     output: Path | None,
@@ -101,20 +106,21 @@ def typing_command(
         ctx.exit(2)
 
     def run() -> None:
-        stdin_text = stdin_table(
-            args, code="SCREEN_TABLE_MALFORMED", noun="screen result", verb="type"
+        use_stdin = stdin_requested(args, noun="screen result", verb="type")
+        paths = [] if use_stdin else args
+        resolved_format = resolve_output_format(
+            OutputFormat(output_format) if output_format is not None else None, output
         )
-        paths = args if stdin_text is None else []
         with output_target(output) as deliver:
             # run_typing emits its output through `deliver`; echoing the
             # return value here would duplicate every byte.
             run_typing(
                 paths,
                 datadir,
-                OutputFormat(output_format),
+                resolved_format,
                 quiet,
                 emit=deliver,
-                stdin_text=stdin_text,
+                stdin_stream=sys.stdin if use_stdin else None,
                 tty=output is None and sys.stdout.isatty(),
                 serovar_lang="zh" if serovar_lang.lower() == "zh" else "en",
             )

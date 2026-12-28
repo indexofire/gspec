@@ -16,6 +16,7 @@ and well-formed numeric columns (SCREEN_TABLE_MALFORMED). Table-shape
 parsing lives in :mod:`gspec.typing.table`.
 """
 
+from collections.abc import Sequence
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -46,7 +47,7 @@ def _read_table(path: Path) -> str:
     return read_table_text(path, code="SCREEN_TABLE_MALFORMED", noun="screen result")
 
 
-def _reject_cluster_table(label: str, text: str) -> None:
+def reject_cluster_table(label: str, text: str) -> None:
     """A cluster/2 TSV looks like a table but is not the gene-table contract;
     point the user at the JSON result that carries the scheme metadata."""
     header = text.splitlines()[0] if text.splitlines() else ""
@@ -122,15 +123,25 @@ def read_typing_input(paths: list[Path], stdin_text: str | None = None) -> Typin
         if _looks_like_json(text):
             rows.extend(_rows_from_screen_json(str(path), text))
             continue
-        _reject_cluster_table(str(path), text)
+        reject_cluster_table(str(path), text)
         rows.extend(parse_table(str(path), text))
     if stdin_text is not None:
         labels.append(STDIN_LABEL)
         if _looks_like_json(stdin_text):
             rows.extend(_rows_from_screen_json(STDIN_LABEL, stdin_text))
         else:
-            _reject_cluster_table(STDIN_LABEL, stdin_text)
+            reject_cluster_table(STDIN_LABEL, stdin_text)
             rows.extend(parse_table(STDIN_LABEL, stdin_text))
+    return fold_rows(rows, labels=labels)
+
+
+def fold_rows(rows: Sequence[ScreenRow], *, labels: Sequence[str]) -> TypingInput:
+    """Validate one batch of parsed rows and fold each FILE's best gene calls.
+
+    Shared by the buffered reader and the streaming stdin path: one DATABASE
+    across the batch (DATABASE_MISMATCH), at least one row (TYPING_NO_DATA),
+    and the first-appearance FILE order with the best (identity, coverage)
+    row per gene (first row wins ties)."""
     if not rows:
         listing = ", ".join(labels)
         raise InputError(

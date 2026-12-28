@@ -19,6 +19,14 @@ from gspec.errors import InputError
 #: stdin renders in a document's ``source`` array and in error listings.
 STDIN_LABEL = "-"
 
+#: A ``#``-prefixed comment line written between per-file chunks of a
+#: multi-file streaming screen table. Table consumers already skip ``#``
+#: lines after the header, so it is invisible to summary/typing parsers and
+#: gives ``gspec typing`` a deterministic file boundary to flush each result
+#: as soon as its file completes.
+STREAM_BOUNDARY = "# gspec: file-end"
+STREAM_BOUNDARY_LINE = STREAM_BOUNDARY + "\n"
+
 
 def table_lines(text: str) -> list[str]:
     """Split like Perl's ``while (<$fh>)``: on \\n, no phantom final line."""

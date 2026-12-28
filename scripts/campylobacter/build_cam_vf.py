@@ -315,7 +315,7 @@ def main(argv: list[str] | None = None) -> int:
                         ),
                     ],
                     "usage": [
-                        "gspec screen isolate.fa -d cam_vf --output cam.tsv",
+                        "gspec screen isolate.fa -d cam_vf --format tsv --output cam.tsv",
                         "gspec screen isolate.fa -d cam_vf --format json",
                     ],
                 },

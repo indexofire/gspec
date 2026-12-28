@@ -83,6 +83,20 @@ def test_golden_csv_multi_file_nopath(datadir: Path) -> None:
     assert result.stdout == (GOLDEN / "tinyamr_multi_nopath.csv").read_text(encoding="utf-8")
 
 
+def test_stream_boundaries_only_gspec_multi_file_tables(datadir: Path) -> None:
+    """Given single-file, multi-file, and --compat abricate runs, When the
+    TSV is inspected, Then only the multi-file gspec table carries the
+    per-file boundary comment (forced abricate parity stays byte-clean)."""
+    full, gap = str(CONTIGS / "full.fa"), str(CONTIGS / "gap.fa")
+    single = screen(datadir, "--nopath", full)
+    multi = screen(datadir, "--nopath", full, gap)
+    compat = screen(datadir, "--compat", "abricate", "--nopath", full, gap)
+    assert single.exit_code == multi.exit_code == compat.exit_code == 0
+    assert "# gspec: file-end" not in single.stdout
+    assert multi.stdout.count("# gspec: file-end") == 1
+    assert "# gspec: file-end" not in compat.stdout
+
+
 def test_run_screen_returns_cli_identical_bytes(datadir: Path) -> None:
     """Given a direct run_screen call (the MCP route), When compared with the
     CLI twin run, Then the returned string is byte-identical to CLI stdout —
@@ -135,7 +149,9 @@ def test_fofn_replaces_positional_files(datadir: Path, tmp_path: Path) -> None:
     fofn.write_text(f"{CONTIGS / 'full.fa'}\n\n{CONTIGS / 'none.fa'}\n", encoding="utf-8")
     result = screen(datadir, "--nopath", "--fofn", str(fofn), str(CONTIGS / "sort.fa"))
     assert result.exit_code == 0
-    files_in_output = {line.split("\t")[0] for line in result.stdout.splitlines()[1:]}
+    files_in_output = {
+        line.split("\t")[0] for line in result.stdout.splitlines()[1:] if not line.startswith("#")
+    }
     assert files_in_output == {"full.fa"}
     assert result.stdout.count("#FILE") == 1
 
@@ -226,9 +242,10 @@ def test_help_lists_output_flag_and_required_db() -> None:
 
 
 def test_output_file_receives_data_stdout_stays_empty(datadir: Path, tmp_path: Path) -> None:
-    """Given --output PATH on a multi-file tsv run, When screened, Then the
-    file holds exactly the bytes a plain run prints and stdout holds NO
-    data (stdout purity with --output; stderr chatter unchanged)."""
+    """Given --output PATH with --format tsv on a multi-file run, When
+    screened, Then the file holds exactly the bytes a plain run prints and
+    stdout holds NO data (stdout purity with --output; stderr chatter
+    unchanged)."""
     out_path = tmp_path / "out.tsv"
     files = [str(CONTIGS / name) for name in MULTI_FILES]
     plain = screen(datadir, "--nopath", *files)
@@ -242,6 +259,8 @@ def test_output_file_receives_data_stdout_stays_empty(datadir: Path, tmp_path: P
             "--datadir",
             str(datadir),
             "--nopath",
+            "--format",
+            "tsv",
             "--output",
             str(out_path),
             *files,
@@ -301,6 +320,29 @@ def test_output_json_writes_single_document(datadir: Path, tmp_path: Path) -> No
     document = json.loads(out_path.read_text(encoding="utf-8"))
     assert document["schema"] == "gspec.report/1"
     assert document["params"]["db"] == "tinyamr"
+
+
+def test_output_defaults_to_json_document(datadir: Path, tmp_path: Path) -> None:
+    """Given --output without --format, When screened, Then the destination
+    picks the json default (tsv stays the stdout default)."""
+    out_path = tmp_path / "out.tsv"
+    result = runner.invoke(
+        app,
+        [
+            "screen",
+            str(CONTIGS / "full.fa"),
+            "--db",
+            "tinyamr",
+            "--datadir",
+            str(datadir),
+            "--quiet",
+            "--output",
+            str(out_path),
+        ],
+    )
+    assert result.exit_code == 0, result.stderr
+    assert result.stdout == ""
+    assert json.loads(out_path.read_text(encoding="utf-8"))["schema"] == "gspec.report/1"
 
 
 def test_output_md_persists_streamed_prefix_on_midbatch_failure(
@@ -376,6 +418,8 @@ def test_output_truncates_existing_file(datadir: Path, tmp_path: Path) -> None:
             "--datadir",
             str(datadir),
             "--quiet",
+            "--format",
+            "tsv",
             "--output",
             str(out_path),
         ],
@@ -429,6 +473,8 @@ def test_output_persists_streamed_prefix_on_midbatch_failure(
             "--datadir",
             str(datadir),
             "--nopath",
+            "--format",
+            "tsv",
             "--output",
             str(out_path),
         ],
@@ -437,8 +483,9 @@ def test_output_persists_streamed_prefix_on_midbatch_failure(
     assert result.stdout == ""
     partial = out_path.read_text(encoding="utf-8")
     assert partial.startswith("#FILE\t")
-    assert len(partial.splitlines()) == 2
+    assert len(partial.splitlines()) == 3
     assert partial.splitlines()[1].startswith("full.fa\t")
+    assert partial.splitlines()[2] == "# gspec: file-end"
 
 
 def test_debug_echoes_normalize_and_gseek_params(datadir: Path) -> None:

@@ -13,7 +13,7 @@
 从结果中获得型别。**
 
 ```console
-$ gspec screen contigs.fa --db eco_dec --output result.tsv --quiet
+$ gspec screen contigs.fa --db eco_dec --format tsv --output result.tsv --quiet
 $ gspec typing result.tsv --quiet
 FILE	SCHEME	PHENOTYPE	FORMULA	GENES	CONFIDENCE	SCORE	RUNNER_UP	NOTES
 contigs.fa	gb4789_6	EHEC	-	escV;stx2a;uidA	high	1.0000	EAEC (1.0000)	...
@@ -26,8 +26,8 @@ contigs.fa	risk_monitoring	EHEC	-	escV;stx2a;uidA	high	1.0000	EAEC (1.0000)	...
 为其 `(%IDENTITY, %COVERAGE)` 最佳的行（并列时首行获胜——与报告命中原有的逐基因
 折叠一致），再对该 FILE 的基因评估数据库的 `typing.json`。
 
-`gspec screen --format json` 生成的文档同样可以直接输入，而且这是**抗原面板**推荐
-的输入形态。抗原参考序列按设计就高度相似（`fliC` 的 `e,h` 与 `e,n,x`、`fljB` 的 `1,2`
+`gspec screen --format json` 生成的文档（同样也是 `--output` 文件的默认内容）也可以直接
+输入，而且这是**抗原面板**推荐的输入形态。抗原参考序列按设计就高度相似（`fliC` 的 `e,h` 与 `e,n,x`、`fljB` 的 `1,2`
 与 `1,2,7`），因此某个族的比对分可能落在文档的 `margin` 之内，而正确的等位是第二名。
 面板的 screen 默认值打开了 `allele_sketch: true`：为每条命中锚定一个与比对无关的分数
 ——该命中基因组窗口的 k-mer 与每个参考**等位**的包含度——JSON 报告以 `sketch_pct` 携带。
@@ -120,8 +120,15 @@ $ gspec screen 1.fna --db eco_dec --quiet | gspec typing --quiet
 读取，直到 EOF；`-` 与文件参数混用是用法错误（v1 只取其一，stdin 或文件，不可兼得）。
 管道输入的 JSON `source` 渲染为 `["-"]`。
 
+多文件 `gspec screen` TSV/CSV 运行会在每个已完成的非空文件（最后一个除外）之后写入
+`# gspec: file-end` 边界注释；单文件运行与 `--compat abricate` 从不写它。`gspec typing`
+逐行解析 stdin，因此该文件的 TSV 判定在边界到达时立即输出，不必等到 EOF（没有边界的
+流仍在 EOF 折叠，与文件输入完全一致）。JSON 与 Markdown 输出是单一文档，在结束时渲染。
+
 用法：`gspec typing RESULT.tsv [RESULT2.tsv ...] [-D datadir] [-f tsv|json|md] [-o FILE]
-[-l en|zh] [-q]`，或如上经管道输入（`-` 为显式 stdin）。默认 TSV 按 (FILE, scheme) 一行，列为
+[-l en|zh] [-q]`，或如上经管道输入（`-` 为显式 stdin）。显式 `--format` 始终优先；否则
+由目的地决定默认值：stdout 默认 tsv，`--output` 写文件时默认 json。默认 TSV 按
+(FILE, scheme) 一行，列为
 `FILE`、`SCHEME`、`PHENOTYPE`、`FORMULA`、
 `GENES`、`CONFIDENCE`、`SCORE`、`RUNNER_UP`、`NOTES`——歧义判定的表型（与 runner-up）
 渲染为 `-`，候选对写入 NOTES；`FORMULA` 在血清型判定上给出抗原式，其他 scheme 为 `-`；
@@ -318,7 +325,7 @@ ORF2819+ORF2110 谱式判给变体。大写基因名（`ORF2819`、`ORF2110`）�
 分型全程原样传递。两阶段使用，零网络（首次筛检时自动物化）：
 
 ```console
-$ gspec screen isolates.fa --db lmo_sero --output lm.tsv --quiet
+$ gspec screen isolates.fa --db lmo_sero --format tsv --output lm.tsv --quiet
 $ gspec typing lm.tsv --quiet
 FILE	SCHEME	PHENOTYPE	FORMULA	GENES	CONFIDENCE	SCORE	RUNNER_UP	NOTES
 lmo_sero_iia.fa	doumith_serogroup	IIa	-	lmo0737;prs	high	1.0000	IVb-v (0.0000)	...
@@ -518,7 +525,7 @@ $ python scripts/cluster_calibration.py mycps --datadir ./db labels.tsv
 $ gspec db build doumith doumith.fa --typing doumith.json
 {"db":"doumith","records":5,"dbtype":"nucl","destination":".../doumith"}
 
-$ gspec screen lm_4b.fa --db doumith --output lm_4b.tsv --quiet
+$ gspec screen lm_4b.fa --db doumith --format tsv --output lm_4b.tsv --quiet
 $ gspec typing lm_4b.tsv --quiet
 FILE	SCHEME	PHENOTYPE	FORMULA	GENES	CONFIDENCE	SCORE	RUNNER_UP	NOTES
 lm_4b.fa	doumith	4b-4d-4e	-	orf2110;orf2819;prs	high	1.0000	1/2a-3a (0.0000)	...

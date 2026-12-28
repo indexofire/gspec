@@ -508,6 +508,8 @@ def test_typed_screen_golden_hybrid_and_headline(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.stderr
     assert result.stdout == (GOLDEN / "eco_dec_typed.tsv").read_text(encoding="utf-8")
     for line in result.stdout.splitlines():
+        if line.startswith("# gspec: file-end"):
+            continue
         assert len(line.split("\t")) == 15
 
 
@@ -532,6 +534,8 @@ def test_typing_golden_hybrid_and_headline(tmp_path: Path) -> None:
             "--nopath",
             "-o",
             str(table),
+            "--format",
+            "tsv",
             "--quiet",
         ],
     )
@@ -562,6 +566,8 @@ def test_typing_genes_column_lists_sorted_present_genes(tmp_path: Path) -> None:
             "--nopath",
             "-o",
             str(table),
+            "--format",
+            "tsv",
             "--quiet",
         ],
     )

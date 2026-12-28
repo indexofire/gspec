@@ -364,6 +364,8 @@ def test_rules_travel_through_the_typing_json(tmp_path: Path) -> None:
             str(datadir),
             "-o",
             str(table),
+            "--format",
+            "tsv",
             "--quiet",
             "-N",
         ],

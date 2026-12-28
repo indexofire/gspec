@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- **Unified output-format defaults: terminal/stdout TSV, `--output` files JSON, MCP JSON.**
+  `gspec screen`, `gspec typing`, and `gspec summary` now resolve the default format by
+  destination: an explicit `--format` wins; otherwise stdout/terminal renders TSV and
+  `--output PATH` writes a JSON document. `gspec summary` gains `--output`/`-o`; MCP tools
+  continue to default to JSON. Pass `--format tsv` when a file must hold the table.
+- **Piped `gspec screen | gspec typing` streams per file.** Multi-file non-compat screen
+  TSV/CSV output now writes the `# gspec: file-end` comment after each completed non-empty
+  file (single-file runs and `--compat abricate` never write it; table consumers skip
+  `#`-prefixed lines). `gspec typing` parses piped stdin incrementally and emits each
+  file's TSV result as soon as its boundary arrives instead of waiting for EOF; JSON and
+  Markdown outputs remain single documents rendered at the end.
+
 ## [0.12.0] - 2026-12-26
 
 ### Changed

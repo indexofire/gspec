@@ -195,6 +195,29 @@ def test_golden_json_render(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+def test_output_file_defaults_to_json_and_explicit_tsv(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Given --output PATH on summary, When --format is omitted, Then the
+    file receives gspec.summary/1 json (the file default) and stdout stays
+    empty; an explicit --format tsv writes the table golden."""
+    monkeypatch.chdir(FIXTURES)
+    json_target = tmp_path / "summary.json"
+    defaulted = summary(*MULTI, "-o", str(json_target))
+    assert defaulted.exit_code == 0, defaulted.stderr
+    assert defaulted.stdout == ""
+    document = summary_adapter.validate_json(json_target.read_text(encoding="utf-8"))
+    assert document.schema_name == "gspec.summary/1"
+
+    tsv_target = tmp_path / "summary.tsv"
+    explicit = summary(*MULTI, "--format", "tsv", "-o", str(tsv_target))
+    assert explicit.exit_code == 0, explicit.stderr
+    assert explicit.stdout == ""
+    assert tsv_target.read_text(encoding="utf-8") == (GOLDEN / "summary_multi.tsv").read_text(
+        encoding="utf-8"
+    )
+
+
 def test_golden_md_render(monkeypatch: pytest.MonkeyPatch) -> None:
     """Given the pinned clock, When the matrix is rendered as MD, Then
     byte-identical to the committed golden."""
@@ -327,6 +350,8 @@ class TestStdinInput:
                 "--nopath",
                 "-o",
                 str(table_path),
+                "--format",
+                "tsv",
                 "--quiet",
             ],
         )

@@ -297,7 +297,7 @@ def main(argv: list[str] | None = None) -> int:
                         ),
                     ],
                     "usage": [
-                        "gspec screen isolate.fa -d vpa_vf --output vpa.tsv",
+                        "gspec screen isolate.fa -d vpa_vf --format tsv --output vpa.tsv",
                         "gspec screen isolate.fa -d vpa_vf --format json",
                     ],
                 },

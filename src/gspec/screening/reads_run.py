@@ -80,8 +80,8 @@ def validate_reads_usage(
 ) -> None:
     """Usage gates shared by the minimap2 entry points, in the frozen order
     (thresholds), before any file is touched. Every output format is legal in
-    reads mode: tsv is the default (the streaming table), json/md the
-    explicit opt-ins."""
+    reads mode: tsv is the stdout default (the streaming table), json when
+    --output writes a file, and md an explicit opt-in."""
     if not 0.0 <= min_breadth <= 100.0:
         usage_fail(f"--min-breadth must be in [0, 100]: got {min_breadth}")
     if not 0.0 <= min_identity <= 100.0:
@@ -129,8 +129,8 @@ def _render_reads_output(
     all_genes: bool = False,
 ) -> str:
     """Render one sample's reads report in the requested format (the shared
-    alignment/k-mer renderer): tsv is the default, reads/2 whenever any
-    identity/MAPQ/depth/relative gate is active."""
+    alignment/k-mer renderer): tsv is the stdout default, reads/2 whenever
+    any identity/MAPQ/depth/relative gate is active."""
     now = datetime.now(UTC)
     reads2 = (
         params.min_identity > 0.0
@@ -183,9 +183,9 @@ def _screen_lanes(
     reads_mode: bool = True,
 ) -> str:
     """Minimap2 engine core shared by both entry points: preset resolution,
-    screening, rendering; tsv is the default format (the streaming table —
-    tsv is the human default on every surface, json/md the agent opt-ins,
-    docs/reads.md). Either reads/2 threshold on selects the gspec.reads/2
+    screening, rendering; tsv is the stdout default format (the streaming
+    table; --output files default to json, md is explicit, docs/reads.md).
+    Either reads/2 threshold on selects the gspec.reads/2
     document; both off keep gspec.reads/1 byte-identical. Returns the
     rendered output for the caller to echo."""
     if resolved is None:
@@ -359,8 +359,8 @@ def run_screen_reads(
     """Screen FASTQ reads or assembly FASTA given as already-split per-lane
     --r1/--r2 file lists (the CLI owns the comma-splitting; MCP passes arrays
     natively, so commas in filenames survive). Per-lane minimap2, sample-level
-    union; tsv is the default format (the streaming table; json/md the
-    explicit opt-ins, docs/reads.md). A nonzero
+    union; tsv is the stdout default format (the streaming table; --output
+    files default to json, md is explicit, docs/reads.md). A nonzero
     --min-identity/--min-mapq turns on gspec.reads/2 alignment filtering.
     Returns the rendered output."""
     if aligner is AlignerEnum.blastn:

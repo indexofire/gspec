@@ -5,20 +5,25 @@
 阅读本页即可消费。产生这些输出的命令另见 [screen.md](./screen.md)、
 [reads.md](./reads.md) 和 [summary.md](./summary.md)。
 
+各分析命令（`screen`、`typing`、`summary`）的输出格式默认值统一：stdout/终端默认 TSV，
+`--output PATH` 写文件默认 JSON，显式 `--format` 始终优先。MCP 工具默认 JSON。
+
 ## stdout 与 stderr
 
 - **stdout 只承载数据**：TSV/CSV 表、JSON 文档、Markdown 报告，或 `gspec db fetch`
-  与 `gspec db install` 打印的单行回执。使用 `gspec screen --output PATH` 时数据改写
-  入该文件，stdout 保持为空。
+  与 `gspec db install` 打印的单行回执。使用 `--output PATH`（`screen`、`typing`、
+  `summary`）时数据改写入该文件，stdout 保持为空；未指定 `--format` 时文件默认 JSON。
 - **stderr 承载诊断**：筛查期间的 `Processing: <file>` 等进度行、抓取进度、警告。
   `--quiet` 静默 stderr；绝不触碰 stdout。
 - 输出是确定性的：稳定的排序、固定的工具参数、数据载荷内没有墙钟时间戳（只有
   `created_at` 元数据字段）。
 - **发射时机**（`gspec screen`）：tsv/csv/md 流式输出 —— 先表头或静态 frontmatter，
   随后每个文件完成的那一刻输出该文件的行/小节（输入顺序；`--jobs` 下按队头阻塞）。
-  json 是单一文档，在结束时一次性写出。两种方式的拼接字节完全一致。
+  json 是单一文档，在结束时一次性写出。两种方式的拼接字节完全一致。非 compat 的多
+  文件 screen TSV/CSV 分块之间写有 `# gspec: file-end` 注释（表格消费方会跳过）；
+  它正是管道中 `gspec typing` 能随文件完成立即输出判定的边界。
 
-## TSV（默认格式）
+## TSV（stdout 默认）
 
 `gspec screen` 默认打印 15 列 abricate 形状的 TSV（gspec 行为；加 `--compat abricate`
 获得冻结的旧版怪癖）：一行表头，随后每个幸存命中一行。来自三基因夹具数据库的真实输出：
@@ -103,10 +108,10 @@ minimap 用 15 个字符格勾画比对落在基因的什么位置：
 携带 `typing.json` 的基因数据库（**typed** 数据库 —— 捆绑的 `eco_dec` 即是示例）
 的筛查输出与 untyped 完全相同：上面冻结的 15 列 abricate 表，每种格式都逐字节一致。
 判定是两阶段流水线的第二阶段 —— [`gspec typing`](./typing.zh.md#two-stage-workflow)
-读取筛查结果表并渲染判定（真实输出；结果表由 `screen --output` 写出）：
+读取筛查结果表并渲染判定（真实输出；结果表由 `screen --format tsv --output` 写出）：
 
 ```console
-$ gspec screen dec_s2_pic_astA_uidA.fasta --db eco_dec --output dec.tsv --quiet
+$ gspec screen dec_s2_pic_astA_uidA.fasta --db eco_dec --format tsv --output dec.tsv --quiet
 $ gspec typing dec.tsv --quiet
 FILE	SCHEME	PHENOTYPE	FORMULA	GENES	CONFIDENCE	SCORE	RUNNER_UP	NOTES
 dec_s2_pic_astA_uidA.fasta	gb4789_6	EAEC	-	astA;pic;uidA	high	1.0000	EHEC (0.0000)	GB 4789.6: any of aggR/pic/astA
@@ -119,7 +124,8 @@ non-DEC。零命中文件不产生筛查行，因此不会出现在判定输出�
 
 ## JSON
 
-各筛查入口在 `--format json` 下输出带版本号的 JSON 文档。每个文档以 `schema` 字段
+各筛查入口在 `--format json`、`--output` 写文件（文件默认）以及默认 JSON 的 MCP 工具中
+输出带版本号的 JSON 文档。每个文档以 `schema` 字段
 开头，声明其契约。字段名是 snake_case，单位显式（`identity_pct`、`coverage_pct`、
 `breadth_pct`）。数值命中字段四舍五入到两位小数，与 TSV 显示一致。
 
@@ -215,7 +221,7 @@ non-DEC。零命中文件不产生筛查行，因此不会出现在判定输出�
 ### gspec.typing_result/1（从筛查结果判定）
 
 `gspec typing RESULT.tsv [RESULT2.tsv ...]` 读取一份或多份 gspec/abricate 筛查结果
-表（TSV 或 CSV），从所有行共享的 `DATABASE` 列解析数据库，并对其 `typing.json` 在
+表（TSV 或 CSV，或 `gspec.report/1` JSON 文档），从所有行共享的 `DATABASE` 列解析数据库，并对其 `typing.json` 在
 每个 FILE 的基因上评估 —— 每个 `(FILE, GENE)` 折叠为其 `(%IDENTITY, %COVERAGE)`
 最佳的行。真实文档（有裁剪）：
 

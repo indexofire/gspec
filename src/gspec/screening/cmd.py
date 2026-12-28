@@ -14,7 +14,7 @@ import click
 from click.core import ParameterSource
 
 from gspec.dispatch import EnumChoice, datadir_option, dispatch, output_target, quiet_option
-from gspec.engines import CompatMode
+from gspec.engines import CompatMode, OutputFormat, resolve_output_format
 from gspec.errors import usage_fail
 from gspec.screening.cluster import reject_cluster_engine_flags
 from gspec.screening.cmd_positionals import reject_db_name_positionals
@@ -25,11 +25,7 @@ from gspec.screening.cmd_reads_args import (
     split_read_list,
 )
 from gspec.screening.compat import validate_compat_abricate
-from gspec.screening.contigs import (
-    AlignerEnum,
-    OutputFormat,
-    run_screen,
-)
+from gspec.screening.contigs import AlignerEnum, run_screen
 from gspec.screening.defaults import screen_defaults_for
 from gspec.screening.reads import ReadTypeEnum
 from gspec.screening.reads_glob import run_screen_reads_positional
@@ -222,10 +218,9 @@ def _reject_mash_flags(ctx: click.Context, mode: str) -> None:
     "output_format",
     type=EnumChoice(OutputFormat),
     help=(
-        "Output format (tsv is the default everywhere: reads mode"
-        " streams the table per completed file or sample). json/md are"
-        " the explicit agent opt-ins; json is written once at the end"
-        " (single document)."
+        "Output format. Defaults by destination: tsv on stdout (streamed"
+        " per completed file or sample), json when --output writes a file"
+        " (single document). Explicit tsv/csv/json/md always wins."
     ),
 )
 @click.option(
@@ -243,8 +238,9 @@ def _reject_mash_flags(ctx: click.Context, mode: str) -> None:
     "-o",
     type=click.Path(path_type=Path),
     help=(
-        "Write the report to PATH instead of stdout (truncates; streamed chunks"
-        " are flushed per file; stdout then carries no data)."
+        "Write the report to PATH instead of stdout (truncates; defaults to"
+        " json unless --format is given; streaming formats flush per file;"
+        " stdout then carries no data)."
     ),
 )
 @click.option(
@@ -336,12 +332,13 @@ def screen_command(
             usage_fail("--detail applies to cluster databases only")
         ctx = click.get_current_context()
         compat_abricate = compat is CompatMode.abricate
+        effective_format = resolve_output_format(output_format, output)
         if compat_abricate:
             validate_compat_abricate(
                 reads_mode=(
                     r1 is not None or r2 is not None or all_reads or aligner is AlignerEnum.minimap2
                 ),
-                output_format=output_format,
+                output_format=effective_format,
                 merge_fragments=(
                     ctx.get_parameter_source("merge_fragments") is ParameterSource.COMMANDLINE
                     and merge_fragments
@@ -422,7 +419,7 @@ def screen_command(
                         eff_identity,
                         eff_mapq,
                         threads,
-                        output_format,
+                        effective_format,
                         quiet,
                         debug,
                         aligner=aligner,
@@ -460,7 +457,7 @@ def screen_command(
                     eff_identity,
                     eff_mapq,
                     threads,
-                    output_format,
+                    effective_format,
                     quiet,
                     warn,
                     debug,
@@ -493,7 +490,7 @@ def screen_command(
                         jobs,
                         noheader,
                         nopath,
-                        output_format,
+                        effective_format,
                         quiet,
                         debug,
                         minid=minid,
@@ -521,7 +518,7 @@ def screen_command(
                     noheader,
                     nopath,
                     debug,
-                    output_format or OutputFormat.tsv,
+                    effective_format,
                     merge_fragments=eff_merge,
                     coverage=eff_coverage or "best_hsp",
                     dedup=eff_dedup or "query",

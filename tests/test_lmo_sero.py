@@ -207,6 +207,8 @@ def test_typing_command_end_to_end_on_one_representative(tmp_path: Path) -> None
             "-o",
             str(table),
             "--nopath",
+            "--format",
+            "tsv",
             "--quiet",
         ],
     )
@@ -252,6 +254,8 @@ def test_typing_golden_iia_and_ivb(tmp_path: Path) -> None:
             "--nopath",
             "-o",
             str(table),
+            "--format",
+            "tsv",
             "--quiet",
         ],
     )

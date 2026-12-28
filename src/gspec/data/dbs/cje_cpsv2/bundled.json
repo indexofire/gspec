@@ -35,7 +35,7 @@
       "Species scope is C. jejuni subsp. jejuni only: the lpxA control gates the scheme; C. coli and C. jejuni subsp. doylei isolates must not be Penner-typed with this panel (one doylei evaluation strain carried an HS63-like locus)."
     ],
     "usage": [
-      "gspec screen isolate.fa --db cje_cpsv2 --output cje.tsv",
+      "gspec screen isolate.fa --db cje_cpsv2 --format tsv --output cje.tsv",
       "gspec typing cje.tsv",
       "gspec screen isolate.fa --db cje_cpsv2 --format json --detail"
     ]

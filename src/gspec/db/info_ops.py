@@ -121,8 +121,8 @@ def _default_usage(name: str, kind: str, typed: bool) -> tuple[str, ...]:
         return (f"gspec screen -d {name} [FILE]... --format json",)
     if typed:
         return (
-            f"gspec screen -d {name} [FILE]... -o RESULT.tsv",
-            "gspec typing RESULT.tsv",
+            f"gspec screen -d {name} [FILE]... -o RESULT.json",
+            "gspec typing RESULT.json",
         )
     return (f"gspec screen -d {name} [FILE]... --format json",)
 

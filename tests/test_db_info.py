@@ -276,7 +276,7 @@ def test_usage_lines_are_not_broken_mid_command(datadir: Path) -> None:
 
     page = render_db_manual(document, width=80)
 
-    assert "       $ gspec screen isolate.fa --db cje_cps --output cps.tsv\n" in page
+    assert "       $ gspec screen isolate.fa --db cje_cps --format tsv --output cps.tsv\n" in page
     assert "         # stage 1: detect CPS amplicons" in page
 
 
@@ -349,7 +349,7 @@ def test_composite_manual_synopsis_uses_the_json_pipeline(datadir: Path) -> None
     info = collect_db_info("cje_penner", datadir)
     page = render_db_manual(info)
     assert "gspec screen -d cje_penner [FILE]... --format json" in page
-    assert "gspec typing RESULT.tsv" not in page
+    assert "gspec typing RESULT.json" not in page
 
 
 def test_every_catalog_and_bundled_database_carries_guidance(datadir: Path) -> None:
@@ -394,7 +394,7 @@ def test_bundled_cje_cps_usage_is_declared_not_synthesized(datadir: Path) -> Non
     replaced by the generic kind default."""
     document = collect_db_info("cje_cps", datadir)
 
-    assert any("--output cps.tsv" in step for step in document.usage)
+    assert any("--format tsv --output cps.tsv" in step for step in document.usage)
     assert any(step.startswith("gspec typing") for step in document.usage)
 
 

@@ -224,7 +224,7 @@ def main(argv: list[str] | None = None) -> int:
                         ),
                     ],
                     "usage": [
-                        "gspec screen isolate.fa -d cdi_vf --output cdi.tsv",
+                        "gspec screen isolate.fa -d cdi_vf --format tsv --output cdi.tsv",
                         "gspec screen isolate.fa -d cdi_vf --format json",
                     ],
                 },

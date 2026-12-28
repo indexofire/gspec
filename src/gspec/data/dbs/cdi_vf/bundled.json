@@ -26,7 +26,7 @@
       "tcdA/tcdB allele variation (including the tcdA-negative toxinotype XI and variant toxin B genes) may lower identity below default floors; read the identity column, not just presence, when variant toxinotypes matter."
     ],
     "usage": [
-      "gspec screen isolate.fa -d cdi_vf --output cdi.tsv",
+      "gspec screen isolate.fa -d cdi_vf --format tsv --output cdi.tsv",
       "gspec screen isolate.fa -d cdi_vf --format json"
     ]
   }

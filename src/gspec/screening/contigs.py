@@ -11,7 +11,7 @@ screening surface sees the same enums.
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Literal
 
 import click
@@ -56,6 +56,7 @@ from gspec.subspecies import (
     SUBSPECIES_FILENAME,
     load_subspecies_signatures,
 )
+from gspec.tables import STREAM_BOUNDARY_LINE
 
 
 def _warm_caches(database: db.Database, params: ScreeningParams) -> None:
@@ -597,11 +598,19 @@ def run_screen(
             if separator and not noheader:
                 sink(separator)
             first = True
-            for report in iter_reports():
+            # Boundary comments flush `gspec typing` per file; duplicate FILE
+            # labels fold into one result under the buffered parser, so leave
+            # them unmarked to keep piped and file reads byte-identical.
+            labels = [PurePath(path).name if nopath else str(path) for path in inputs]
+            boundaries = len(inputs) > 1 and not compat_abricate and len(set(labels)) == len(labels)
+            for index, report in enumerate(iter_reports()):
                 if not first and separator:
                     sink(separator)
                 first = False
-                sink(tsv_file_chunk(report, csv=as_csv, nopath=nopath))
+                chunk = tsv_file_chunk(report, csv=as_csv, nopath=nopath)
+                if chunk and boundaries and index < len(inputs) - 1:
+                    chunk += STREAM_BOUNDARY_LINE
+                sink(chunk)
             if separator:
                 sink(separator)
     return sink.text()

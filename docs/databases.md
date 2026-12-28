@@ -106,7 +106,8 @@ are reindexed. For a repair-only pass that never fetches, use `gspec db setup --
 cluster databases, and TYPING says how the optional designation works, if the
 database carries a `typing.json`:
 
-- `command` — a gene database: screen to a table, then run `gspec typing RESULT.tsv`.
+- `command` — a gene database: screen to a report file (JSON by default; add `--format tsv`
+  for a table), then run `gspec typing RESULT.json`.
 - `integrated` — a cluster database: the phenotype is evaluated by `gspec screen`
   itself. `gspec typing` can reformat cluster JSON (`cluster/2` or `locus_map/1`)
   but does not re-evaluate it; cluster TSV is not re-typable.
@@ -208,8 +209,8 @@ NAME
        cje_cps — Campylobacter jejuni Penner capsule (CPS) multiplex PCR panel
 
 SYNOPSIS
-       $ gspec screen -d cje_cps [FILE]... -o RESULT.tsv
-       $ gspec typing RESULT.tsv
+       $ gspec screen -d cje_cps [FILE]... -o RESULT.json
+       $ gspec typing RESULT.json
        $ gspec db info -d cje_cps
 
 DESCRIPTION
@@ -480,7 +481,7 @@ Designation is two-stage over a gene database (`gspec.typing/2`, scheme `penner_
 `lpxA` as `control_gene`):
 
 ```console
-$ gspec screen isolate.fa --db cje_cps --output cj.tsv --quiet
+$ gspec screen isolate.fa --db cje_cps --format tsv --output cj.tsv --quiet
 $ gspec typing cj.tsv --quiet
 FILE	SCHEME	PHENOTYPE	FORMULA	GENES	CONFIDENCE	SCORE	RUNNER_UP	NOTES
 isolate.fa	penner_cps	HS4 complex (HS4/13/43/50/62/65)	-	HS4A;lpxA	high	1.0000	HS16 (0.0000)	...
@@ -527,8 +528,8 @@ groups (Doumith et al. 2004, J Clin Microbiol 42:3819), extended with the Huang 
 4b variant: `prs` gates the scheme as a genus-level control gene, `IIa` (1/2a or 3a),
 `IIc` (1/2c or 3c), `IIb` (1/2b, 3b or 7), `IVb` (4b, 4d or 4e), and `IVb-v` (the
 lmo0737-carrying 4b variant) — the same in-silico semantics as tools like LisSero.
-Designation runs through the two-stage pipeline: `gspec screen -o table.tsv --db
-lmo_sero`, then `gspec typing table.tsv`.
+Designation runs through the two-stage pipeline: `gspec screen --format tsv -o table.tsv
+--db lmo_sero`, then `gspec typing table.tsv`.
 
 Known limitations, carried on the calls as notes where relevant:
 
@@ -1734,8 +1735,9 @@ Each document carries NAMED schemes (`schemes: [{"name": "pathotype", "rules": [
 unique); `gspec.typing/3` adds the optional k-mer/resolved-set extensions. `--typing`
 also works on GENE (FASTA) builds; gene references are checked against the FASTA
 records. A typed gene db screens exactly like an untyped one (pure gene detection); its
-designations come from the two-stage pipeline — `gspec screen -o result.tsv` writes the
-table, and `gspec typing result.tsv` renders one call per scheme as
+designations come from the two-stage pipeline — `gspec screen -o result.json` writes the
+report (the `--output` default; add `--format tsv` for a table), and `gspec typing
+result.json` renders one call per scheme as
 `gspec.typing_result/1` ([typing.md](./typing.md#the-two-stage-designation-workflow)).
 
 Stage-2 primitives (all optional and additive; full detail in `gspec schema typing`)

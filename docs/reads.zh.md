@@ -3,7 +3,8 @@
 `gspec screen --r1/--r2` 用 minimap2 把原始 FASTQ reads 或整条 assembly FASTA 比对到
 基因数据库，按比对广度判定基因存在。abricate 完全不能筛查 reads；这个模式是 gspec
 扩展 —— 存在阈值（`--min-breadth`）与 contig 流水线的一致性/覆盖度下限不同，但输出
-格式默认值（tsv）与全局的人类默认值一致。
+格式默认值与全局统一：stdout/终端默认 TSV，`--output` 写文件默认 JSON，显式
+`--format` 始终优先。
 
 无需 BLAST 索引：minimap2 在内存中为数据库的 `sequences` FASTA 建索引。数据库：
 [./databases.md](./databases.md)。contig 模式：[./screen.md](./screen.md)。
@@ -92,18 +93,19 @@ $ gspec screen -d eco_dec *.gz
 
 输出按完成的样本流式写出，`--jobs` 下按样本顺序队头阻塞发射：
 
-- **tsv**（默认格式）流式输出：先发 `#SAMPLE` 表头行，随后每完成一个样本即落出它
-  的基因行（每基因一行，样本名在第一列；无基因的样本不产生行）。`--format csv` 是
-  同一张表的逗号拼写。tsv 是 gspec 所有界面上的人类默认值 —— 单样本
-  `--r1`/`--r2` 与 `--aligner minimap2` 路径同样默认它；要给 agent 单一文档时改传
-  `--format json`。
+- **tsv**（stdout 默认格式）流式输出：先发 `#SAMPLE` 表头行，随后每完成一个样本即
+  落出它的基因行（每基因一行，样本名在第一列；无基因的样本不产生行）。`--format csv`
+  是同一张表的逗号拼写。单样本 `--r1`/`--r2` 与 `--aligner minimap2` 路径使用同样的
+  stdout 默认值；要给 agent 单一文档时传 `--format json`，或依赖 `--output PATH` 的
+  文件默认值。
 - **md** 先发静态 frontmatter（schema、tool、`created_at`、db、阈值 —— 本路径没有
   运行总计；总计在 JSON 文档里），随后每完成一个样本即发出它的 `## <样本>` 小节。
-- **json**（本路径的可选项）保持为单个文档、最后一次性写出 —— 与 contig 路径的
-  json 规则相同。
-- `--output PATH` 增量写入流式分块（每块即刻 flush；stdout 不再携带数据）。若第
-  *k* 个样本批量中途失败，已流式写出的样本 1..*k-1* 会保留在文件里 —— json 变体
-  什么都不写，因为它的单文档只在结尾才存在。
+- **json**（`--output` 文件的默认格式；stdout 上需显式指定）保持为单个文档、最后一
+  次性写出 —— 与 contig 路径的 json 规则相同。
+- `--output PATH` 默认写 json（传 `--format tsv`/`csv`/`md` 选择流式格式）；流式分块
+  增量写入（每块即刻 flush；stdout 不再携带数据）。若第 *k* 个样本批量中途失败，已
+  流式写出的样本 1..*k-1* 会保留在文件里 —— json 变体什么都不写，因为它的单文档只在
+  结尾才存在。
 
 在交互式终端上（stderr 为 TTY 且未用 `--quiet`）批量会在 **stderr** 上显示 rich 进度
 条 —— 转轮、当前样本名、进度条、M/N 计数、百分比、已用时间 —— 并在其运行期间取代
@@ -139,7 +141,8 @@ reads 模式走同一条 `gspec screen` 命令；以下是适用的参数（转�
 | `--jobs` | int | `1` | 仅通配符路径：并发筛查 N 个样本（`--r1`/`--r2` 拒绝它）。输出顺序始终是样本顺序。 |
 | `--quiet` | 开关 | 关闭 | 静默 stderr 诊断（包括 assembly-FASTA 提示）。 |
 | `--debug` | 开关 | 关闭 | 详细的 stderr 诊断；回显 gseek minimap2 参数（preset、cs、配对）。 |
-| `--format` | tsv\|csv\|json\|md | `tsv` | 输出格式。所有路径的 reads 默认输出流式 tsv 表格（csv = 逗号拼写）；`--format json` 是给 agent 的单个 `gspec.reads/1`(+`/2`) 文档，`--format md` 是 Markdown 形式。 |
+| `--format` | tsv\|csv\|json\|md | stdout 默认 tsv，`--output` 默认 json | 输出格式；显式选择优先。所有 reads 路径的 stdout 默认输出流式 tsv 表格（csv = 逗号拼写）；`--format json` 是给 agent 的单个 `gspec.reads/1`(+`/2`) 文档，`--format md` 是 Markdown 形式；`--output` 文件默认 json。 |
+| `--output` | path | stdout | 把报告写入 PATH 而不是 stdout（截断已存在的文件）；未指定 `--format` 时文件是 json 文档，显式 tsv/csv/md 则按完成的文件或样本流式输出。 |
 
 `--minid` 和 `--mincov` 不适用于 reads 模式。未开启深度门控时，存在与否由广度
 （以及可选的 identity/MAPQ/数据库下限）决定；`--min-depth` 与
@@ -195,8 +198,8 @@ typing` 以 `#SAMPLE` 作为 FILE 键、`BREADTH%` 作为覆盖度折叠。reads
 因此仅按 breadth 判定；当方案的一致性下限重要时，传入非零 `--min-identity` 以输出
 reads/2 的 `IDENTITY%`。见[分型方案](./typing.zh.md#two-stage-workflow)。
 
-默认是流式 **tsv** 表格（tsv 是 gspec 所有界面上的人类默认值；`--format csv` 是它的
-逗号拼写）：
+stdout 默认是流式 **tsv** 表格（`--format csv` 是它的逗号拼写；`--output` 文件未指定
+`--format tsv` 时默认 JSON）：
 
 ```console
 $ gspec screen --r1 tetx_full.fq --db tinyreads
@@ -616,8 +619,8 @@ $ gspec screen --r1 suly_partial.fq --db tinyreads --min-breadth 50 --format jso
 
 ### 默认表格
 
-默认运行就是这张表（tsv 是 gspec 所有界面上的人类默认值；`--format csv` 是逗号拼
-写）：
+stdout 默认运行就是这张表（`--format csv` 是逗号拼写；`--output` 文件未指定
+`--format tsv` 时默认 JSON）：
 
 ```console
 $ gspec screen --r1 tetx_full.fq --db tinyreads
@@ -637,8 +640,8 @@ tetx_full.fq	tetX	97.70	2.09	12	yes	tinyreads	SYN-001	extended resistance determ
 比对），gspec 会在 stderr 上说明。每条 contig 相当于一条长 read：`reads_mapped` 统
 计 contig 数，`mean_depth` 在被覆盖区间附近徘徊，`present` 仍表示
 `breadth_pct >= --min-breadth`。文档保持 `gspec.reads/1`；`params.read_type` 报告解
-析出的预设。默认输出是流式 tsv 表格（单样本一个分块）；`--format json` 给出下文展
-示的文档。
+析出的预设。stdout 默认输出是流式 tsv 表格（单样本一个分块）；`--format json`（或
+`--output file.json`）给出下文展示的文档。
 
 用 tinyreads 夹具冒充 assembly（任何多 contig FASTA 行为相同）：
 

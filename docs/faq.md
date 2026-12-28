@@ -98,9 +98,10 @@ reads first, then screen the assembly; gene databases keep their reads mode. Rat
 ## How do I designate a pathotype or serogroup?
 
 Designation is two-stage on gene databases: screen with a typed database, then read
-the table back. The bundled `eco_dec` panel carries the dual-scheme DEC designation:
-`gspec screen -d eco_dec sample.fna -o result.tsv`, then `gspec typing result.tsv`
-— or pipe one straight into the other. Cluster databases are the exception: their
+the report back. The bundled `eco_dec` panel carries the dual-scheme DEC designation:
+`gspec screen -d eco_dec sample.fna -o result.json`, then `gspec typing result.json`
+(stdout defaults to TSV, `--output` files default to JSON; add `--format tsv` for a
+table) — or pipe one straight into the other. Cluster databases are the exception: their
 designation is integrated into the screen itself (the `PHENOTYPE` column). Details:
 `./typing.md`.
 
@@ -127,10 +128,10 @@ huge file, `--threads` does.
 
 ## What format does reads mode output?
 
-TSV by default — tsv is the human default on every gspec surface, and json/md are the
-agent opt-ins. Reads results are per-gene breadth/depth rows, so the streaming table
-puts the sample key in the first `#SAMPLE` column; `--format json` (or `md`) gives the
-versioned `gspec.reads/1` document instead:
+TSV by default on stdout/terminal; `--output` files default to JSON, MCP tools return
+JSON, and an explicit `--format` always wins. Reads results are per-gene breadth/depth
+rows, so the streaming table puts the sample key in the first `#SAMPLE` column;
+`--format json` (or `md`) gives the versioned `gspec.reads/1` document instead:
 
 ```console
 $ gspec screen --r1 tests/data/reads/tetx_full.fq --read-type sr --db tinyreads

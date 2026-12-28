@@ -38,7 +38,7 @@
       "This panel does not replace C. jejuni/C. coli species identification (combine with the cpn60 or lpxA-based assays) or capsule typing (see cje_cps)."
     ],
     "usage": [
-      "gspec screen isolate.fa -d cam_vf --output cam.tsv",
+      "gspec screen isolate.fa -d cam_vf --format tsv --output cam.tsv",
       "gspec screen isolate.fa -d cam_vf --format json"
     ]
   }

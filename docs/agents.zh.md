@@ -201,7 +201,7 @@ $ gspec db list --json
    sampleA.fa tetA 100.0 100.0
    ```
 
-3. 需要跨样本矩阵时，保留默认的 TSV 报告，喂给 `gspec summary`：
+3. 需要跨样本矩阵时，保留 stdout 默认的 TSV 报告，喂给 `gspec summary`：
 
    ```console
    $ gspec screen sampleA.fa --db tinyamr > sampleA.tsv
@@ -211,6 +211,9 @@ $ gspec db list --json
    sampleA.tsv	1	100.00
    sampleB.tsv	0	.
    ```
+
+   重定向得到 stdout 默认的 TSV；`--output FILE` 默认写 JSON（需要表格文件时加
+   `--format tsv`）；MCP 工具默认 JSON。
 
 筛查选项：`./screen.md`。汇总语义：`./summary.md`。
 

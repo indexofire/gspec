@@ -7,6 +7,7 @@ A leaf module: the gene path (:mod:`gspec.screening.contigs`), the reads path
 
 import enum
 from collections.abc import Callable
+from pathlib import Path
 
 Emit = Callable[[str], None]
 """A rendered-chunk sink: the use-cases call it in document order as each
@@ -21,6 +22,15 @@ class OutputFormat(enum.Enum):
     csv = "csv"
     json = "json"
     md = "md"
+
+
+def resolve_output_format(requested: OutputFormat | None, output: Path | None) -> OutputFormat:
+    """Default format by destination: an explicit choice wins; otherwise tsv
+    on stdout and json when ``--output`` writes a file (MCP passes json
+    explicitly)."""
+    if requested is not None:
+        return requested
+    return OutputFormat.json if output is not None else OutputFormat.tsv
 
 
 class AlignerEnum(enum.Enum):

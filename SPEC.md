@@ -156,7 +156,11 @@ Rows sort by SEQUENCE lexicographically, then START numerically, with a
 stable sort. Files are processed in argument order; `gspec screen --jobs N`
 may screen concurrently but stdout stays in input order. The TSV header is
 printed once, and completed files stream out as they finish; a later failure
-leaves the already-emitted prefix plus the typed error envelope.
+leaves the already-emitted prefix plus the typed error envelope. In multi-file
+non-compat TSV/CSV runs whose displayed FILE labels are distinct, each
+completed non-empty file except the last is followed by the comment line
+`# gspec: file-end`; single-file runs, `--compat abricate`, and runs with
+colliding FILE labels (which fold into one typing result) never emit it.
 
 ## 5. 15-column table
 
@@ -170,7 +174,10 @@ leaves the already-emitted prefix plus the typed error envelope.
   field; for native databases it carries the locked function vocabulary
   documented in `docs/databases.md`.
 - `#`-prefixed lines after the header are skipped by table consumers; this
-  allows concatenated screen tables.
+  allows concatenated screen tables. Multi-file non-compat TSV/CSV output
+  writes a `# gspec: file-end` boundary comment after each completed file
+  chunk (except the last); it is skipped by consumers and marks the streaming
+  boundary for `gspec typing` (§4, §6).
 - JSON and Markdown are gspec extensions, not this 15-column contract; their
   schemas and fields are in `docs/outputs.md` and `gspec schema report`.
 - Complex database kinds (reads, cluster, composite) have their own gspec
@@ -185,7 +192,9 @@ shape needs `FILE`/`#FILE`, `GENE`, `DATABASE`, `%IDENTITY`, and `%COVERAGE`;
 the reads shape needs `#SAMPLE`, `GENE`, `DATABASE`, and `BREADTH%`. A table
 may contain rows for several FILE values but only one DATABASE value; mixed
 DATABASE values are a typed error. `#`-prefixed continuation header rows are
-skipped. Typing uses the values as given; it does not re-run BLAST. Current
+skipped; in piped stdin input a `# gspec: file-end` boundary commits and emits
+the completed file's chunk before reading the next file. Typing uses the values
+as given; it does not re-run BLAST. Current
 rule semantics, reads input details, and the output document are in
 `docs/typing.md` and `gspec schema typing_result`.
 

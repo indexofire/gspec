@@ -132,6 +132,9 @@ def test_tools_list_advertises_twelve_tools_with_schemas() -> None:
         assert "required" in tool["inputSchema"]
     assert by_name["screen"]["inputSchema"]["required"] == ["files", "db"]
     assert by_name["screen"]["inputSchema"]["properties"]["db"] == {"type": "string"}
+    for tool in ("screen", "screen_reads", "typing"):
+        properties = by_name[tool]["inputSchema"]["properties"]
+        assert properties["format"]["default"] == "json"
     assert by_name["screen_reads"]["inputSchema"]["required"] == ["r1", "db"]
     assert by_name["summary"]["inputSchema"]["required"] == ["files"]
     assert "coverage" in by_name["summary"]["inputSchema"]["properties"]

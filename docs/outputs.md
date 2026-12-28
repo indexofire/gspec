@@ -6,11 +6,16 @@ The schemas are versioned and machine-discoverable, so agents can consume them w
 reading this page. See also [screen.md](./screen.md), [reads.md](./reads.md), and
 [summary.md](./summary.md) for the commands that produce these outputs.
 
+Output-format defaults are unified across the analysis commands (`screen`, `typing`,
+`summary`): TSV on stdout/terminal, JSON when `--output PATH` writes a file, and an explicit
+`--format` always wins. MCP tools default to JSON.
+
 ## stdout and stderr
 
 - **stdout carries data only**: the TSV/CSV table, the JSON document, the Markdown report,
   or the one-line receipts printed by `gspec db fetch` and `gspec db install`. With
-  `gspec screen --output PATH` the data goes to the file instead and stdout stays empty.
+  `--output PATH` (`screen`, `typing`, `summary`) the data goes to the file instead and
+  stdout stays empty; the file defaults to JSON unless `--format` selects another format.
 - **stderr carries diagnostics**: progress lines like `Processing: <file>` during screening,
   fetch progress, warnings. `--quiet` silences stderr; it never touches stdout.
 - Output is deterministic: stable sort orders, fixed tool parameters, no wall-clock
@@ -18,9 +23,11 @@ reading this page. See also [screen.md](./screen.md), [reads.md](./reads.md), an
 - **Emission timing** (`gspec screen`): tsv/csv/md stream — the header or static frontmatter
   first, then each file's rows/section the moment that file finishes (input order;
   head-of-line under `--jobs`). json is a single document written once at the end. The
-  concatenated bytes are identical either way.
+  concatenated bytes are identical either way. Multi-file non-compat screen TSV/CSV chunks
+  are separated by the `# gspec: file-end` comment (skipped by table consumers); it is the
+  boundary that lets a piped `gspec typing` emit each file's result as it completes.
 
-## TSV (default format)
+## TSV (default on stdout)
 
 `gspec screen` prints the 15-column abricate-shaped TSV by default (gspec behavior; add
 `--compat abricate` for the frozen legacy quirks), one header row then one row per
@@ -113,10 +120,10 @@ A gene database carrying a `typing.json` (a **typed** database — the bundled `
 the example) screens exactly like an untyped one: the frozen 15-column abricate table above,
 byte-for-byte, in every format. Designation is the second stage of the two-stage pipeline —
 [`gspec typing`](./typing.md#the-two-stage-designation-workflow) reads a screen result
-table and renders the calls (real output; `screen --output` wrote the table):
+table and renders the calls (real output; `screen --format tsv --output` wrote the table):
 
 ```console
-$ gspec screen dec_s2_pic_astA_uidA.fasta --db eco_dec --output dec.tsv --quiet
+$ gspec screen dec_s2_pic_astA_uidA.fasta --db eco_dec --format tsv --output dec.tsv --quiet
 $ gspec typing dec.tsv --quiet
 FILE	SCHEME	PHENOTYPE	FORMULA	GENES	CONFIDENCE	SCORE	RUNNER_UP	NOTES
 dec_s2_pic_astA_uidA.fasta	gb4789_6	EAEC	-	astA;pic;uidA	high	1.0000	EHEC (0.0000)	GB 4789.6: any of aggR/pic/astA
@@ -130,7 +137,8 @@ they cannot appear in a typing run (a table with no data rows at all is the
 
 ## JSON
 
-The screening surfaces emit versioned JSON documents, all requested with `--format json`.
+The screening surfaces emit versioned JSON documents when `--format json` is requested, when
+`--output` writes a file (the file default), or from the JSON-default MCP tools.
 Every document starts with a `schema` field naming its contract. Field names are snake_case
 with explicit units (`identity_pct`, `coverage_pct`, `breadth_pct`). Numeric hit values are
 rounded to two decimals, matching what the TSV displays.
@@ -229,7 +237,8 @@ retype, no schema version bump).
 ### gspec.typing_result/1 (designation from screen results)
 
 `gspec typing RESULT.tsv [RESULT2.tsv ...]` reads one or more gspec/abricate screen result
-tables (TSV or CSV), resolves the database from the rows' shared `DATABASE` column, and
+tables (TSV or CSV, or `gspec.report/1` JSON documents), resolves the database from the rows'
+shared `DATABASE` column, and
 evaluates its `typing.json` over each FILE's genes — every `(FILE, GENE)` folds to its best
 row by `(%IDENTITY, %COVERAGE)`. Real document (trimmed):
 

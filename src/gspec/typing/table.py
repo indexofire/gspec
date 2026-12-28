@@ -9,11 +9,14 @@ missing identity arrives as 100.0 because that format cannot gate identity —
 the reads engine has already applied its own presence rule before rendering.
 """
 
+import csv
 import re
+from collections.abc import Iterator
+from itertools import chain
 from typing import NamedTuple
 
 from gspec.errors import InputError
-from gspec.tables import detect_separator, iter_rows, malformed
+from gspec.tables import STREAM_BOUNDARY, detect_separator, iter_rows, malformed
 
 _FILE_COLUMNS = ("#FILE", "FILE")
 _SAMPLE_COLUMNS = ("#SAMPLE", "SAMPLE")
@@ -264,6 +267,45 @@ def _locus_columns(
     return contig, start, end, strand or None
 
 
+def _row_from_columns(
+    columns: list[str], header: _Columns, label: str, line_number: int
+) -> ScreenRow | None:
+    """One data row (None when a reads PRESENT=no row is skipped)."""
+    if len(columns) <= header.last:
+        raise _malformed(label, line_number, "expected more columns than present")
+    if header.present is not None and not _reads_present(
+        columns[header.present], label, line_number
+    ):
+        return None
+    try:
+        coverage = float(columns[header.coverage])
+        identity = (
+            _READS1_IDENTITY_PCT if header.identity is None else float(columns[header.identity])
+        )
+    except ValueError as exc:
+        raise _malformed(label, line_number, _numeric_detail(header)) from exc
+    alignment_start: float | None = None
+    subject_len: int | None = None
+    if header.coverage_range is not None:
+        alignment_start, subject_len = _coverage_range(
+            columns[header.coverage_range], label, line_number
+        )
+    contig, start, end, strand = _locus_columns(columns, header, label, line_number)
+    return ScreenRow(
+        columns[header.file],
+        columns[header.gene],
+        columns[header.database],
+        identity,
+        coverage,
+        alignment_start,
+        subject_len,
+        contig=contig,
+        start=start,
+        end=end,
+        strand=strand,
+    )
+
+
 def parse_table(label: str, text: str) -> list[ScreenRow]:
     """One table's data rows (``label`` names it in errors); the first line
     is the column map and later ``#``-prefixed lines are skipped headers
@@ -278,39 +320,48 @@ def parse_table(label: str, text: str) -> list[ScreenRow]:
             continue
         if columns[0].startswith("#"):
             continue
-        if len(columns) <= header.last:
-            raise _malformed(label, line_number, "expected more columns than present")
-        if header.present is not None and not _reads_present(
-            columns[header.present], label, line_number
-        ):
-            continue
-        try:
-            coverage = float(columns[header.coverage])
-            identity = (
-                _READS1_IDENTITY_PCT if header.identity is None else float(columns[header.identity])
-            )
-        except ValueError as exc:
-            raise _malformed(label, line_number, _numeric_detail(header)) from exc
-        alignment_start: float | None = None
-        subject_len: int | None = None
-        if header.coverage_range is not None:
-            alignment_start, subject_len = _coverage_range(
-                columns[header.coverage_range], label, line_number
-            )
-        contig, start, end, strand = _locus_columns(columns, header, label, line_number)
-        rows.append(
-            ScreenRow(
-                columns[header.file],
-                columns[header.gene],
-                columns[header.database],
-                identity,
-                coverage,
-                alignment_start,
-                subject_len,
-                contig=contig,
-                start=start,
-                end=end,
-                strand=strand,
-            )
-        )
+        row = _row_from_columns(columns, header, label, line_number)
+        if row is not None:
+            rows.append(row)
     return rows
+
+
+def iter_table_stream(lines: Iterator[str], label: str) -> Iterator[ScreenRow | None]:
+    """Incrementally parse TSV/CSV lines; ``None`` marks a stream boundary.
+
+    The streaming twin of :func:`parse_table`: one line at a time (CSV via
+    ``csv.reader`` over the line iterator), identical validation and line
+    numbers. A standalone ``STREAM_BOUNDARY`` line (the comment screen writes
+    between completed files) yields ``None`` so the caller can finalize the
+    file it has collected; every other ``#`` line is skipped as before.
+    """
+    first = next(lines, None)
+    if first is None:
+        return
+    separator = detect_separator(first)
+    header: _Columns | None = None
+    if separator == ",":
+        reader = csv.reader(chain((first,), lines))
+        pairs: Iterator[tuple[int, list[str]]] = (
+            (reader.line_num, columns) for columns in reader if columns
+        )
+    else:
+
+        def tsv_pairs() -> Iterator[tuple[int, list[str]]]:
+            yield 1, first.rstrip("\r\n").split("\t")
+            for number, line in enumerate(lines, 2):
+                yield number, line.rstrip("\r\n").split("\t")
+
+        pairs = tsv_pairs()
+    for line_number, columns in pairs:
+        if header is None:
+            header = _header(label, line_number, columns)
+            continue
+        if columns[0].strip() == STREAM_BOUNDARY:
+            yield None
+            continue
+        if columns[0].startswith("#"):
+            continue
+        row = _row_from_columns(columns, header, label, line_number)
+        if row is not None:
+            yield row

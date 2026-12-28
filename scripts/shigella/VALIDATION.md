@@ -21,8 +21,8 @@
 Commands:
 
 ```bash
-gspec screen -F shi_all.fofn -d shi_sero -D /tmp/shi-dd -j 16 -o screen.tsv
-gspec typing screen.tsv -D /tmp/shi-dd -o typing.tsv
+gspec screen -F shi_all.fofn -d shi_sero -D /tmp/shi-dd -j 16 --format tsv -o screen.tsv
+gspec typing screen.tsv -D /tmp/shi-dd --format tsv -o typing.tsv
 python scripts/shigella/validate_serotyper.py \
   typing.tsv ~/data/shi/boydii/analysis/shigatyper_result.tsv
 python scripts/shigella/validate_serotyper.py \

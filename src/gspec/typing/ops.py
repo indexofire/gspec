@@ -1,8 +1,9 @@
 """The `gspec typing` use-case: designation from screen result tables.
 
 Stage 2 of the two-stage pipeline (rightsholder design): ``gspec screen
--o result.tsv --db NAME`` detects genes (contig mode, or reads mode's
-``#SAMPLE``/``BREADTH%`` table); this use-case reads the table(s), resolves
+-o result.json --db NAME`` detects genes (contig mode, or reads mode's
+``#SAMPLE``/``BREADTH%`` table; a file defaults to JSON, stdout to TSV);
+this use-case reads the report(s), resolves
 NAME from the DATABASE column under --datadir (the default resolution —
 bundled databases still materialize on first use), loads the database's
 typing.json, and runs the shared gene-path engine
@@ -15,8 +16,11 @@ already-evaluated ``phenotypes`` map is rendered as the same
 """
 
 import sys
+from collections.abc import Sequence
 from datetime import UTC, datetime
+from itertools import chain
 from pathlib import Path
+from typing import TextIO
 
 import click
 
@@ -25,7 +29,7 @@ from gspec.db.bundled import resolve_screen_datadir
 from gspec.db.core import Database
 from gspec.dbcodec import decode_seqid
 from gspec.engines import Emit, OutputFormat
-from gspec.errors import DatabaseError, usage_fail
+from gspec.errors import DatabaseError, InputError, usage_fail
 from gspec.fasta import iter_fasta_headers
 from gspec.formats.typing_result import (
     TypingFileResult,
@@ -38,7 +42,14 @@ from gspec.progress import ChunkSink
 from gspec.screening.contigs import find_database
 from gspec.typing.cluster_input import read_cluster_typing_input
 from gspec.typing.gene import evaluate_gene_calls
-from gspec.typing.input import STDIN_LABEL, FileGeneCalls, read_typing_input
+from gspec.typing.input import (
+    STDIN_LABEL,
+    FileGeneCalls,
+    fold_rows,
+    read_typing_input,
+    reject_cluster_table,
+)
+from gspec.typing.models import TypingDocument
 from gspec.typing.phase import annotate_phase_calls
 from gspec.typing.serotype_engine import evaluate_serotype
 from gspec.typing.serotype_models import (
@@ -52,6 +63,13 @@ from gspec.typing.serovar_names import (
     SerovarLanguage,
     SerovarNameTable,
 )
+from gspec.typing.stream import (
+    iter_row_chunks,
+    iter_stream_lines,
+    read_stream_line,
+    read_stream_text,
+)
+from gspec.typing.table import ScreenRow
 
 
 def _resolve_database(table_database: str, datadir: Path | None, quiet: bool) -> Database:
@@ -110,6 +128,116 @@ def _serotype_result(
     )
 
 
+class _StreamTyping:
+    """Incremental typing state for a piped TSV/CSV table.
+
+    Database resolution and document loading happen on the first row (or
+    first boundary chunk); each stream chunk is folded, evaluated and — for
+    TSV — emitted immediately. JSON/Markdown outputs still need the whole
+    result list (single documents), so they are rendered at finish.
+    """
+
+    def __init__(
+        self,
+        datadir: Path | None,
+        output_format: OutputFormat,
+        quiet: bool,
+        emit: Emit | None,
+        use_tty: bool,
+        serovar_lang: SerovarLanguage,
+    ) -> None:
+        self.datadir = datadir
+        self.output_format = output_format
+        self.quiet = quiet
+        self.use_tty = use_tty
+        self.serovar_lang = serovar_lang
+        self.sink = ChunkSink(emit)
+        self.database_name: str | None = None
+        self.databases: list[str] = []
+        self.database: Database | None = None
+        self.serotype: AnySerotypeDocument | None = None
+        self.document: TypingDocument | None = None
+        self.names: SerovarNameTable | None = None
+        self.results: list[TypingFileResult] = []
+        self.header_written = False
+
+    def _bind(self, table_database: str) -> None:
+        self.database_name = table_database
+        self.databases.append(table_database)
+        database = _resolve_database(table_database, self.datadir, self.quiet)
+        self.database = database
+        serotype_document = load_serotype(database.path)
+        if serotype_document is not None:
+            validate_serotype_references(serotype_document, _database_gene_ids(database))
+            self.serotype = serotype_document
+            self.names = (
+                SerovarNameTable(serotype_document.serovar_names_zh)
+                if self.serovar_lang == "zh" and serotype_document.serovar_names_zh
+                else None
+            )
+        else:
+            self.document = require_typing(database)
+
+    def _evaluate(self, entry: FileGeneCalls) -> TypingFileResult:
+        if self.serotype is not None:
+            assert self.database is not None
+            return _serotype_result(
+                annotate_phase_calls(entry, self.database)
+                if isinstance(self.serotype, SerotypeDocumentV2)
+                else entry,
+                self.serotype,
+                self.names,
+            )
+        assert self.document is not None
+        return TypingFileResult(
+            file=entry.file,
+            genes=tuple(sorted(entry.calls)),
+            phenotypes=evaluate_gene_calls(entry.calls, self.document),
+        )
+
+    def feed(self, rows: Sequence[ScreenRow]) -> None:
+        folded = fold_rows(rows, labels=(STDIN_LABEL,))
+        if self.database_name is None:
+            self._bind(folded.database)
+        elif folded.database != self.database_name:
+            mixed = f"{self.database_name}, {folded.database}"
+            raise InputError(
+                f"screen results mix databases; type each database's results separately: {mixed}",
+                code="DATABASE_MISMATCH",
+                context={"databases": mixed},
+            )
+        for entry in folded.files:
+            result = self._evaluate(entry)
+            self.results.append(result)
+            if self.output_format is OutputFormat.tsv:
+                if not self.header_written:
+                    self.sink(typing_tsv_preamble())
+                    self.header_written = True
+                self.sink(typing_file_chunk(result, tty=self.use_tty))
+
+    def finish(self) -> str:
+        if self.database_name is None:
+            raise InputError(
+                f"no screen result rows to type in: {STDIN_LABEL}",
+                code="TYPING_NO_DATA",
+                context={"files": STDIN_LABEL},
+            )
+        if not self.quiet:
+            suffix = " (serotype)" if self.serotype is not None else ""
+            click.echo(
+                f"Typing {len(self.results)} file(s) against {self.database_name}{suffix}",
+                err=True,
+            )
+        now = datetime.now(UTC)
+        if self.output_format is OutputFormat.json:
+            self.sink(
+                render_typing_result_json([STDIN_LABEL], self.database_name, self.results, now=now)
+            )
+        elif self.output_format is OutputFormat.md:
+            self.sink(render_typing_md([STDIN_LABEL], self.database_name, self.results, now=now))
+        return self.sink.text()
+
+
 def run_typing(
     paths: list[Path],
     datadir: Path | None,
@@ -119,6 +247,7 @@ def run_typing(
     stdin_text: str | None = None,
     tty: bool | None = None,
     serovar_lang: SerovarLanguage = "en",
+    stdin_stream: TextIO | None = None,
 ) -> str:
     """Type every FILE of the screen result table(s) and render; returns the
     full output for the caller to echo and, when ``emit`` is given, hands
@@ -129,9 +258,37 @@ def run_typing(
     if serovar_lang not in SEROVAR_LANGUAGES:
         usage_fail(f"serovar language must be en or zh: got {serovar_lang!r}")
     source = [str(path) for path in paths]
+    use_tty = sys.stdout.isatty() if tty is None else tty
+    if stdin_stream is not None:
+        first = read_stream_line(stdin_stream)
+        if first is None:
+            raise InputError(
+                f"no screen result rows to type in: {STDIN_LABEL}",
+                code="TYPING_NO_DATA",
+                context={"files": STDIN_LABEL},
+            )
+        prefix: list[str] = []
+        while first.strip() == "":
+            prefix.append(first)
+            next_line = read_stream_line(stdin_stream)
+            if next_line is None:
+                # Whitespace-only stdin is not a table; keep the buffered
+                # parser's exact malformed-table error.
+                stdin_text = "".join(prefix)
+                break
+            first = next_line
+        if stdin_text is None:
+            if first.lstrip().startswith("{"):
+                stdin_text = "".join(prefix) + first + read_stream_text(stdin_stream)
+            else:
+                reject_cluster_table(STDIN_LABEL, "".join(prefix) + first)
+                streamer = _StreamTyping(datadir, output_format, quiet, emit, use_tty, serovar_lang)
+                lines = chain(prefix, (first,), iter_stream_lines(stdin_stream))
+                for chunk in iter_row_chunks(lines, label=STDIN_LABEL):
+                    streamer.feed(chunk)
+                return streamer.finish()
     if stdin_text is not None:
         source.append(STDIN_LABEL)
-    use_tty = sys.stdout.isatty() if tty is None else tty
 
     def render(db_name: str, results: list[TypingFileResult], *, now: datetime) -> str:
         sink = ChunkSink(emit)

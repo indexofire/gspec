@@ -264,7 +264,7 @@ def test_output_midbatch_failure_persists_already_written_samples(
     assert json_run.exit_code == 5
     assert not json_target.exists()
     tsv_target = tmp_path / "out.tsv"
-    tsv_run = screen(datadir, "-o", str(tsv_target), *sorted(glob.glob("*.gz")))
+    tsv_run = screen(datadir, "-f", "tsv", "-o", str(tsv_target), *sorted(glob.glob("*.gz")))
     assert tsv_run.exit_code == 5
     persisted_tsv = tsv_target.read_text(encoding="utf-8")
     assert persisted_tsv.startswith("#SAMPLE\tGENE\tBREADTH%")

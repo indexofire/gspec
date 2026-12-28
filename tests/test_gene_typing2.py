@@ -254,6 +254,8 @@ class TestPurifiedScreen:
         assert untyped.exit_code == 0, untyped.stderr
         assert typed.stdout == untyped.stdout
         for line in untyped.stdout.splitlines():
+            if line.startswith("# gspec: file-end"):
+                continue
             assert len(line.split("\t")) == 15
 
     def test_untyped_json_has_no_phenotypes(self, untyped_db: Path) -> None:

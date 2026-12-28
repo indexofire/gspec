@@ -16,12 +16,13 @@ import click
 from gspec.dispatch import (
     EnumChoice,
     dispatch,
+    output_target,
     quiet_option,
     stdin_is_tty,
     stdin_table,
 )
+from gspec.engines import OutputFormat, resolve_output_format
 from gspec.formats.summary import format_summary_tsv, render_summary_json, render_summary_md
-from gspec.screening.contigs import OutputFormat
 from gspec.summary import SummaryParams, build_summary
 
 
@@ -53,8 +54,17 @@ def _stdin_is_tty() -> bool:
     "-f",
     "output_format",
     type=EnumChoice(OutputFormat),
-    default=OutputFormat.tsv,
-    help="Output format.",
+    default=None,
+    help=("Output format. Defaults to tsv on stdout and json when --output writes a file."),
+)
+@click.option(
+    "--output",
+    "-o",
+    type=click.Path(path_type=Path),
+    help=(
+        "Write the summary to PATH instead of stdout (truncates; defaults to"
+        " json unless --format is given; stdout then carries no data)."
+    ),
 )
 @click.pass_context
 def summary_command(
@@ -64,7 +74,8 @@ def summary_command(
     coverage: bool,
     nopath: bool,
     quiet: bool,
-    output_format: OutputFormat,
+    output_format: OutputFormat | None,
+    output: Path | None,
 ) -> None:
     """Summarize report table(s) into a gene presence/absence matrix."""
     args = list(files or [])
@@ -92,12 +103,14 @@ def summary_command(
 
         matrix = build_summary(paths, params, warn=warn, stdin_text=stdin_text)
         now = datetime.now(UTC)
-        if output_format is OutputFormat.json:
-            click.echo(render_summary_json(matrix, now=now), nl=False)
-        elif output_format is OutputFormat.md:
-            click.echo(render_summary_md(matrix, now=now), nl=False)
-        else:
-            click.echo(format_summary_tsv(matrix, csv=output_format is OutputFormat.csv), nl=False)
+        resolved_format = resolve_output_format(output_format, output)
+        with output_target(output) as deliver:
+            if resolved_format is OutputFormat.json:
+                deliver(render_summary_json(matrix, now=now))
+            elif resolved_format is OutputFormat.md:
+                deliver(render_summary_md(matrix, now=now))
+            else:
+                deliver(format_summary_tsv(matrix, csv=resolved_format is OutputFormat.csv))
 
     dispatch(run)
 

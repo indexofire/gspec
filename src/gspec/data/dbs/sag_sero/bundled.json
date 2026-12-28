@@ -28,7 +28,7 @@
       "MIT license: CAN be bundled into the gspec wheel"
     ],
     "usage": [
-      "gspec screen -d sag_sero assembly.fna -o gbs.tsv",
+      "gspec screen -d sag_sero assembly.fna --format tsv -o gbs.tsv",
       "gspec typing gbs.tsv"
     ]
   }

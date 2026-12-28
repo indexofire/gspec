@@ -33,7 +33,7 @@
       "Reads mode: tuf single-copy control anchors min_relative_depth false-positive filtering"
     ],
     "usage": [
-      "gspec screen -d str_lancefield *.fna -o lc.tsv",
+      "gspec screen -d str_lancefield *.fna --format tsv -o lc.tsv",
       "gspec typing lc.tsv"
     ]
   }

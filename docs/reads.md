@@ -3,8 +3,9 @@
 `gspec screen --r1/--r2` maps raw FASTQ reads, or whole assembly FASTA files, against a gene
 database with minimap2 and calls gene presence from alignment breadth. abricate cannot screen
 reads at all; this mode is a gspec extension — its presence threshold (`--min-breadth`)
-differs from the contig pipeline's identity/coverage floors, while the output-format default
-(tsv) is the same human default as everywhere else.
+differs from the contig pipeline's identity/coverage floors, while the output-format defaults
+match the rest of gspec: TSV on stdout/terminal, JSON when `--output` writes a file, and an
+explicit `--format` always wins.
 
 Requires no BLAST indexing: minimap2 indexes the db `sequences` FASTA in memory. Databases:
 [./databases.md](./databases.md). Contig mode: [./screen.md](./screen.md).
@@ -99,21 +100,22 @@ always come out in sample order — `-j 8` stdout is byte-identical to `-j 1`.
 
 Output streams per completed sample, head-of-line in sample order under `--jobs`:
 
-- **tsv** (the default) streams: the `#SAMPLE` header line leads, then each sample's gene
-  rows land the moment that sample's screening completes (one row per gene, sample key in
-  the first column; a gene-less sample contributes none). `--format csv` is the comma
-  spelling of the same table. tsv is the human default on every gspec surface — the
-  single-sample `--r1`/`--r2` and `--aligner minimap2` paths default to it too; pass
-  `--format json` instead when you want the single document for an agent.
+- **tsv** (the stdout default) streams: the `#SAMPLE` header line leads, then each sample's
+  gene rows land the moment that sample's screening completes (one row per gene, sample key
+  in the first column; a gene-less sample contributes none). `--format csv` is the comma
+  spelling of the same table. The single-sample `--r1`/`--r2` and `--aligner minimap2` paths
+  use the same stdout default; pass `--format json` for the single agent document, or rely
+  on the file default when writing `--output PATH`.
 - **md** leads with a STATIC frontmatter (schema, tool, `created_at`, db, thresholds — no
   run totals on this path; they live in the JSON document), then one `## <sample>` section
   the moment that sample's screening completes.
-- **json** (opt-in on this path) stays a single document written once at the end — the
-  same rule as the contig path's json.
-- `--output PATH` writes the streamed chunks incrementally (each chunk flushed; stdout
-  then carries no data). If sample *k* fails mid-batch, samples 1..*k-1* persist in the
-  file — the json variant renders nothing at all, since its single document only exists
-  at the end.
+- **json** (the `--output` file default; explicit on stdout) stays a single document
+  written once at the end — the same rule as the contig path's json.
+- `--output PATH` defaults to json (pass `--format tsv`/`csv`/`md` to select a streaming
+  format); streaming chunks are written incrementally (each chunk flushed; stdout then
+  carries no data). If sample *k* fails mid-batch, samples 1..*k-1* persist in the file —
+  the json variant renders nothing at all, since its single document only exists at the
+  end.
 
 On an interactive terminal (stderr is a TTY, no `--quiet`) the batch shows a rich progress
 bar on **stderr** — spinner, the current sample's name, bar, M/N count, percent, elapsed
@@ -151,7 +153,8 @@ to the wildcard path only.
 | `--jobs` | int | `1` | Wildcard path only: screen N samples concurrently (`--r1`/`--r2` rejects it). Output order is always sample order. |
 | `--quiet` | flag | off | Silence stderr diagnostics (including the assembly-FASTA note). |
 | `--debug` | flag | off | Verbose stderr diagnostics; echoes gseek minimap2 parameters (preset, cs, pairing). |
-| `--format` | tsv\|csv\|json\|md | `tsv` | Output format. Reads default to the streaming tsv table (csv = comma spelling) on every path; `--format json` is the agent's single `gspec.reads/1`(+`/2`) document, `--format md` the Markdown form. |
+| `--format` | tsv\|csv\|json\|md | tsv on stdout, json with `--output` | Output format; an explicit choice wins. Stdout defaults to the streaming tsv table (csv = comma spelling) on every reads path; `--format json` is the agent's single `gspec.reads/1`(+`/2`) document, `--format md` the Markdown form; a `--output` file defaults to json. |
+| `--output` | path | stdout | Write the report to PATH instead of stdout (truncates any existing file); without `--format` the file is the json document, while an explicit tsv/csv/md streams per completed file or sample. |
 
 `--minid` and `--mincov` do NOT apply to reads mode. Without depth gating, presence is decided by breadth (and the optional identity/MAPQ/database floors); `--min-depth` and `--min-relative-depth` add the abundance gate. Database-side defaults can fill `--min-identity`, `--min-mapq`, `--min-depth`, and the relative-depth controls (see [databases.md](./databases.md#screenjson)).
 
@@ -208,8 +211,8 @@ column, so typing from it checks breadth only; add a nonzero `--min-identity` to
 reads/2's `IDENTITY%` when a scheme's identity floors matter. See
 [Typing schemes](./typing.md#the-two-stage-designation-workflow).
 
-The default is the streaming **tsv** table (tsv is the human default on every gspec surface;
-`--format csv` is its comma spelling):
+The stdout default is the streaming **tsv** table (`--format csv` is its comma spelling; a
+`--output` file defaults to JSON unless `--format tsv` is given):
 
 ```console
 $ gspec screen --r1 tetx_full.fq --db tinyreads
@@ -619,8 +622,8 @@ $ gspec screen --r1 suly_partial.fq --db tinyreads --min-breadth 50 --format jso
 
 ### The default table
 
-The default run IS the table (tsv is the human default on every gspec surface; `--format
-csv` is the comma spelling):
+The stdout default run IS the table (`--format csv` is the comma spelling; a `--output` file
+defaults to JSON unless `--format tsv` is given):
 
 ```console
 $ gspec screen --r1 tetx_full.fq --db tinyreads
@@ -641,8 +644,9 @@ contig, for example, aligns to only ~14% of its gene under `sr` because short-re
 wrecks long-query alignments), and gspec says so on stderr. Each contig acts as one long read:
 `reads_mapped` counts contigs, `mean_depth` hovers around the covered fraction, and `present`
 still means `breadth_pct >= --min-breadth`. The document stays `gspec.reads/1`;
-`params.read_type` reports the resolved preset. The default output is the streaming tsv
-table (one chunk, the one sample); `--format json` gives the document shown below.
+`params.read_type` reports the resolved preset. The stdout default output is the streaming
+tsv table (one chunk, the one sample); `--format json` (or `--output file.json`) gives the
+document shown below.
 
 Using the tinyreads fixture as a stand-in assembly (any multi-contig FASTA behaves the same):
 

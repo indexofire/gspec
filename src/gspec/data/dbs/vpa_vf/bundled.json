@@ -38,7 +38,7 @@
       "Haemolysin gene presence does not by itself establish pathogenicity: strain background and the type III secretion systems (T3SS1, T3SS2alpha, T3SS2beta) matter, and those are not in this panel."
     ],
     "usage": [
-      "gspec screen isolate.fa -d vpa_vf --output vpa.tsv",
+      "gspec screen isolate.fa -d vpa_vf --format tsv --output vpa.tsv",
       "gspec screen isolate.fa -d vpa_vf --format json"
     ]
   }

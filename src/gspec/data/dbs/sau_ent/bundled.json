@@ -29,7 +29,7 @@
       "Upstream references are single per-type accessions from varied strains; alleles can diverge below the default screen floors (80 % identity / 80 % coverage)."
     ],
     "usage": [
-      "gspec screen isolate.fa -d sau_ent --output sae.tsv",
+      "gspec screen isolate.fa -d sau_ent --format tsv --output sae.tsv",
       "gspec screen isolate.fa -d sau_ent --format json"
     ]
   }

@@ -349,11 +349,11 @@ class TestCommand:
     def test_output_writes_the_file_and_empties_stdout(
         self, tmp_path: Path, typed_db: Path
     ) -> None:
-        """Given --output PATH, When typing runs, Then the results land in
-        the file (header + rows), stdout carries no data, and the stderr
-        note still prints."""
+        """Given --output PATH without --format, When typing runs, Then the
+        file gets the default json document (tsv stays the stdout default),
+        stdout carries no data, and the stderr note still prints."""
         path = table(tmp_path, "ok.tsv", [row()])
-        target = tmp_path / "out.tsv"
+        target = tmp_path / "out.json"
         result = runner.invoke(
             app,
             [
@@ -369,8 +369,25 @@ class TestCommand:
         assert result.stdout == ""
         assert "Typing 1 file(s)" in result.stderr
         written = target.read_text(encoding="utf-8")
+        assert json.loads(written)["schema"] == "gspec.typing_result/1"
+        tsv_target = tmp_path / "out.tsv"
+        explicit = runner.invoke(
+            app,
+            [
+                "typing",
+                str(path),
+                "--datadir",
+                str(typed_db),
+                "--format",
+                "tsv",
+                "-o",
+                str(tsv_target),
+            ],
+        )
+        assert explicit.exit_code == 0, explicit.stderr
+        assert explicit.stdout == ""
         assert (
-            written.splitlines()[0]
+            tsv_target.read_text(encoding="utf-8").splitlines()[0]
             == "FILE\tSCHEME\tPHENOTYPE\tFORMULA\tGENES\tCONFIDENCE\tSCORE\tRUNNER_UP\tNOTES"
         )
 

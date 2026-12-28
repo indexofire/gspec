@@ -31,7 +31,7 @@
     ],
     "usage": [
       "gspec screen isolate.fa -d vch_oagc --format json",
-      "gspec screen isolate.fa -d vch_oagc --output vch_oagc.tsv"
+      "gspec screen isolate.fa -d vch_oagc --format tsv --output vch_oagc.tsv"
     ]
   }
 }

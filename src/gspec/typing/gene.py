@@ -2,7 +2,8 @@
 
 A typed GENE database (a FASTA input built with ``db build --typing``)
 designates samples through the two-stage pipeline: ``gspec screen -o
-result.tsv`` detects the genes, then ``gspec typing result.tsv`` (the
+result.json`` detects the genes (a file defaults to JSON; stdout to TSV),
+then ``gspec typing result.json`` (the
 use-case in gspec.typing.ops) folds each FILE's rows into one present
 GeneCall per gene name and scores them here — for every scheme, each
 supported rule (``weighted_genes``, ``exact_set``, ``best_hit``) scores over

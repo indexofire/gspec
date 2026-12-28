@@ -116,6 +116,8 @@ def test_renamed_gene_database_still_screens_and_types(datadir: Path) -> None:
             str(datadir),
             "--output",
             str(table),
+            "--format",
+            "tsv",
             "--quiet",
         ],
     )

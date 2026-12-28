@@ -210,10 +210,11 @@ def test_screen_short_format_json_matches_long_form(datadir: Path) -> None:
 
 
 def test_screen_short_output_writes_file(datadir: Path, tmp_path: Path) -> None:
-    """Given -o PATH, When run, Then the file holds the same bytes as a
-    long-form --output run and as a plain stdout run, and stdout stays empty."""
+    """Given -o PATH, When run, Then the file holds the same JSON document as
+    a long-form --output run (the file default), stdout stays empty, and an
+    explicit --format tsv destination matches the stdout default byte-for-byte."""
     contig = str(CONTIGS / "sort.fa")
-    short_path, long_path = tmp_path / "short.tsv", tmp_path / "long.tsv"
+    short_path, long_path = tmp_path / "short.json", tmp_path / "long.json"
     short = runner.invoke(
         app, ["screen", contig, "-d", "tinyamr", "-D", str(datadir), "-o", str(short_path)]
     )
@@ -230,10 +231,30 @@ def test_screen_short_output_writes_file(datadir: Path, tmp_path: Path) -> None:
             str(long_path),
         ],
     )
+    tsv_path = tmp_path / "out.tsv"
+    tsv = runner.invoke(
+        app,
+        [
+            "screen",
+            contig,
+            "--db",
+            "tinyamr",
+            "--datadir",
+            str(datadir),
+            "-f",
+            "tsv",
+            "-o",
+            str(tsv_path),
+        ],
+    )
     plain = runner.invoke(app, ["screen", contig, "--db", "tinyamr", "--datadir", str(datadir)])
-    assert short.exit_code == long.exit_code == 0, short.stderr
-    assert short.stdout == ""
-    assert short_path.read_bytes() == long_path.read_bytes() == plain.stdout.encode()
+    assert short.exit_code == long.exit_code == tsv.exit_code == plain.exit_code == 0
+    assert short.stdout == long.stdout == tsv.stdout == ""
+    assert _json_without_clock(short_path.read_text(encoding="utf-8")) == _json_without_clock(
+        long_path.read_text(encoding="utf-8")
+    )
+    assert json.loads(short_path.read_text(encoding="utf-8"))["schema"] == "gspec.report/1"
+    assert tsv_path.read_bytes() == plain.stdout.encode()
 
 
 def test_screen_short_reads_r1_r2_match_long_form(

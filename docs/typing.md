@@ -17,7 +17,7 @@ Gene-kind designation is a two-stage pipeline (the rightsholder design): **`gspe
 detects genes, `gspec typing` designates from the results.**
 
 ```console
-$ gspec screen contigs.fa --db eco_dec --output result.tsv --quiet
+$ gspec screen contigs.fa --db eco_dec --format tsv --output result.tsv --quiet
 $ gspec typing result.tsv --quiet
 FILE	SCHEME	PHENOTYPE	FORMULA	GENES	CONFIDENCE	SCORE	RUNNER_UP	NOTES
 contigs.fa	gb4789_6	EHEC	-	escV;stx2a;uidA	high	1.0000	EAEC (1.0000)	...
@@ -31,8 +31,9 @@ rows' shared `DATABASE` column, folds every `(FILE, GENE)` to its best row by
 `(%IDENTITY, %COVERAGE)` (first row wins ties — the same per-gene fold the report hits
 got), and evaluates the database's `typing.json` over each FILE's genes.
 
-A `gspec screen --format json` document is accepted as input as well, and it is the
-input to use for **antigen panels**. Antigen references are near-identical by design
+A `gspec screen --format json` document (also the default content of a `--output` file) is
+accepted as input as well, and it is the input to use for **antigen panels**. Antigen
+references are near-identical by design
 (`fliC` `e,h` against `e,n,x`, `fljB` `1,2` against `1,2,7`), so a family's alignment
 scores can sit inside the document's `margin` with the right allele second. The panel's
 screen defaults set `allele_sketch: true`, which anchors an alignment-free score on every
@@ -144,9 +145,18 @@ redirected); a bare invocation at a terminal keeps printing help. The explicit `
 with file arguments is a usage error (v1 takes either stdin or files, never both). A
 piped table's JSON `source` renders as `["-"]`.
 
+A multi-file `gspec screen` TSV/CSV run marks each completed non-empty file (except the last)
+with a `# gspec: file-end` boundary comment; single-file runs and `--compat abricate` never
+write it. Typing parses stdin line by line, so each file's TSV result is emitted as soon as
+its boundary arrives instead of waiting for EOF (a stream without boundaries still folds at
+EOF, identically to a file). JSON and Markdown outputs are single documents rendered at the
+end.
+
 Usage: `gspec typing RESULT.tsv [RESULT2.tsv ...] [-D datadir] [-f tsv|json|md] [-o FILE]
-[-l en|zh] [-q]`, or piped as above (`-` for explicit stdin). The default TSV carries one row per
-(FILE, scheme) with the columns `FILE`, `SCHEME`,
+[-l en|zh] [-q]`, or piped as above (`-` for explicit stdin). Explicit `--format` always
+wins; otherwise the destination picks the default: tsv on stdout, json when `--output`
+writes a file. The default TSV carries one row per (FILE, scheme) with the columns `FILE`,
+`SCHEME`,
 `PHENOTYPE`, `FORMULA`, `GENES`, `CONFIDENCE`, `SCORE`, `RUNNER_UP`, `NOTES` — ambiguous
 calls render `-` for the phenotype (and runner-up) and carry the candidate pair in NOTES;
 `FORMULA` carries the antigenic formula on a serotype call and `-` on every other scheme;
@@ -392,7 +402,7 @@ ORF2819+ORF2110 profile carrying `lmo0737` resolves to the variant. Uppercase ge
 zero network (the bundle materializes on first screen):
 
 ```console
-$ gspec screen isolates.fa --db lmo_sero --output lm.tsv --quiet
+$ gspec screen isolates.fa --db lmo_sero --format tsv --output lm.tsv --quiet
 $ gspec typing lm.tsv --quiet
 FILE	SCHEME	PHENOTYPE	FORMULA	GENES	CONFIDENCE	SCORE	RUNNER_UP	NOTES
 lmo_sero_iia.fa	doumith_serogroup	IIa	-	lmo0737;prs	high	1.0000	IVb-v (0.0000)	...
@@ -613,7 +623,7 @@ calibration columns, so a trained model drops into the same scheme as one more r
 $ gspec db build doumith doumith.fa --typing doumith.json
 {"db":"doumith","records":5,"dbtype":"nucl","destination":".../doumith"}
 
-$ gspec screen lm_4b.fa --db doumith --output lm_4b.tsv --quiet
+$ gspec screen lm_4b.fa --db doumith --format tsv --output lm_4b.tsv --quiet
 $ gspec typing lm_4b.tsv --quiet
 FILE	SCHEME	PHENOTYPE	FORMULA	GENES	CONFIDENCE	SCORE	RUNNER_UP	NOTES
 lm_4b.fa	doumith	4b-4d-4e	-	orf2110;orf2819;prs	high	1.0000	1/2a-3a (0.0000)	...

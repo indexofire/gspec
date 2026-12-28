@@ -19,7 +19,8 @@ screen` 写出的格式。如何产生报告见 [./screen.md](./screen.md)；输
 | `--coverage` / `-c` | 开关 | 关闭 | 单元格显示 %COVERAGE 数值（默认 `+`/`-`）。 |
 | `--nopath` | 开关 | 关闭 | 行键只保留文件名（FILE 值 / 输入文件名）。 |
 | `--quiet` | 开关 | 关闭 | 静默 stderr 诊断。 |
-| `--format` | tsv\|csv\|json\|md | `tsv` | 输出格式。 |
+| `--format` | tsv\|csv\|json\|md | stdout 默认 tsv，`--output` 默认 json | 输出格式；显式选择始终优先。 |
+| `--output` / `-o` | path | stdout | 把汇总写入 PATH 而不是 stdout（截断）；未指定 `--format` 时文件默认 json。 |
 
 ## dutch 模式与多文件模式
 
@@ -67,8 +68,9 @@ dec_s2_pic_astA_uidA.fna	3	-	+	-	+	-	+
 dec_s3_stx2a_escV_aggR_uidA.fna	4	+	-	+	-	+	+
 ```
 
-这与先 `gspec screen -d eco_dec *.fna --output combined.tsv` 再
-`gspec summary combined.tsv` 打印的矩阵完全相同。规则：
+这与先 `gspec screen -d eco_dec *.fna --format tsv --output combined.tsv` 再
+`gspec summary combined.tsv` 打印的矩阵完全相同（screen 的 `--output` 默认是 JSON，
+要写表需显式 `--format tsv`）。规则：
 
 - **在终端里裸调用 `gspec summary` 仍打印帮助**（退出码 2）；挂着管道或重定向时改为
   读取 stdin。
@@ -76,6 +78,8 @@ dec_s3_stx2a_escV_aggR_uidA.fna	4	+	-	+	-	+	+
 - **`-` 与文件参数混用是用法错误**（v1 只接受 stdin 或文件之一，绝不混用）。
 - **非 UTF-8 的 stdin** 以指明 `-` 的 `SUMMARY_MALFORMED` 信封退出码 5；畸形的管道行
   会指明 `-` 及其行号。
+- **边界注释会被跳过。** 多文件 `gspec screen` TSV 输出在文件之间带有
+  `# gspec: file-end` 行；和表头之后的其他 `#` 行一样，解析器会跳过它们。
 
 ## 单元格模式
 
@@ -133,9 +137,10 @@ tests/data/summary/sample_a.tsv	2	+	+
 
 ## 输出格式
 
-`--format tsv`（默认）与 `--format csv` 打印上面的矩阵。`--format json` 和
+`--format tsv`（stdout 默认）与 `--format csv` 打印上面的矩阵。`--format json` 和
 `--format md` 输出 `gspec.summary/1` 文档，保留每个单元格字符串并附加机器可读的
-params：
+params。使用 `--output PATH` 且未指定 `--format` 时文件默认 json；要把表格写入文件
+请传 `--format tsv`：
 
 ```console
 $ gspec summary tests/data/summary/sample_a.tsv tests/data/summary/sample_b.tsv --format json --quiet

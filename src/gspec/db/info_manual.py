@@ -83,8 +83,8 @@ def _synopsis(document: DbInfoDocument) -> tuple[str, ...]:
             f"gspec db info -d {document.name}",
         )
     return (
-        f"gspec screen -d {document.name} [FILE]... -o RESULT.tsv",
-        "gspec typing RESULT.tsv",
+        f"gspec screen -d {document.name} [FILE]... -o RESULT.json",
+        "gspec typing RESULT.json",
         f"gspec db info -d {document.name}",
     )
 
