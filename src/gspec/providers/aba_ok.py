@@ -1,9 +1,9 @@
 """Kaptive A. baumannii O+K merged provider (cluster kind, download-on-fetch).
 
 One gspec database for the two Kaptive A. baumannii surfaces: the OC
-(oligosaccharide cluster, Kaptive keyword ``ab_o``) and K capsule locus
-(keyword ``ab_k``) GenBank files from the same curated repository are
-downloaded and built into one kind-cluster database. A single
+(oligosaccharide cluster) and K capsule locus GenBank files from the same
+curated repository are downloaded and built into one kind-cluster database.
+A single
 ``gspec screen --db aba_ok`` reports every covered locus in the JSON
 ``loci`` array (the TSV's ``BEST_LOCUS`` is the overall best-ranked locus).
 The database content is GPL-3.0, so nothing is bundled with gspec (MIT).
@@ -30,7 +30,7 @@ PROVIDER = ClusterProvider(
     license="GPL-3.0 (database content)",
     note=(
         f"{_REPO} Acinetobacter_baumannii_OC.gbk + Acinetobacter_baumannii_K.gbk"
-        " (Kaptive v3 keywords ab_o + ab_k merged into one cluster database);"
+        " (Kaptive v3 A. baumannii OC + K GenBank files merged into one cluster database);"
         " cite Wyres et al., J Clin Microbiol 2020 (Kaptive)"
     ),
     guidance=DbGuidance(

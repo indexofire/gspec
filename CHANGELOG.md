@@ -9,8 +9,10 @@
   species complex) combine the two Kaptive GenBank files per organism into one
   `kind: cluster` database: one `gspec db fetch -d NAME` and one `gspec screen --db NAME`
   yield every covered O/K locus in the JSON `loci` array (the TSV best locus shows the
-  overall best). The seven official per-locus Kaptive keywords remain available for
-  compatibility; GPL-3.0 content is still downloaded on fetch, never bundled.
+  overall best). The remaining five official per-locus Kaptive keywords (`kpsc_k`,
+  `kpsc_o`, `kosc_k`, `kosc_o`, `ecoli_kps`) stay available for compatibility, while the
+  redundant A. baumannii `ab_o`/`ab_k` providers are removed in favor of `aba_ok`.
+  GPL-3.0 content is still downloaded on fetch, never bundled.
 - **Typing scheme selection.** `gspec typing --scheme NAME` (`-s NAME`, repeatable) renders
   only the named schemes from a multi-scheme database (for example `eco_dec`:
   `gspec typing result.tsv --scheme risk_monitoring`). Every scheme is still evaluated

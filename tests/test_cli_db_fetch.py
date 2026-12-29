@@ -498,7 +498,7 @@ def test_db_list_json_surfaces_provider_licenses(tmp_path: Path) -> None:
     """Given the REAL registry and an empty datadir, When `db list --json`,
     Then the gspec.dblist/1 entries carry a license field exactly for the
     providers/bundles that pin one — card (McMaster terms), vfdb + ecoli_vf
-    (CC BY-NC), the ten kaptive cluster providers (GPL), and the bundled
+    (CC BY-NC), the eight kaptive cluster providers (GPL), and the bundled
     vpa_ok content license — and omit it for the rest; every entry also names
     its upstream maintainer in vendor."""
     datadir = tmp_path / "datadir"
@@ -519,8 +519,8 @@ def test_db_list_json_surfaces_provider_licenses(tmp_path: Path) -> None:
     assert "license" not in by_name["argannot"]
     assert "license" not in by_name["ncbi"]
     assert by_name["kpsc_k"]["vendor"] == "Kaptive (klebgenomics)"
-    assert by_name["ab_k"]["vendor"] == "Kaptive (Kenyon lab)"
     assert by_name["aba_ok"]["vendor"] == "Kaptive (Kenyon lab)"
+    assert "ab_k" not in by_name and "ab_o" not in by_name
     assert by_name["kpn_ok"]["vendor"] == "Kaptive (klebgenomics)"
     assert by_name["kox_ok"]["vendor"] == "Kaptive (klebgenomics)"
     assert by_name["ecoli_kps"]["vendor"] == "Kaptive (Gladstone lab)"

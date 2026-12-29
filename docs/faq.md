@@ -79,8 +79,8 @@ with `gspec screen --compat abricate`. abricate still cannot read `gspec/v1` dat
 
 Cluster databases are a second database kind, built from GenBank/GFF files
 with `gspec db build NAME loci.gbk` (optionally `--typing FILE` for phenotype
-calls) or fetched from the ten Kaptive providers (`kpsc_k`, `kpsc_o`, `kosc_k`,
-`kosc_o`, `ab_k`, `ab_o`, `ecoli_kps` — the official Kaptive v3 install keywords —
+calls) or fetched from the eight Kaptive providers (`kpsc_k`, `kpsc_o`, `kosc_k`,
+`kosc_o`, `ecoli_kps` — the remaining official Kaptive v3 install keywords —
 plus the merged one-database O+K providers `aba_ok`, `kpn_ok`, `kox_ok`).
 `gspec screen assembly.fa --db kpsc_k` (or `--db aba_ok`) dispatches to the
 minimap2 cluster engine and reports one best-locus call per file, with

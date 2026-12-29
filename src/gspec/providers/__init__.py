@@ -9,8 +9,6 @@ C-a). Imports are static and alphabetized; no dynamic import magic.
 """
 
 from gspec.providers import (
-    ab_k,
-    ab_o,
     aba_ok,
     argannot,
     bacmet2,
@@ -43,8 +41,6 @@ from gspec.providers.common import Provider
 AnyProvider = Provider | ClusterProvider
 
 REGISTRY: dict[str, AnyProvider] = {
-    ab_k.PROVIDER.name: ab_k.PROVIDER,
-    ab_o.PROVIDER.name: ab_o.PROVIDER,
     aba_ok.PROVIDER.name: aba_ok.PROVIDER,
     argannot.PROVIDER.name: argannot.PROVIDER,
     bacmet2.PROVIDER.name: bacmet2.PROVIDER,

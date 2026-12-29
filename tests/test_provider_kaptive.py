@@ -27,8 +27,8 @@ OC_FIXTURE = DATA / "kaptive_oc_style.gbk"  # one 1200 bp OC locus: OC101
 SCREEN_FIXTURE = DATA / "screening.gbk"  # two 1200/900 bp loci for screening
 runner = CliRunner()
 
-# The seven official Kaptive v3 install keywords, each sourcing the raw
-# GenBank file from main of its actively curated per-species repo.
+# The five remaining official Kaptive v3 install keywords, each sourcing the
+# raw GenBank file from main of its actively curated per-species repo.
 EXPECTED_SOURCES: dict[str, tuple[str, str]] = {
     "kpsc_k": (
         "https://raw.githubusercontent.com/klebgenomics/"
@@ -53,16 +53,6 @@ EXPECTED_SOURCES: dict[str, tuple[str, str]] = {
         "KoSC-surface-antigen-loci/main/"
         "Klebsiella_oxytoca_Species_Complex_O_locus_database.gbk",
         "klebgenomics/KoSC-surface-antigen-loci",
-    ),
-    "ab_k": (
-        "https://raw.githubusercontent.com/johannajkenyon/"
-        "Abaumannii_surface_polysaccharide_loci/main/Acinetobacter_baumannii_K.gbk",
-        "johannajkenyon/Abaumannii_surface_polysaccharide_loci",
-    ),
-    "ab_o": (
-        "https://raw.githubusercontent.com/johannajkenyon/"
-        "Abaumannii_surface_polysaccharide_loci/main/Acinetobacter_baumannii_OC.gbk",
-        "johannajkenyon/Abaumannii_surface_polysaccharide_loci",
     ),
     "ecoli_kps": (
         "https://raw.githubusercontent.com/rgladstone/EC-K-typing/main/EC-K-typing_group2and3.gbk",
@@ -134,11 +124,14 @@ def kaptive_registry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_real_registry_carries_the_kaptive_providers() -> None:
-    """Given the shipped provider registry, When inspected, Then the seven
-    official-keyword Kaptive names and the three merged O+K names are
-    cluster providers alongside vch_oagc/spn_sero, each with its verified
+    """Given the shipped provider registry, When inspected, Then the five
+    remaining official-keyword Kaptive names and the three merged O+K names
+    are cluster providers alongside vch_oagc/spn_sero, each with its verified
     raw main URL(s), upstream-repo + Wyres provenance, and a GPL-3.0
-    content license (nothing bundled)."""
+    content license (nothing bundled); the redundant ab_o/ab_k providers are
+    gone."""
+    assert "ab_o" not in REGISTRY
+    assert "ab_k" not in REGISTRY
     assert {n for n, p in REGISTRY.items() if p.kind == "cluster"} == {
         *KAPTIVE_PROVIDERS,
         "vch_oagc",
@@ -354,7 +347,7 @@ def test_fetched_kaptive_db_screens_as_cluster(
 def test_fetch_refuses_overwrite_and_force_rebuilds(kaptive_registry: Path) -> None:
     """Given an already-fetched kaptive database, When fetched again without
     --force, Then DB_ALREADY_EXISTS; with --force the rebuild succeeds."""
-    args = ["db", "fetch", "-d", "ab_k", "--datadir", str(kaptive_registry)]
+    args = ["db", "fetch", "-d", "kpsc_k", "--datadir", str(kaptive_registry)]
     assert runner.invoke(app, args).exit_code == 0
     again = runner.invoke(app, args)
     assert again.exit_code == 4
