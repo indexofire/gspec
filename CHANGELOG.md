@@ -22,11 +22,14 @@
 
 ### Changed
 
-- **Unified output-format defaults: terminal/stdout TSV, `--output` files JSON, MCP JSON.**
-  `gspec screen`, `gspec typing`, and `gspec summary` now resolve the default format by
-  destination: an explicit `--format` wins; otherwise stdout/terminal renders TSV and
-  `--output PATH` writes a JSON document. `gspec summary` gains `--output`/`-o`; MCP tools
-  continue to default to JSON. Pass `--format tsv` when a file must hold the table.
+- **Output-format defaults: terminal/stdout TSV, `--output` suffix selects format, MCP JSON.**
+  `gspec screen`, `gspec typing`, and `gspec summary` resolve the default by destination: an
+  explicit `--format` always wins; otherwise stdout/terminal renders TSV, and with
+  `--output PATH` the filename suffix selects `.tsv`/`.csv`/`.md` (case-insensitive), with
+  `.json` or any unrecognized suffix writing the JSON document (the fallback default).
+  `gspec summary` gains `--output`/`-o`; `gspec typing` and the MCP `typing` tool gain CSV
+  output (`--format csv` / `format: "csv"` renders the nine-column comma spelling); MCP
+  tools continue to default to JSON.
 - **Piped `gspec screen | gspec typing` streams per file.** Multi-file non-compat screen
   TSV/CSV output now writes the `# gspec: file-end` comment after each completed non-empty
   file (single-file runs and `--compat abricate` never write it; table consumers skip

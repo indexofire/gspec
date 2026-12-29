@@ -6,7 +6,8 @@ contig TSV 保持 15 列 abricate 表格形状，同时带有 gspec 自己的行
 是一等替代格式（见 [./outputs.md](./outputs.md)）；需要严格旧版逐字节兼容时用
 `--compat abricate`（见下文）。
 
-stdout 默认是 15 列 TSV；`--output` 未指定 `--format` 时写出 JSON。数据库的搭建见
+stdout 默认是 15 列 TSV；使用 `--output PATH` 时文件名后缀选择格式（`.tsv`/`.csv`/`.md`），
+`.json` 或不可识别后缀写 JSON。显式 `--format` 始终优先。数据库的搭建见
 [./databases.md](./databases.md)；完整的上手演练在 [./quickstart.md](./quickstart.md)。
 
 ## 选项
@@ -35,8 +36,8 @@ stdout 默认是 15 列 TSV；`--output` 未指定 `--format` 时写出 JSON。�
 | `--noheader` | `-n` | 开关 | 关闭 | 不输出 `#FILE ...` 表头行。 |
 | `--nopath` | `-p` | 开关 | 关闭 | FILE 列只保留文件名。 |
 | `--debug` | `-v` | 开关 | 关闭 | 详细的 stderr 诊断；回显原生归一化步骤与 gseek BLAST 参数。 |
-| `--format` | `-f` | tsv\|csv\|json\|md | stdout 默认 tsv，`--output` 默认 json | 输出格式；显式选择始终优先。否则由目的地决定默认值：stdout/终端默认 tsv（reads 模式每完成一个文件或样本就流出对应的表格行/分块），`--output` 写文件时默认 json（单一文档）；md 是 Markdown 报告。 |
-| `--output` | `-o` | path | stdout | 把报告写入 PATH 而不是 stdout（截断已存在的文件）；未指定 `--format` 时文件默认 JSON。流式格式逐文件刷新；此时 stdout 不输出任何数据。 |
+| `--format` | `-f` | tsv\|csv\|json\|md | stdout 默认 tsv，`--output` 按后缀 | 输出格式；显式选择始终优先。否则 stdout/终端默认 tsv（reads 模式每完成一个文件或样本就流出对应的表格行/分块）；`--output` 时按后缀选择 `.tsv`/`.csv`/`.md`（不可识别后缀默认 json，单一文档）；md 是 Markdown 报告。 |
+| `--output` | `-o` | path | stdout | 把报告写入 PATH 而不是 stdout（截断已存在的文件）；未指定 `--format` 时后缀选择 `.tsv`/`.csv`/`.md`，不可识别后缀默认 json。流式格式逐文件刷新；此时 stdout 不输出任何数据。 |
 | `--aligner` | `-a` | blastn\|minimap2 | 按输入决定 | 比对引擎（默认：contig 文件用 blastn，`--r1`/`--r2` reads 用 minimap2）。`--aligner minimap2` 把位置参数给出的 FASTA 装配体送进 minimap2 引擎（要求 FASTA 内容；见 [./reads.md](./reads.md)）。 |
 | `--r1` | `-1` | str | 无 | *reads 模式。* reads 或 assembly FASTA 文件，逗号分隔，每条 lane 一个。 |
 | `--r2` | `-2` | str | 无 | *reads 模式。* 逗号分隔的 mate FASTQ 文件；数量必须与 `--r1` 一致。 |
@@ -278,8 +279,8 @@ rich 进度条 —— 转轮、当前文件基名、进度条、M/N 计数、百
 当 `--db` 指向带 `typing.json` 构建的基因数据库（捆绑的 `eco_dec`，或任何
 `gspec db build --typing` 构建）时，筛查是纯基因检测：每种格式的输出都是逐字节相同
 的冻结 15 列 abricate 表——typed 与 untyped 基因数据库在筛查面上无法区分。判定来自
-两阶段流水线的第二阶段：用 `--format tsv --output`（或重定向默认 TSV 的 stdout）
-写出结果表，再对它运行
+两阶段流水线的第二阶段：用 `--output dec.tsv`（后缀选择 TSV；`--format tsv --output` 等价）
+写出结果表，或重定向默认 TSV 的 stdout，再对它运行
 [`gspec typing`](./typing.zh.md#two-stage-workflow)——或者直接经管道送入，规范一行式：
 
 ```console
@@ -338,8 +339,8 @@ $ gspec screen -d eco_dec *.fna --quiet | gspec summary
   单一对象，在结束时一次性写出。
 - **`--output PATH`**（所有引擎，含 reads 模式）把报告写入 PATH 而不是 stdout：文
   件在第一个输出字节时打开（截断已存在的文件 —— v1 为覆盖语义，不追加），每个流
-  式分块都刷新落盘，此时 stdout **不输出任何数据**（stderr 诊断不变）。文件格式
-  未指定 `--format` 时默认 JSON；要流式格式请传 `--format tsv`（或 csv/md）。
+  式分块都刷新落盘，此时 stdout **不输出任何数据**（stderr 诊断不变）。未指定
+  `--format` 时按后缀选择格式（`.tsv`/`.csv`/`.md`）；不可识别后缀默认写 json 文档。
 - **批内出错。** 若文件 1..*k-1* 已流出后第 *k* 个文件失败，已发射的输出原样保留
   —— stdout 上已打印；`--output` 文件里保留表头/frontmatter 和文件 1..*k-1* ——
   然后在 stderr 打印类型化的 `gspec.error/1` 信封并按文档退出码退出。在任何输出产
@@ -360,9 +361,9 @@ tests/data/contigs/full.fa	contig1	1	79	+	tetA	1-79/79	===============	0/0	100.0
 tests/data/contigs/gap.fa	contig1	1	97	+	sul1	1-94/94	========/======	1/3	100.00	96.91	tinyamr	U12338.4:1-940	sulfonamide-resistant dihydropteroate synthase Sul1	SULFONAMIDE
 ```
 
-`--format tsv` 选择表格；不传时 `--output report.tsv` 会写入单个 `gspec.report/1` JSON
-文档（文件默认）。`Processing:`/`Found` 行走 stderr；stdout 为空，`report.tsv` 的
-内容与同一 tsv 运行打印的字节完全相同。
+`.tsv` 后缀选择表格（`--format tsv` 等价）；`.json` 或不可识别后缀写入单个
+`gspec.report/1` JSON 文档（回退默认）。`Processing:`/`Found` 行走 stderr；stdout 为空，
+`report.tsv` 的内容与同一 tsv 运行打印的字节完全相同。
 
 ### `--debug`
 

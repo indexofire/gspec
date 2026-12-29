@@ -139,6 +139,12 @@ def test_tools_list_advertises_twelve_tools_with_schemas() -> None:
         "type": "array",
         "items": {"type": "string"},
     }
+    assert by_name["typing"]["inputSchema"]["properties"]["format"]["enum"] == [
+        "json",
+        "tsv",
+        "csv",
+        "md",
+    ]
     assert by_name["screen_reads"]["inputSchema"]["required"] == ["r1", "db"]
     assert by_name["summary"]["inputSchema"]["required"] == ["files"]
     assert "coverage" in by_name["summary"]["inputSchema"]["properties"]
@@ -361,6 +367,21 @@ def test_typing_call_returns_typing_result(tmp_path: Path) -> None:
     call = document["files"][0]["phenotypes"]["pathotype"]
     assert call["phenotype"] == "EHEC"
     assert call["confidence"] == "high"
+
+
+def test_typing_call_csv_format_renders_csv(tmp_path: Path) -> None:
+    """Given format csv, When the MCP typing tool runs, Then its text is the
+    CSV spelling of the same typing result table."""
+    datadir = _typed_datadir(tmp_path)
+    (response,) = exchange(
+        tool_call(
+            "typing",
+            {"table": _screen_table(), "datadir": str(datadir), "format": "csv"},
+        )
+    )
+    assert response["result"]["isError"] is False
+    text = response["result"]["content"][0]["text"]
+    assert text.startswith("FILE,SCHEME,PHENOTYPE,FORMULA,GENES,CONFIDENCE,SCORE,RUNNER_UP,NOTES")
 
 
 def test_typing_call_honors_scheme_selection(tmp_path: Path) -> None:

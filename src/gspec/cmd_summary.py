@@ -55,15 +55,19 @@ def _stdin_is_tty() -> bool:
     "output_format",
     type=EnumChoice(OutputFormat),
     default=None,
-    help=("Output format. Defaults to tsv on stdout and json when --output writes a file."),
+    help=(
+        "Output format. Defaults: tsv on stdout; with --output the suffix"
+        " selects .tsv/.csv/.md and unknown suffixes default to json."
+    ),
 )
 @click.option(
     "--output",
     "-o",
     type=click.Path(path_type=Path),
     help=(
-        "Write the summary to PATH instead of stdout (truncates; defaults to"
-        " json unless --format is given; stdout then carries no data)."
+        "Write the summary to PATH instead of stdout (truncates; the suffix"
+        " selects .tsv/.csv/.md, otherwise json unless --format is given;"
+        " stdout then carries no data)."
     ),
 )
 @click.pass_context

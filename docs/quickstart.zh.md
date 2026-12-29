@@ -138,11 +138,11 @@ gspec screen tests/data/contigs/full.fa --db tinyamr --format json
 
 ```bash
 cp tests/data/typing/dec_s3_stx2a_escV_aggR_uidA.fasta /tmp/gspec-quickstart/sample.fna
-gspec screen /tmp/gspec-quickstart/sample.fna -d eco_dec -f tsv -o /tmp/gspec-quickstart/result.tsv -p -q
+gspec screen /tmp/gspec-quickstart/sample.fna -d eco_dec -o /tmp/gspec-quickstart/result.tsv -p -q
 gspec typing /tmp/gspec-quickstart/result.tsv -q
 ```
 
-（`-f tsv` 选择表格，因为 `--output` 文件默认 JSON；stdout 默认 TSV。）
+（`-o result.tsv` 按后缀选择表格；`.json` 或不可识别后缀写 JSON。stdout 默认 TSV。）
 
 ```console
 FILE	SCHEME	PHENOTYPE	FORMULA	GENES	CONFIDENCE	SCORE	RUNNER_UP	NOTES

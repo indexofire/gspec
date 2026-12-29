@@ -24,13 +24,24 @@ class OutputFormat(enum.Enum):
     md = "md"
 
 
+_OUTPUT_SUFFIX_FORMATS: dict[str, OutputFormat] = {
+    ".tsv": OutputFormat.tsv,
+    ".csv": OutputFormat.csv,
+    ".json": OutputFormat.json,
+    ".md": OutputFormat.md,
+    ".markdown": OutputFormat.md,
+}
+
+
 def resolve_output_format(requested: OutputFormat | None, output: Path | None) -> OutputFormat:
-    """Default format by destination: an explicit choice wins; otherwise tsv
-    on stdout and json when ``--output`` writes a file (MCP passes json
-    explicitly)."""
+    """Default format: an explicit choice wins; otherwise tsv on stdout and
+    the ``--output`` suffix when writing a file (``.tsv``/``.csv``/``.md``,
+    with unknown suffixes defaulting to json; MCP passes json explicitly)."""
     if requested is not None:
         return requested
-    return OutputFormat.json if output is not None else OutputFormat.tsv
+    if output is None:
+        return OutputFormat.tsv
+    return _OUTPUT_SUFFIX_FORMATS.get(output.suffix.lower(), OutputFormat.json)
 
 
 class AlignerEnum(enum.Enum):

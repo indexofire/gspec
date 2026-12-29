@@ -268,17 +268,19 @@ class TestCommand:
         envelope = json.loads(result.stderr.splitlines()[-1])
         assert envelope["code"] == "TYPING_NO_DATA"
 
-    def test_csv_output_is_rejected(self, tmp_path: Path) -> None:
-        """Given --format csv, When typing runs, Then the choice parser rejects
-        it before the command body (tsv stays the joined default; csv input is
-        still auto-detected)."""
+    def test_csv_output_renders_csv(self, tmp_path: Path, typed_db: Path) -> None:
+        """Given --format csv, When typing runs, Then the result is the CSV
+        spelling of the same nine-column report."""
         path = table(tmp_path, "ok.tsv", [row()])
-        result = runner.invoke(app, ["typing", str(path), "--datadir", str(typed_db), "-f", "csv"])
-        assert result.exit_code == 2
-        envelope = json.loads(result.stderr.splitlines()[-1])
-        assert envelope["code"] == "USAGE_ERROR"
-        assert "invalid value" in envelope["message"].lower()
-        assert "tsv" in envelope["message"] and "json" in envelope["message"]
+        result = runner.invoke(
+            app, ["typing", str(path), "--datadir", str(typed_db), "-f", "csv", "-q"]
+        )
+        assert result.exit_code == 0, result.stderr
+        header = result.stdout.splitlines()[0]
+        assert header.startswith(
+            "FILE,SCHEME,PHENOTYPE,FORMULA,GENES,CONFIDENCE,SCORE,RUNNER_UP,NOTES"
+        )
+        assert len(result.stdout.splitlines()) == 3
 
     def test_output_unwritable_path_is_a_file_io_error(
         self, tmp_path: Path, typed_db: Path
@@ -390,6 +392,41 @@ class TestCommand:
             tsv_target.read_text(encoding="utf-8").splitlines()[0]
             == "FILE\tSCHEME\tPHENOTYPE\tFORMULA\tGENES\tCONFIDENCE\tSCORE\tRUNNER_UP\tNOTES"
         )
+
+    @pytest.mark.parametrize(
+        ("name", "kind"),
+        [
+            ("out.tsv", "tsv"),
+            ("out.csv", "csv"),
+            ("out.md", "md"),
+            ("out.json", "json"),
+            ("out.unknown", "json"),
+            ("out.CSV", "csv"),
+        ],
+    )
+    def test_output_suffix_selects_format(
+        self, tmp_path: Path, typed_db: Path, name: str, kind: str
+    ) -> None:
+        """Given --output PATH without --format, When typing runs, Then the
+        suffix selects TSV/CSV/Markdown and unknown/JSON suffixes save the
+        gspec.typing_result/1 json document."""
+        path = table(tmp_path, "ok.tsv", [row()])
+        target = tmp_path / name
+        result = runner.invoke(
+            app,
+            ["typing", str(path), "--datadir", str(typed_db), "-o", str(target), "-q"],
+        )
+        assert result.exit_code == 0, result.stderr
+        assert result.stdout == ""
+        written = target.read_text(encoding="utf-8")
+        if kind == "tsv":
+            assert written.startswith("FILE\tSCHEME\t")
+        elif kind == "csv":
+            assert written.startswith("FILE,SCHEME,")
+        elif kind == "md":
+            assert "schema: gspec.typing_result/1" in written
+        else:
+            assert json.loads(written)["schema"] == "gspec.typing_result/1"
 
     def test_quiet_silences_the_stderr_note(self, tmp_path: Path, typed_db: Path) -> None:
         """Given --quiet, When typing runs, Then stderr is empty and the

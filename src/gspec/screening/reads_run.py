@@ -184,7 +184,8 @@ def _screen_lanes(
 ) -> str:
     """Minimap2 engine core shared by both entry points: preset resolution,
     screening, rendering; tsv is the stdout default format (the streaming
-    table; --output files default to json, md is explicit, docs/reads.md).
+    table; --output files select format by suffix, unknown suffixes
+    defaulting to json, docs/reads.md).
     Either reads/2 threshold on selects the gspec.reads/2
     document; both off keep gspec.reads/1 byte-identical. Returns the
     rendered output for the caller to echo."""
@@ -360,7 +361,8 @@ def run_screen_reads(
     --r1/--r2 file lists (the CLI owns the comma-splitting; MCP passes arrays
     natively, so commas in filenames survive). Per-lane minimap2, sample-level
     union; tsv is the stdout default format (the streaming table; --output
-    files default to json, md is explicit, docs/reads.md). A nonzero
+    files select format by suffix, unknown suffixes defaulting to json,
+    docs/reads.md). A nonzero
     --min-identity/--min-mapq turns on gspec.reads/2 alignment filtering.
     Returns the rendered output."""
     if aligner is AlignerEnum.blastn:

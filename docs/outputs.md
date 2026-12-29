@@ -7,15 +7,18 @@ reading this page. See also [screen.md](./screen.md), [reads.md](./reads.md), an
 [summary.md](./summary.md) for the commands that produce these outputs.
 
 Output-format defaults are unified across the analysis commands (`screen`, `typing`,
-`summary`): TSV on stdout/terminal, JSON when `--output PATH` writes a file, and an explicit
-`--format` always wins. MCP tools default to JSON.
+`summary`): TSV on stdout/terminal; with `--output PATH` the filename suffix chooses the
+format (`.tsv`, `.csv`, `.md`; `.markdown` also maps to Markdown), and `.json` or any
+unrecognized suffix writes JSON. An explicit `--format` always wins. MCP tools default to
+JSON.
 
 ## stdout and stderr
 
 - **stdout carries data only**: the TSV/CSV table, the JSON document, the Markdown report,
   or the one-line receipts printed by `gspec db fetch` and `gspec db install`. With
   `--output PATH` (`screen`, `typing`, `summary`) the data goes to the file instead and
-  stdout stays empty; the file defaults to JSON unless `--format` selects another format.
+  stdout stays empty; without `--format`, the suffix selects the format (`.tsv`/`.csv`/`.md`),
+  and `.json` or an unknown suffix writes JSON.
 - **stderr carries diagnostics**: progress lines like `Processing: <file>` during screening,
   fetch progress, warnings. `--quiet` silences stderr; it never touches stdout.
 - Output is deterministic: stable sort orders, fixed tool parameters, no wall-clock
@@ -138,7 +141,7 @@ they cannot appear in a typing run (a table with no data rows at all is the
 ## JSON
 
 The screening surfaces emit versioned JSON documents when `--format json` is requested, when
-`--output` writes a file (the file default), or from the JSON-default MCP tools.
+`--output` names a `.json` or unrecognized-suffix file, or from the JSON-default MCP tools.
 Every document starts with a `schema` field naming its contract. Field names are snake_case
 with explicit units (`identity_pct`, `coverage_pct`, `breadth_pct`). Numeric hit values are
 rounded to two decimals, matching what the TSV displays.
@@ -312,7 +315,7 @@ pins one, `-` for an unresolved/absent phase), the optional `runner_up`,
 the screen recorded any), and `notes[]` — the same bodies the evaluator produces on
 the cluster path. Serotype names in these fields are English by default; `gspec typing
 --serovar-lang zh` localizes them with the panel's `serovar_names_zh` table where present
-(unmapped names stay English; the schema and field shape do not change). The TSV/Markdown projection flattens each call to the nine `FILE`,
+(unmapped names stay English; the schema and field shape do not change). The TSV/CSV/Markdown projection flattens each call to the nine `FILE`,
 `SCHEME`, `PHENOTYPE`, `FORMULA`, `GENES`, `CONFIDENCE`, `SCORE`, `RUNNER_UP`, `NOTES`
 columns: `SCHEME` is the scheme declared by the typing document (one row per
 `(FILE, scheme)`; the database itself is the root `db` field and the screen table's

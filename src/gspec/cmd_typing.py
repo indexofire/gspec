@@ -3,9 +3,10 @@
 Lives outside cli.py to keep that module small; cli.py registers it via
 ``register_typing_command``. The second stage of the designation pipeline:
 ``gspec screen -o result.json --db NAME`` detects genes (contig or reads
-mode; a file defaults to JSON, stdout to TSV), then ``gspec typing
-result.json`` resolves NAME from the report and designates (the use-case
-lives in gspec.typing.ops).
+mode; stdout defaults to TSV and an ``--output`` file follows its suffix,
+unknown suffixes defaulting to JSON), then ``gspec typing result.json``
+resolves NAME from the report and designates (the use-case lives in
+gspec.typing.ops).
 The table also arrives on stdin: ``gspec screen 1.fna --db NAME | gspec
 typing`` types the piped output, and the explicit ``-`` marker reads stdin
 even under a terminal (until EOF).
@@ -51,11 +52,19 @@ def _stdin_is_tty() -> bool:
     "--format",
     "-f",
     "output_format",
-    type=click.Choice([OutputFormat.tsv.value, OutputFormat.json.value, OutputFormat.md.value]),
+    type=click.Choice(
+        [
+            OutputFormat.tsv.value,
+            OutputFormat.csv.value,
+            OutputFormat.json.value,
+            OutputFormat.md.value,
+        ]
+    ),
     default=None,
     help=(
-        "Output format: tsv, json, or md. Defaults to tsv on stdout, json when"
-        " --output writes a file."
+        "Output format: tsv, csv, json, or md. Defaults to tsv on stdout;"
+        " with --output the suffix selects .tsv/.csv/.md and unknown suffixes"
+        " default to json."
     ),
 )
 @click.option(
@@ -88,9 +97,9 @@ def _stdin_is_tty() -> bool:
     "-o",
     type=click.Path(path_type=Path),
     help=(
-        "Write the typing results to PATH instead of stdout (truncates;"
-        " defaults to json unless --format is given; stdout then carries no"
-        " data)."
+        "Write the typing results to PATH instead of stdout (truncates; the"
+        " suffix selects .tsv/.csv/.md, otherwise json unless --format is"
+        " given; stdout then carries no data)."
     ),
 )
 @click.pass_context

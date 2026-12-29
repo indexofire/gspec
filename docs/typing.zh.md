@@ -26,8 +26,8 @@ contigs.fa	risk_monitoring	EHEC	-	escV;stx2a;uidA	high	1.0000	EAEC (1.0000)	...
 为其 `(%IDENTITY, %COVERAGE)` 最佳的行（并列时首行获胜——与报告命中原有的逐基因
 折叠一致），再对该 FILE 的基因评估数据库的 `typing.json`。
 
-`gspec screen --format json` 生成的文档（同样也是 `--output` 文件的默认内容）也可以直接
-输入，而且这是**抗原面板**推荐的输入形态。抗原参考序列按设计就高度相似（`fliC` 的 `e,h` 与 `e,n,x`、`fljB` 的 `1,2`
+`gspec screen --format json` 生成的文档（`--output FILE` 以 `.json` 或不可识别后缀结尾时
+也会写出该文档）也可以直接输入，而且这是**抗原面板**推荐的输入形态。抗原参考序列按设计就高度相似（`fliC` 的 `e,h` 与 `e,n,x`、`fljB` 的 `1,2`
 与 `1,2,7`），因此某个族的比对分可能落在文档的 `margin` 之内，而正确的等位是第二名。
 面板的 screen 默认值打开了 `allele_sketch: true`：为每条命中锚定一个与比对无关的分数
 ——该命中基因组窗口的 k-mer 与每个参考**等位**的包含度——JSON 报告以 `sketch_pct` 携带。
@@ -123,12 +123,13 @@ $ gspec screen 1.fna --db eco_dec --quiet | gspec typing --quiet
 多文件 `gspec screen` TSV/CSV 运行会在每个已完成的非空文件（最后一个除外）之后写入
 `# gspec: file-end` 边界注释；单文件运行与 `--compat abricate` 从不写它。`gspec typing`
 逐行解析 stdin，因此该文件的 TSV 判定在边界到达时立即输出，不必等到 EOF（没有边界的
-流仍在 EOF 折叠，与文件输入完全一致）。JSON 与 Markdown 输出是单一文档，在结束时渲染。
+流仍在 EOF 折叠，与文件输入完全一致）。TSV 与 CSV 按文件流式输出；JSON 与 Markdown
+是单一文档，在结束时渲染。
 
-用法：`gspec typing RESULT.tsv [RESULT2.tsv ...] [-D datadir] [-f tsv|json|md] [-o FILE]
+用法：`gspec typing RESULT.tsv [RESULT2.tsv ...] [-D datadir] [-f tsv|csv|json|md] [-o FILE]
 [-l en|zh] [-s NAME ...] [-q]`，或如上经管道输入（`-` 为显式 stdin）。显式 `--format`
-始终优先；否则由目的地决定默认值：stdout 默认 tsv，`--output` 写文件时默认 json。多
-scheme 数据库默认评估所有 scheme；`--scheme NAME`（`-s NAME`，可重复）用于只渲染指定
+始终优先；否则 stdout 默认 tsv，`--output` 文件按后缀选择格式（`.tsv`、`.csv`、`.md`；
+`.json` 或不可识别后缀写 json）。多 scheme 数据库默认评估所有 scheme；`--scheme NAME`（`-s NAME`，可重复）用于只渲染指定
 的 scheme：例如 `gspec typing result.tsv --scheme risk_monitoring` 只输出 `eco_dec` 的
 食品安全监测方案，而 `--scheme gb4789_6 --scheme risk_monitoring` 按数据库声明的顺序
 输出两者（内部仍评估全部 scheme，因此 compose scheme 可以正常解析；未声明的名字以
@@ -144,7 +145,8 @@ scheme 数据库默认评估所有 scheme；`--scheme NAME`（`-s NAME`，可重
 一目了然。对排序抗原面板（`gspec.serotype/2`，如 `sen_sero`），present 指每个
 抗原家族一个代表性胜出等位基因（`o_C2-C3;h1_d__31;h2_1_2__79`，与逐家族备注点名的
 等位基因相同）——而非一个位点交叉命中的上百个兄弟等位基因。
-`json` 输出 `gspec.typing_result/1`（完整分数分解外加同样的逐文件 `genes` 列表；
+`tsv`（stdout 默认）与 `csv`（其逗号拼写）输出同样的九列表；`json` 输出
+`gspec.typing_result/1`（完整分数分解外加同样的逐文件 `genes` 列表；
 `gspec schema typing_result`）；`md` 在标明数据库与来源表的 frontmatter 下渲染同样的
 九列表。类型化错误：`DATABASE` 值混杂为 `DATABASE_MISMATCH`，无数据行的表为
 `TYPING_NO_DATA`（要评估的数据库只能从数据行得知），无 `typing.json` 的数据库为

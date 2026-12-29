@@ -218,6 +218,40 @@ def test_output_file_defaults_to_json_and_explicit_tsv(
     )
 
 
+@pytest.mark.parametrize(
+    ("name", "kind"),
+    [
+        ("out.tsv", "tsv"),
+        ("out.csv", "csv"),
+        ("out.md", "md"),
+        ("out.json", "json"),
+        ("out.unknown", "json"),
+    ],
+)
+def test_output_suffix_selects_format(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str, kind: str
+) -> None:
+    """Given --output PATH without --format, When summarized, Then the file
+    suffix selects TSV/CSV/Markdown and unknown suffixes use the json
+    default."""
+    monkeypatch.chdir(FIXTURES)
+    target = tmp_path / name
+    result = summary(*MULTI, "-o", str(target))
+    assert result.exit_code == 0, result.stderr
+    assert result.stdout == ""
+    written = target.read_text(encoding="utf-8")
+    if kind == "tsv":
+        assert written == (GOLDEN / "summary_multi.tsv").read_text(encoding="utf-8")
+    elif kind == "csv":
+        expected = summary(*MULTI, "--format", "csv")
+        assert expected.exit_code == 0, expected.stderr
+        assert written == expected.stdout
+    elif kind == "md":
+        assert "schema: gspec.summary/1" in written
+    else:
+        assert summary_adapter.validate_json(written).schema_name == "gspec.summary/1"
+
+
 def test_golden_md_render(monkeypatch: pytest.MonkeyPatch) -> None:
     """Given the pinned clock, When the matrix is rendered as MD, Then
     byte-identical to the committed golden."""

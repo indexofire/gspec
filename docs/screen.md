@@ -7,8 +7,9 @@ and complex-database outputs). JSON and Markdown are first-class alternatives (s
 [./outputs.md](./outputs.md)); use `--compat abricate` for strict legacy byte-compatibility
 (see below).
 
-Stdout defaults to the 15-column TSV; `--output` writes JSON unless `--format` selects
-another format. Database setup is covered in [./databases.md](./databases.md); a full
+Stdout defaults to the 15-column TSV; with `--output PATH`, the filename suffix selects the
+format (`.tsv`/`.csv`/`.md`), and `.json` or an unrecognized suffix writes JSON. An explicit
+`--format` always wins. Database setup is covered in [./databases.md](./databases.md); a full
 walk-through lives in [./quickstart.md](./quickstart.md).
 
 ## Options
@@ -39,8 +40,8 @@ targeted usage error pointing at `--db`.
 | `--noheader` | `-n` | flag | off | Suppress the `#FILE ...` header row. |
 | `--nopath` | `-p` | flag | off | Basename the FILE column. |
 | `--debug` | `-v` | flag | off | Verbose stderr diagnostics; echoes the native normalization step and gseek BLAST parameters. |
-| `--format` | `-f` | tsv\|csv\|json\|md | tsv on stdout, json with `--output` | Output format; an explicit choice always wins. Otherwise the destination picks the default: tsv on stdout/terminal (streaming the table per completed file or sample), json when `--output` writes a file (single document); md is the Markdown report. |
-| `--output` | `-o` | path | stdout | Write the report to PATH instead of stdout (truncates any existing file); without `--format` the file defaults to json. Streaming formats flush per file; stdout then carries no data. |
+| `--format` | `-f` | tsv\|csv\|json\|md | tsv on stdout, suffix with `--output` | Output format; an explicit choice always wins. Otherwise stdout/terminal defaults to tsv (streaming the table per completed file or sample); with `--output` the suffix selects `.tsv`/`.csv`/`.md` (unknown suffixes default to json; json is a single document); md is the Markdown report. |
+| `--output` | `-o` | path | stdout | Write the report to PATH instead of stdout (truncates any existing file); without `--format` the suffix selects `.tsv`/`.csv`/`.md` and unknown suffixes default to json. Streaming formats flush per file; stdout then carries no data. |
 | `--aligner` | `-a` | blastn\|minimap2 | input-based | Alignment engine (default: blastn for contig files, minimap2 for `--r1`/`--r2` reads). `--aligner minimap2` routes positional FASTA assemblies through the minimap2 engine (FASTA content required; see [./reads.md](./reads.md)). |
 | `--r1` | `-1` | str | none | *Reads mode.* Reads or assembly FASTA file(s), comma-separated, one per lane. |
 | `--r2` | `-2` | str | none | *Reads mode.* Comma-separated mate FASTQ file(s); must match `--r1` count. |
@@ -237,9 +238,9 @@ When `--db` names a gene database built with a `typing.json` (the bundled `eco_d
 any `gspec db build --typing` build), screening is pure gene detection: the output is the
 frozen 15-column abricate table byte-identically in every format — typed and untyped gene
 databases are indistinguishable on the screen surface. Designations come from the
-two-stage pipeline's second stage: write the table with `--format tsv --output` (or redirect
-stdout, which defaults to TSV), then run
-[`gspec typing`](./typing.md#the-two-stage-designation-workflow) on it — or pipe it
+two-stage pipeline's second stage: write the table with `--output dec.tsv` (the suffix selects
+TSV; `--format tsv --output` is equivalent) or redirect stdout, which defaults to TSV, then
+run [`gspec typing`](./typing.md#the-two-stage-designation-workflow) on it — or pipe it
 straight in, the canonical one-liner:
 
 ```console
@@ -302,8 +303,8 @@ Long batch runs give feedback as they go, and the report can go to a file:
 - **`--output PATH`** (all engines, including reads mode) writes the report to PATH instead of
   stdout: the file opens on the first output byte (truncating any existing file — v1 overwrite
   semantics, never append), every streamed chunk is flushed, and stdout then carries **no
-  data** (stderr diagnostics are unchanged). The file format defaults to json unless
-  `--format` is given; pass `--format tsv` (or csv/md) for the streaming formats.
+  data** (stderr diagnostics are unchanged). Without `--format`, the suffix selects the
+  format (`.tsv`/`.csv`/`.md`); unknown suffixes default to the json document.
 - **Errors mid-batch.** If file *k* fails after files 1..*k-1* streamed, the already-emitted
   output persists — on stdout it is already printed; with `--output` the file keeps the
   header/frontmatter plus files 1..*k-1* — and then the typed `gspec.error/1` envelope prints
@@ -325,9 +326,10 @@ tests/data/contigs/full.fa	contig1	1	79	+	tetA	1-79/79	===============	0/0	100.0
 tests/data/contigs/gap.fa	contig1	1	97	+	sul1	1-94/94	========/======	1/3	100.00	96.91	tinyamr	U12338.4:1-940	sulfonamide-resistant dihydropteroate synthase Sul1	SULFONAMIDE
 ```
 
-`--format tsv` selects the table; without it `--output report.tsv` would hold the single
-`gspec.report/1` JSON document (the file default). The `Processing:`/`Found` lines are stderr;
-stdout is empty and `report.tsv` holds exactly the bytes the same tsv run would print.
+The `.tsv` suffix selects the table (`--format tsv` is equivalent); a `.json` or unrecognized
+suffix writes the single `gspec.report/1` JSON document (the fallback default). The
+`Processing:`/`Found` lines are stderr; stdout is empty and `report.tsv` holds exactly the
+bytes the same tsv run would print.
 
 ### `--debug`
 

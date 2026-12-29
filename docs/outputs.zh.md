@@ -5,14 +5,16 @@
 阅读本页即可消费。产生这些输出的命令另见 [screen.md](./screen.md)、
 [reads.md](./reads.md) 和 [summary.md](./summary.md)。
 
-各分析命令（`screen`、`typing`、`summary`）的输出格式默认值统一：stdout/终端默认 TSV，
-`--output PATH` 写文件默认 JSON，显式 `--format` 始终优先。MCP 工具默认 JSON。
+各分析命令（`screen`、`typing`、`summary`）的输出格式默认值统一：stdout/终端默认 TSV；
+使用 `--output PATH` 时文件名后缀选择格式（`.tsv`、`.csv`、`.md`，`.markdown` 也映射为
+Markdown），`.json` 或任何不可识别后缀写 JSON。显式 `--format` 始终优先。MCP 工具默认 JSON。
 
 ## stdout 与 stderr
 
 - **stdout 只承载数据**：TSV/CSV 表、JSON 文档、Markdown 报告，或 `gspec db fetch`
   与 `gspec db install` 打印的单行回执。使用 `--output PATH`（`screen`、`typing`、
-  `summary`）时数据改写入该文件，stdout 保持为空；未指定 `--format` 时文件默认 JSON。
+  `summary`）时数据改写入该文件，stdout 保持为空；未指定 `--format` 时由后缀选择格式
+  （`.tsv`/`.csv`/`.md`），`.json` 或不可识别后缀写 JSON。
 - **stderr 承载诊断**：筛查期间的 `Processing: <file>` 等进度行、抓取进度、警告。
   `--quiet` 静默 stderr；绝不触碰 stdout。
 - 输出是确定性的：稳定的排序、固定的工具参数、数据载荷内没有墙钟时间戳（只有
@@ -124,8 +126,8 @@ non-DEC。零命中文件不产生筛查行，因此不会出现在判定输出�
 
 ## JSON
 
-各筛查入口在 `--format json`、`--output` 写文件（文件默认）以及默认 JSON 的 MCP 工具中
-输出带版本号的 JSON 文档。每个文档以 `schema` 字段
+各筛查入口在 `--format json`、`--output` 指向 `.json` 或不可识别后缀文件，以及默认 JSON
+的 MCP 工具中输出带版本号的 JSON 文档。每个文档以 `schema` 字段
 开头，声明其契约。字段名是 snake_case，单位显式（`identity_pct`、`coverage_pct`、
 `breadth_pct`）。数值命中字段四舍五入到两位小数，与 TSV 显示一致。
 
@@ -294,7 +296,7 @@ scheme（保持声明顺序）；未声明的名字以 `TYPING_UNKNOWN_SCHEME` �
 —— 与评估器在基因簇路径上产出的结构相同。这些字段中的血清型名默认是英文；
 `gspec typing --serovar-lang zh` 按面板的 `serovar_names_zh` 表将它们本地化（未收录名称
 保持英文；schema 与字段结构不变）。
-TSV/Markdown 投影把每条判定压平为 `FILE`、`SCHEME`、`PHENOTYPE`、`FORMULA`、`GENES`、
+TSV/CSV/Markdown 投影把每条判定压平为 `FILE`、`SCHEME`、`PHENOTYPE`、`FORMULA`、`GENES`、
 `CONFIDENCE`、`SCORE`、`RUNNER_UP`、`NOTES` 九列：`SCHEME` 是 typing 文档声明的
 scheme 名（每个 `(FILE, scheme)` 一行；数据库本身是根部的 `db` 字段与筛查表的
 `DATABASE` 列），`FORMULA` 在没有抗原式的 scheme 上渲染 `-`；歧义判定的表型渲染 `-`、

@@ -218,9 +218,9 @@ def _reject_mash_flags(ctx: click.Context, mode: str) -> None:
     "output_format",
     type=EnumChoice(OutputFormat),
     help=(
-        "Output format. Defaults by destination: tsv on stdout (streamed"
-        " per completed file or sample), json when --output writes a file"
-        " (single document). Explicit tsv/csv/json/md always wins."
+        "Output format. Defaults: tsv on stdout (streamed per completed file"
+        " or sample); with --output the suffix selects .tsv/.csv/.md and"
+        " unknown suffixes default to json. Explicit tsv/csv/json/md wins."
     ),
 )
 @click.option(
@@ -238,9 +238,9 @@ def _reject_mash_flags(ctx: click.Context, mode: str) -> None:
     "-o",
     type=click.Path(path_type=Path),
     help=(
-        "Write the report to PATH instead of stdout (truncates; defaults to"
-        " json unless --format is given; streaming formats flush per file;"
-        " stdout then carries no data)."
+        "Write the report to PATH instead of stdout (truncates; the suffix"
+        " selects .tsv/.csv/.md, otherwise json unless --format is given;"
+        " streaming formats flush per file; stdout then carries no data)."
     ),
 )
 @click.option(

@@ -115,7 +115,11 @@ TOOLS: list[dict[str, object]] = [
         dict(
             table=_STR,
             datadir=_STR,
-            format={"type": "string", "enum": ["json", "tsv", "md"], "default": "json"},
+            format={
+                "type": "string",
+                "enum": ["json", "tsv", "csv", "md"],
+                "default": "json",
+            },
             serovar_lang={"type": "string", "enum": ["en", "zh"], "default": "en"},
             schemes={"type": "array", "items": {"type": "string"}},
         ),

@@ -171,6 +171,31 @@ def test_piped_boundary_flushes_first_file_before_second_arrives(typed_db: Path)
     assert output == buffered
 
 
+def test_piped_csv_output_uses_comma_streaming_rows(typed_db: Path) -> None:
+    """Given a piped TSV table with --format csv, When typed, Then the
+    streamed output is the comma spelling of the nine-column report."""
+    text = (
+        HEADER
+        + "\n"
+        + data_row("a.fa", "marker_a")
+        + "\n"
+        + STREAM_BOUNDARY_LINE
+        + data_row("b.fa", "marker_b")
+        + "\n"
+    )
+    result = runner.invoke(
+        app,
+        ["typing", "--datadir", str(typed_db), "--format", "csv", "--quiet"],
+        input=text,
+    )
+    assert result.exit_code == 0, result.stderr
+    assert result.stdout.startswith(
+        "FILE,SCHEME,PHENOTYPE,FORMULA,GENES,CONFIDENCE,SCORE,RUNNER_UP,NOTES\n"
+    )
+    assert "a.fa," in result.stdout and "b.fa," in result.stdout
+    assert "\t" not in result.stdout
+
+
 def test_piped_invalid_utf8_is_typed_stdin_error(typed_db: Path) -> None:
     """Given stdin bytes that are not UTF-8, When typed incrementally, Then
     the SCREEN_TABLE_MALFORMED envelope names `-` like the buffered reader."""

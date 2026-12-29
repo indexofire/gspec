@@ -146,12 +146,12 @@ yours:
 
 ```bash
 cp tests/data/typing/dec_s3_stx2a_escV_aggR_uidA.fasta /tmp/gspec-quickstart/sample.fna
-gspec screen /tmp/gspec-quickstart/sample.fna -d eco_dec -f tsv -o /tmp/gspec-quickstart/result.tsv -p -q
+gspec screen /tmp/gspec-quickstart/sample.fna -d eco_dec -o /tmp/gspec-quickstart/result.tsv -p -q
 gspec typing /tmp/gspec-quickstart/result.tsv -q
 ```
 
-(`-f tsv` selects the table because `--output` files default to JSON; stdout defaults to
-TSV.)
+(`-o result.tsv` selects the table by suffix; `.json` or an unrecognized suffix writes
+JSON. Stdout defaults to TSV.)
 
 ```console
 FILE	SCHEME	PHENOTYPE	FORMULA	GENES	CONFIDENCE	SCORE	RUNNER_UP	NOTES

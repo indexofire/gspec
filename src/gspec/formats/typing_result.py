@@ -125,16 +125,16 @@ def typing_row(
     )
 
 
-def typing_tsv_preamble() -> str:
-    """The header chunk of the typing TSV."""
-    return delimited_line(COLUMNS, as_csv=False)
+def typing_tsv_preamble(*, as_csv: bool = False) -> str:
+    """The header chunk of the typing TSV (or CSV)."""
+    return delimited_line(COLUMNS, as_csv=as_csv)
 
 
-def typing_file_chunk(result: TypingFileResult, *, tty: bool = False) -> str:
+def typing_file_chunk(result: TypingFileResult, *, tty: bool = False, as_csv: bool = False) -> str:
     """One FILE's chunk: a row per scheme in declaration order — the
     streaming unit the use-case emits per typed file."""
     return "".join(
-        delimited_line(typing_row(result, scheme, call, tty=tty), as_csv=False)
+        delimited_line(typing_row(result, scheme, call, tty=tty), as_csv=as_csv)
         for scheme, call in result.phenotypes.items()
     )
 

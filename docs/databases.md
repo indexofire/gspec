@@ -109,8 +109,9 @@ are reindexed. For a repair-only pass that never fetches, use `gspec db setup --
 cluster databases, and TYPING says how the optional designation works, if the
 database carries a `typing.json`:
 
-- `command` — a gene database: screen to a report file (JSON by default; add `--format tsv`
-  for a table), then run `gspec typing RESULT.json`.
+- `command` — a gene database: screen to a report file (`-o result.json` for JSON,
+  `-o result.tsv` for a table; unknown suffixes default to JSON), then run
+  `gspec typing RESULT.json`.
 - `integrated` — a cluster database: the phenotype is evaluated by `gspec screen`
   itself. `gspec typing` can reformat cluster JSON (`cluster/2` or `locus_map/1`)
   but does not re-evaluate it; cluster TSV is not re-typable.
@@ -1755,8 +1756,8 @@ unique); `gspec.typing/3` adds the optional k-mer/resolved-set extensions. `--ty
 also works on GENE (FASTA) builds; gene references are checked against the FASTA
 records. A typed gene db screens exactly like an untyped one (pure gene detection); its
 designations come from the two-stage pipeline — `gspec screen -o result.json` writes the
-report (the `--output` default; add `--format tsv` for a table), and `gspec typing
-result.json` renders one call per scheme as
+report (`.json` or unknown suffixes write JSON; `-o result.tsv` selects a table), and
+`gspec typing result.json` renders one call per scheme as
 `gspec.typing_result/1` ([typing.md](./typing.md#the-two-stage-designation-workflow)).
 
 Stage-2 primitives (all optional and additive; full detail in `gspec schema typing`)

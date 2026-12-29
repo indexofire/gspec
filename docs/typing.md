@@ -31,9 +31,9 @@ rows' shared `DATABASE` column, folds every `(FILE, GENE)` to its best row by
 `(%IDENTITY, %COVERAGE)` (first row wins ties — the same per-gene fold the report hits
 got), and evaluates the database's `typing.json` over each FILE's genes.
 
-A `gspec screen --format json` document (also the default content of a `--output` file) is
-accepted as input as well, and it is the input to use for **antigen panels**. Antigen
-references are near-identical by design
+A `gspec screen --format json` document (also what `--output FILE` writes when FILE ends in
+`.json` or an unrecognized suffix) is accepted as input as well, and it is the input to use
+for **antigen panels**. Antigen references are near-identical by design
 (`fliC` `e,h` against `e,n,x`, `fljB` `1,2` against `1,2,7`), so a family's alignment
 scores can sit inside the document's `margin` with the right allele second. The panel's
 screen defaults set `allele_sketch: true`, which anchors an alignment-free score on every
@@ -149,13 +149,14 @@ A multi-file `gspec screen` TSV/CSV run marks each completed non-empty file (exc
 with a `# gspec: file-end` boundary comment; single-file runs and `--compat abricate` never
 write it. Typing parses stdin line by line, so each file's TSV result is emitted as soon as
 its boundary arrives instead of waiting for EOF (a stream without boundaries still folds at
-EOF, identically to a file). JSON and Markdown outputs are single documents rendered at the
-end.
+EOF, identically to a file). TSV and CSV outputs stream per file; JSON and Markdown are
+single documents rendered at the end.
 
-Usage: `gspec typing RESULT.tsv [RESULT2.tsv ...] [-D datadir] [-f tsv|json|md] [-o FILE]
+Usage: `gspec typing RESULT.tsv [RESULT2.tsv ...] [-D datadir] [-f tsv|csv|json|md] [-o FILE]
 [-l en|zh] [-s NAME ...] [-q]`, or piped as above (`-` for explicit stdin). Explicit
-`--format` always wins; otherwise the destination picks the default: tsv on stdout, json
-when `--output` writes a file. A multi-scheme database evaluates every scheme unless
+`--format` always wins; otherwise stdout defaults to tsv and an `--output` file selects its
+format by suffix (`.tsv`, `.csv`, `.md`; `.json` or an unrecognized suffix writes json).
+A multi-scheme database evaluates every scheme unless
 `--scheme NAME` (`-s NAME`, repeatable) selects the one(s) to render: for example
 `gspec typing result.tsv --scheme risk_monitoring` emits only `eco_dec`'s food-safety
 scheme, while `--scheme gb4789_6 --scheme risk_monitoring` emits both in the database's
@@ -171,10 +172,10 @@ list on each of the FILE's scheme rows — the hits that drove the call, in the 
 ranked antigen panel (`gspec.serotype/2`, e.g. `sen_sero`) that means one
 representative winning allele per antigen family (`o_C2-C3;h1_d__31;h2_1_2__79`), the
 same allele the per-family note names — not the hundred-plus sibling alleles a locus
-cross-hits. `json` emits
-`gspec.typing_result/1` (full score breakdowns plus the same per-file `genes` list;
-`gspec schema typing_result`); `md` renders
-the same nine columns under a frontmatter naming the db and source tables. Typed errors:
+cross-hits. `tsv` (the stdout default) and `csv` (its comma spelling) emit the same
+nine-column table; `json` emits `gspec.typing_result/1` (full score breakdowns plus the
+same per-file `genes` list; `gspec schema typing_result`); `md` renders the same nine
+columns under a frontmatter naming the db and source tables. Typed errors:
 mixed `DATABASE` values are `DATABASE_MISMATCH`, a table with no data rows `TYPING_NO_DATA`
 (the database is only knowable from rows), a database without a `typing.json`
 `TYPING_NO_SCHEME`, an undeclared `--scheme` name `TYPING_UNKNOWN_SCHEME`, and a cluster

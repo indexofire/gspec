@@ -2,8 +2,9 @@
 
 The positional all-FASTQ wildcard default on stdout is tsv so a terminal sees
 each sample's rows the moment its screening completes; a --output file
-defaults to json (explicit --format tsv keeps the streaming table). Chunk
-concatenation is byte-identical to the buffered
+follows the output suffix, unknown suffixes defaulting to json (explicit
+--format tsv keeps the streaming table). Chunk concatenation is
+byte-identical to the buffered
 ``format_reads_tsv`` render (the reads_md_preamble/chunk precedent).
 """
 

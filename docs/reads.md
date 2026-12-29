@@ -4,8 +4,9 @@
 database with minimap2 and calls gene presence from alignment breadth. abricate cannot screen
 reads at all; this mode is a gspec extension — its presence threshold (`--min-breadth`)
 differs from the contig pipeline's identity/coverage floors, while the output-format defaults
-match the rest of gspec: TSV on stdout/terminal, JSON when `--output` writes a file, and an
-explicit `--format` always wins.
+match the rest of gspec: TSV on stdout/terminal; with `--output PATH`, the suffix selects the
+format (`.tsv`/`.csv`/`.md`) and `.json` or an unrecognized suffix writes JSON; an explicit
+`--format` always wins.
 
 Requires no BLAST indexing: minimap2 indexes the db `sequences` FASTA in memory. Databases:
 [./databases.md](./databases.md). Contig mode: [./screen.md](./screen.md).
@@ -104,18 +105,19 @@ Output streams per completed sample, head-of-line in sample order under `--jobs`
   gene rows land the moment that sample's screening completes (one row per gene, sample key
   in the first column; a gene-less sample contributes none). `--format csv` is the comma
   spelling of the same table. The single-sample `--r1`/`--r2` and `--aligner minimap2` paths
-  use the same stdout default; pass `--format json` for the single agent document, or rely
-  on the file default when writing `--output PATH`.
+  use the same stdout default; pass `--format json` for the single agent document, or write
+  an `--output PATH` whose suffix selects the format (`.json` or unrecognized gives JSON).
 - **md** leads with a STATIC frontmatter (schema, tool, `created_at`, db, thresholds — no
   run totals on this path; they live in the JSON document), then one `## <sample>` section
   the moment that sample's screening completes.
-- **json** (the `--output` file default; explicit on stdout) stays a single document
-  written once at the end — the same rule as the contig path's json.
-- `--output PATH` defaults to json (pass `--format tsv`/`csv`/`md` to select a streaming
-  format); streaming chunks are written incrementally (each chunk flushed; stdout then
-  carries no data). If sample *k* fails mid-batch, samples 1..*k-1* persist in the file —
-  the json variant renders nothing at all, since its single document only exists at the
-  end.
+- **json** (the fallback `--output` format for `.json` or unrecognized suffixes; explicit on
+  stdout) stays a single document written once at the end — the same rule as the contig
+  path's json.
+- `--output PATH` selects format by suffix (`.tsv`/`.csv`/`.md` stream; `.json` or unknown
+  writes the json document; an explicit `--format` wins); streaming chunks are written
+  incrementally (each chunk flushed; stdout then carries no data). If sample *k* fails
+  mid-batch, samples 1..*k-1* persist in the file — the json variant renders nothing at all,
+  since its single document only exists at the end.
 
 On an interactive terminal (stderr is a TTY, no `--quiet`) the batch shows a rich progress
 bar on **stderr** — spinner, the current sample's name, bar, M/N count, percent, elapsed
@@ -153,8 +155,8 @@ to the wildcard path only.
 | `--jobs` | int | `1` | Wildcard path only: screen N samples concurrently (`--r1`/`--r2` rejects it). Output order is always sample order. |
 | `--quiet` | flag | off | Silence stderr diagnostics (including the assembly-FASTA note). |
 | `--debug` | flag | off | Verbose stderr diagnostics; echoes gseek minimap2 parameters (preset, cs, pairing). |
-| `--format` | tsv\|csv\|json\|md | tsv on stdout, json with `--output` | Output format; an explicit choice wins. Stdout defaults to the streaming tsv table (csv = comma spelling) on every reads path; `--format json` is the agent's single `gspec.reads/1`(+`/2`) document, `--format md` the Markdown form; a `--output` file defaults to json. |
-| `--output` | path | stdout | Write the report to PATH instead of stdout (truncates any existing file); without `--format` the file is the json document, while an explicit tsv/csv/md streams per completed file or sample. |
+| `--format` | tsv\|csv\|json\|md | tsv on stdout, suffix with `--output` | Output format; an explicit choice wins. Stdout defaults to the streaming tsv table (csv = comma spelling) on every reads path; `--format json` is the agent's single `gspec.reads/1`(+`/2`) document, `--format md` the Markdown form; with `--output` the suffix selects `.tsv`/`.csv`/`.md`, and unknown suffixes default to json. |
+| `--output` | path | stdout | Write the report to PATH instead of stdout (truncates any existing file); without `--format` the suffix selects `.tsv`/`.csv`/`.md` (unknown suffixes default to the json document), while tsv/csv/md streams per completed file or sample. |
 
 `--minid` and `--mincov` do NOT apply to reads mode. Without depth gating, presence is decided by breadth (and the optional identity/MAPQ/database floors); `--min-depth` and `--min-relative-depth` add the abundance gate. Database-side defaults can fill `--min-identity`, `--min-mapq`, `--min-depth`, and the relative-depth controls (see [databases.md](./databases.md#screenjson)).
 
@@ -212,7 +214,8 @@ reads/2's `IDENTITY%` when a scheme's identity floors matter. See
 [Typing schemes](./typing.md#the-two-stage-designation-workflow).
 
 The stdout default is the streaming **tsv** table (`--format csv` is its comma spelling; a
-`--output` file defaults to JSON unless `--format tsv` is given):
+`.tsv` output suffix writes the same table, while `.json` or an unrecognized suffix writes
+JSON):
 
 ```console
 $ gspec screen --r1 tetx_full.fq --db tinyreads
@@ -622,8 +625,8 @@ $ gspec screen --r1 suly_partial.fq --db tinyreads --min-breadth 50 --format jso
 
 ### The default table
 
-The stdout default run IS the table (`--format csv` is the comma spelling; a `--output` file
-defaults to JSON unless `--format tsv` is given):
+The stdout default run IS the table (`--format csv` is the comma spelling; a `.tsv` output
+suffix writes the same table, while `.json` or an unrecognized suffix writes JSON):
 
 ```console
 $ gspec screen --r1 tetx_full.fq --db tinyreads

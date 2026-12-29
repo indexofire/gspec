@@ -322,10 +322,22 @@ def test_output_json_writes_single_document(datadir: Path, tmp_path: Path) -> No
     assert document["params"]["db"] == "tinyamr"
 
 
-def test_output_defaults_to_json_document(datadir: Path, tmp_path: Path) -> None:
-    """Given --output without --format, When screened, Then the destination
-    picks the json default (tsv stays the stdout default)."""
-    out_path = tmp_path / "out.tsv"
+@pytest.mark.parametrize(
+    ("name", "kind"),
+    [
+        ("out.tsv", "tsv"),
+        ("out.TSV", "tsv"),
+        ("out.csv", "csv"),
+        ("out.md", "md"),
+        ("out.json", "json"),
+        ("out.unknown", "json"),
+    ],
+)
+def test_output_suffix_selects_format(datadir: Path, tmp_path: Path, name: str, kind: str) -> None:
+    """Given --output PATH without --format, When screened, Then a .tsv /
+    .csv / .md suffix selects that format and .json/unknown suffixes use the
+    json default; stdout stays empty."""
+    out_path = tmp_path / name
     result = runner.invoke(
         app,
         [
@@ -342,6 +354,38 @@ def test_output_defaults_to_json_document(datadir: Path, tmp_path: Path) -> None
     )
     assert result.exit_code == 0, result.stderr
     assert result.stdout == ""
+    written = out_path.read_text(encoding="utf-8")
+    if kind == "tsv":
+        assert written.startswith("#FILE\tSEQUENCE\t")
+    elif kind == "csv":
+        assert written.startswith("#FILE,SEQUENCE,")
+    elif kind == "md":
+        assert written.startswith("---\nschema: gspec.report/1\n")
+    else:
+        assert json.loads(written)["schema"] == "gspec.report/1"
+
+
+def test_explicit_format_overrides_output_suffix(datadir: Path, tmp_path: Path) -> None:
+    """Given --format json with a .tsv --output path, When screened, Then the
+    explicit format wins over the suffix."""
+    out_path = tmp_path / "out.tsv"
+    result = runner.invoke(
+        app,
+        [
+            "screen",
+            str(CONTIGS / "full.fa"),
+            "--db",
+            "tinyamr",
+            "--datadir",
+            str(datadir),
+            "--quiet",
+            "--format",
+            "json",
+            "--output",
+            str(out_path),
+        ],
+    )
+    assert result.exit_code == 0, result.stderr
     assert json.loads(out_path.read_text(encoding="utf-8"))["schema"] == "gspec.report/1"
 
 

@@ -89,8 +89,8 @@ reads 模式。原因见 `./screen.zh.md#cluster-input`。
 
 基因数据库上的判定是两阶段的：先用 typed 数据库筛查，再把报告读回来。内置的
 `eco_dec` 面板携带双方案 DEC 判定：`gspec screen -d eco_dec sample.fna -o
-result.json`，然后 `gspec typing result.json`（stdout 默认 TSV，`--output` 文件默认
-JSON；要表格加 `--format tsv`）——或者直接用管道把一步送进另一步。基因簇数据库是
+result.json`，然后 `gspec typing result.json`（stdout 默认 TSV；`--output result.tsv`
+按后缀选择 TSV，`.json` 或不可识别后缀写 JSON）——或者直接用管道把一步送进另一步。基因簇数据库是
 例外：其判定集成在筛查本身（`PHENOTYPE` 列）。细节：`./typing.md`。
 
 ## `gspec summary` 与 `gspec typing` 功能重复吗？
@@ -113,8 +113,9 @@ JSON；要表格加 `--format tsv`）——或者直接用管道把一步送进�
 
 ## reads 模式输出什么格式？
 
-stdout/终端默认 TSV；`--output` 文件默认 JSON，MCP 工具返回 JSON，显式 `--format`
-始终优先。reads 结果是逐基因的广度/深度行，流式表格把样本名放在第一列 `#SAMPLE`；
+stdout/终端默认 TSV；`--output` 按后缀选择格式（`.tsv`/`.csv`/`.md`，`.json` 或不可识别
+后缀写 JSON），MCP 工具返回 JSON，显式 `--format` 始终优先。reads 结果是逐基因的
+广度/深度行，流式表格把样本名放在第一列 `#SAMPLE`；
 `--format json`（或 `md`）则给出版本化的 `gspec.reads/1` 文档：
 
 ```console

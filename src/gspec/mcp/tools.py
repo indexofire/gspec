@@ -325,8 +325,8 @@ def _tool_summary(arguments: dict[str, Any]) -> str:
 def _tool_typing(arguments: dict[str, Any]) -> str:
     table = _required_string(arguments, "table")
     output_format = _string(arguments, "format", "json")
-    if output_format not in ("json", "tsv", "md"):
-        usage_fail(f"format must be one of json, tsv, md: got {output_format}")
+    if output_format not in ("json", "tsv", "csv", "md"):
+        usage_fail(f"format must be one of json, tsv, csv, md: got {output_format}")
     serovar_lang = _string(arguments, "serovar_lang", "en")
     if serovar_lang not in ("en", "zh"):
         usage_fail(f"serovar_lang must be en or zh: got {serovar_lang!r}")

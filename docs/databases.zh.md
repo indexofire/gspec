@@ -101,8 +101,8 @@ $ for name in $(gspec db list -n); do gspec db setup -d "$name"; done
 （`gspec screen`）；KIND 区分 gene / cluster 数据库，TYPING 说明可选的判定方式
 （数据库携带 `typing.json` 时）：
 
-- `command` —— 基因数据库：先筛查出报告文件（默认 JSON；要表格加 `--format tsv`），
-  再运行 `gspec typing RESULT.json`。
+- `command` —— 基因数据库：先筛查出报告文件（`-o result.json` 写 JSON，`-o result.tsv`
+  写表格；不可识别后缀默认 JSON），再运行 `gspec typing RESULT.json`。
 - `integrated` —— 基因簇数据库：表型判定集成在 `gspec screen` 本身。
   `gspec typing` 可以重新格式化 cluster JSON（`cluster/2` 或 `locus_map/1`），
   但不会重新判定；cluster TSV 不能重新分型。
@@ -1557,8 +1557,8 @@ cluster 构建不会在数据库目录里写 minimap2 target 索引；gseek 在�
 唯一）；`gspec.typing/3` 增加可选的 k-mer/解析集合扩展。`--typing` 也可用于基因（FASTA）
 构建；基因引用对照 FASTA 记录校验。typed 基因数据库的筛查输出与 untyped 完全相同
 （纯基因检测）；其判定来自两阶段流水线 —— `gspec screen -o result.json` 写出报告
-（`--output` 默认格式；要表格加 `--format tsv`），`gspec typing result.json` 按 scheme
-渲染判定，输出 `gspec.typing_result/1`
+（`.json` 或不可识别后缀写 JSON；`-o result.tsv` 选择表格），`gspec typing result.json`
+按 scheme 渲染判定，输出 `gspec.typing_result/1`
 （见[分型方案](./typing.zh.md#two-stage-workflow)）。
 
 第二阶段原语（全部可选、纯附加；完整定义见 `gspec schema typing`）新增六个规则/scheme 原语：`exact_set` 规则（Doumith/志贺氏菌式标记表 —— 所有

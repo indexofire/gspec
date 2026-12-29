@@ -101,8 +101,8 @@ reads first, then screen the assembly; gene databases keep their reads mode. Rat
 Designation is two-stage on gene databases: screen with a typed database, then read
 the report back. The bundled `eco_dec` panel carries the dual-scheme DEC designation:
 `gspec screen -d eco_dec sample.fna -o result.json`, then `gspec typing result.json`
-(stdout defaults to TSV, `--output` files default to JSON; add `--format tsv` for a
-table) — or pipe one straight into the other. Cluster databases are the exception: their
+(stdout defaults to TSV; `--output result.tsv` selects TSV by suffix, and `.json` or an
+unrecognized suffix writes JSON) — or pipe one straight into the other. Cluster databases are the exception: their
 designation is integrated into the screen itself (the `PHENOTYPE` column). Details:
 `./typing.md`.
 
@@ -129,8 +129,9 @@ huge file, `--threads` does.
 
 ## What format does reads mode output?
 
-TSV by default on stdout/terminal; `--output` files default to JSON, MCP tools return
-JSON, and an explicit `--format` always wins. Reads results are per-gene breadth/depth
+TSV by default on stdout/terminal; `--output` selects the format by suffix (`.tsv`/`.csv`/
+`.md`, with `.json` or an unrecognized suffix writing JSON), MCP tools return JSON, and an
+explicit `--format` always wins. Reads results are per-gene breadth/depth
 rows, so the streaming table puts the sample key in the first `#SAMPLE` column;
 `--format json` (or `md`) gives the versioned `gspec.reads/1` document instead:
 

@@ -212,8 +212,8 @@ $ gspec db list --json
    sampleB.tsv	0	.
    ```
 
-   重定向得到 stdout 默认的 TSV；`--output FILE` 默认写 JSON（需要表格文件时加
-   `--format tsv`）；MCP 工具默认 JSON。
+   重定向得到 stdout 默认的 TSV；`--output FILE` 按后缀选择格式（`.tsv`、`.csv`、
+   `.md`；`.json` 或不可识别后缀写 JSON）；MCP 工具默认 JSON。
 
 筛查选项：`./screen.md`。汇总语义：`./summary.md`。
 

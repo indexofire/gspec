@@ -2,9 +2,10 @@
 
 Stage 2 of the two-stage pipeline (rightsholder design): ``gspec screen
 -o result.json --db NAME`` detects genes (contig mode, or reads mode's
-``#SAMPLE``/``BREADTH%`` table; a file defaults to JSON, stdout to TSV);
-this use-case reads the report(s), resolves
-NAME from the DATABASE column under --datadir (the default resolution —
+``#SAMPLE``/``BREADTH%`` table; stdout defaults to TSV and an ``--output``
+file follows its suffix, unknown suffixes defaulting to JSON); this use-case
+reads the report(s), resolves NAME from the DATABASE column under --datadir
+(the default resolution —
 bundled databases still materialize on first use), loads the database's
 typing.json, and runs the shared gene-path engine
 (:func:`gspec.typing.gene.evaluate_gene_calls`) over each FILE's folded
@@ -226,11 +227,12 @@ class _StreamTyping:
         for entry in folded.files:
             result = restrict_result(self._evaluate(entry), self.selected_schemes)
             self.results.append(result)
-            if self.output_format is OutputFormat.tsv:
+            if self.output_format in (OutputFormat.tsv, OutputFormat.csv):
+                as_csv = self.output_format is OutputFormat.csv
                 if not self.header_written:
-                    self.sink(typing_tsv_preamble())
+                    self.sink(typing_tsv_preamble(as_csv=as_csv))
                     self.header_written = True
-                self.sink(typing_file_chunk(result, tty=self.use_tty))
+                self.sink(typing_file_chunk(result, tty=self.use_tty and not as_csv, as_csv=as_csv))
 
     def finish(self) -> str:
         if self.database_name is None:
@@ -317,9 +319,10 @@ def run_typing(
         elif output_format is OutputFormat.md:
             sink(render_typing_md(source, db_name, results, now=now))
         else:
-            sink(typing_tsv_preamble())
+            as_csv = output_format is OutputFormat.csv
+            sink(typing_tsv_preamble(as_csv=as_csv))
             for result in results:
-                sink(typing_file_chunk(result, tty=use_tty))
+                sink(typing_file_chunk(result, tty=use_tty and not as_csv, as_csv=as_csv))
         return sink.text()
 
     cluster_input = read_cluster_typing_input(paths, stdin_text)
