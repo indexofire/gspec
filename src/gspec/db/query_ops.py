@@ -17,6 +17,9 @@ from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+from rich import box
+from rich.table import Table
+from rich.text import Text
 
 from gspec import paths
 from gspec.composite.models import DOCUMENT_FILENAME
@@ -240,3 +243,25 @@ def outdated_tsv_lines(entries: Iterable[DbOutdatedEntry]) -> list[str]:
         for entry in entries
     )
     return lines
+
+
+def outdated_table(entries: Iterable[DbOutdatedEntry]) -> Table:
+    """Rich rendering of the staleness report for interactive terminals.
+
+    Same rows and values as the TSV (NAME/FETCHED_AT/AGE_DAYS/STATUS), with
+    the same SQUARE box as ``db_list_table``. The command prints it only on a
+    TTY, keeping pipes, redirects, and MCP on the byte-stable TSV.
+    """
+    table = Table(title="Database freshness", box=box.SQUARE)
+    table.add_column("Name", style="cyan", no_wrap=True)
+    table.add_column("Fetched at", no_wrap=True)
+    table.add_column("Age (days)", justify="right", no_wrap=True)
+    table.add_column("Status", no_wrap=True)
+    for entry in entries:
+        table.add_row(
+            entry.db,
+            entry.fetched_at,
+            f"{entry.age_days:.2f}",
+            Text(entry.status, style="green" if entry.status == "ok" else "yellow"),
+        )
+    return table

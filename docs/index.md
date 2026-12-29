@@ -15,7 +15,7 @@ first-class JSON and Markdown outputs with versioned schemas.
 | [Screening contigs](./screen.md) | `gspec screen` on FASTA/GBK/EMBL inputs: thresholds, filters, formats |
 | [Screening reads](./reads.md) | FASTQ and assembly FASTA through minimap2: `--r1`/`--r2`, presets, breadth-based presence, two-stage survey |
 | [Summary](./summary.md) | `gspec summary`: gene presence/absence matrix across report tables |
-| [Databases](./databases.md) | The database catalog, `gspec db fetch/list/install`, datadirs, native `gspec/v1` format, cluster databases (GBK/GFF, typing.json, kaptive) |
+| [Databases](./databases.md) | The database catalog, `gspec db fetch/list`, datadirs, native `gspec/v1` format, cluster databases (GBK/GFF, typing.json, kaptive) |
 | [Data directory](./datadir.md) | Datadir resolution (`db path`), database anatomy, sharing across envs, conda/Docker guidance, security/reproducibility |
 | [Custom databases](./custom-db.md) | `gspec db build` walkthrough: any FASTA to a screenable database, worked examples |
 | [Typing schemes](./typing.md) | The two-stage designation pipeline (`gspec screen` then `gspec typing`) and `gspec.typing/2`: rule/scheme primitives, the six-scheme cookbook (Doumith, ShigaTyper, meningotype, VP O/K, cholerae, DEC), allele probe tricks, calibration |
@@ -38,7 +38,6 @@ first-class JSON and Markdown outputs with versioned schemas.
 | `gspec db path` | Print the resolved datadir (no creation) | [Data directory](./datadir.md) |
 | `gspec db search` | Search records.jsonl across installed databases | [Databases](./databases.md) |
 | `gspec db outdated` | Report installed database ages and available updates | [Databases](./databases.md) |
-| `gspec db install` | **Deprecated.** Low-level SHA256-verified local-file copy; use `db fetch` / `db build` | [Databases](./databases.md) |
 | `gspec db build` | Build a database from a gene FASTA, or from GBK/GFF loci as a cluster database (optionally with a `--typing` phenotype spec) | [Custom databases](./custom-db.md) |
 | `gspec db setup` | Bootstrap/index databases (`-a` all, `-d NAME` one; named providers fetch when missing) | [Data directory](./datadir.md) |
 | `gspec db rename` | Rename an installed database (gene, cluster or composite) | [Databases](./databases.md) |

@@ -906,8 +906,9 @@ O5 **不在**参考集中，O5 菌株（PAO1）与 O2 以 99.8% 的一致性交�
 
 ## 检查数据库新鲜度
 
-`gspec db outdated` 报告每个已安装数据库相对于过期阈值的年龄。对装满的数据
-目录（输出裁剪到四十四行中的三行）：
+`gspec db outdated` 报告每个已安装数据库相对于过期阈值的年龄。在交互式终端上它和
+`gspec db list` 一样渲染带线框的表格；管道/重定向输出保持下面的逐字节稳定 TSV（MCP
+返回值也是同一份 TSV）。对装满的数据目录（输出裁剪到四十四行中的三行）：
 ```console
 $ gspec db outdated --days 30
 NAME	FETCHED_AT	AGE_DAYS	STATUS
@@ -1114,36 +1115,6 @@ $ gspec db fetch -d card --datadir /tmp/opencode/gspec-dbs-demo
 ```console
 $ gspec db fetch -d card --datadir /tmp/opencode/gspec-dbs-demo --force
 {"db":"card","records":6059,"dbtype":"nucl","destination":"/tmp/opencode/gspec-dbs-demo/card"}
-```
-
-## 安装本地文件
-
-> **已弃用。** `gspec db install` 是低层 SHA256 校验复制，不是数据库构建器；将在未来
-> 版本移除。提供商数据库请用 `gspec db fetch -d NAME`，本地 FASTA/GBK 请用
-> `gspec db build`。
-
-`gspec db install SOURCE --sha256 HASH --output TARGET` 是带校验的本地文件安装。它
-对提供商目录、档案、序列内容一无所知：把 SOURCE 流式过 SHA256，与 `--sha256` 比对摘
-要，通过后才原子替换 TARGET。校验失败时已有的 TARGET 不受影响。它只复制原始字节，
-不会创建可发现的数据库（仍需要 manifest 和原生 `sequences`）；数据库内容请用
-`gspec db build`。
-
-```console
-$ sha256sum card.json
-65838c8d4f160923fbf8c296c0f986bd5b55f7f5b5a15a7bbeb35412b945e025  card.json
-$ gspec db install card.json \
-    --sha256 65838c8d4f160923fbf8c296c0f986bd5b55f7f5b5a15a7bbeb35412b945e025 \
-    --output /tmp/opencode/card-copy.json
-{"destination":"/tmp/opencode/card-copy.json","sha256":"65838c8d4f160923fbf8c296c0f986bd5b55f7f5b5a15a7bbeb35412b945e025"}
-```
-
-摘要错误以退出码 5 中止：
-
-```console
-$ gspec db install card.json \
-    --sha256 0000000000000000000000000000000000000000000000000000000000000000 \
-    --output /tmp/opencode/card-bad.json
-{"schema":"gspec.error/1","code":"CHECKSUM_MISMATCH","message":"SHA256 mismatch for card.json","context":{"source":"card.json","expected":"0000000000000000000000000000000000000000000000000000000000000000","actual":"65838c8d4f160923fbf8c296c0f986bd5b55f7f5b5a15a7bbeb35412b945e025"}}
 ```
 
 ## gspec 构建的数据库里有什么

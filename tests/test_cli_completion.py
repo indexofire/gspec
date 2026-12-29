@@ -97,6 +97,7 @@ def test_bash_completion_lists_db_subcommands() -> None:
     completions = [line.split(",", 1)[1] for line in result.stdout.splitlines()]
     assert "fetch" in completions
     assert "setup" in completions
+    assert "install" not in completions
 
 
 def test_completion_output_only_when_requested() -> None:

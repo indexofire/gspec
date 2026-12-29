@@ -22,8 +22,8 @@ We will acknowledge and coordinate disclosure through the advisory.
   providers. Some upstreams are HTTP-only and not checksum-pinned; treat fetched
   database content as third-party data. Pin versions/checksums for regulated or
   reproducible work, and prefer a read-only shared reference directory.
-- **User-provided databases.** `gspec db build`/`db install` trust the local
-  paths and bytes supplied by the user. A database can influence screening and
+- **User-provided databases.** `gspec db build` trusts the local paths and
+  bytes supplied by the user. A database can influence screening and
   typing results; review custom content before distributing it.
 - **Shared datadir.** A writable datadir shared across users or untrusted jobs is
   not a security boundary. Writers serialize with a per-database lock, but

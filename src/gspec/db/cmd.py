@@ -1,4 +1,5 @@
-"""The `gspec db` command group: build, fetch, list, install, setup.
+"""The `gspec db` command group: build, fetch, list, path, info, rename, search,
+outdated, and setup.
 
 - ``db setup``: bootstrap a missing datadir, materialize bundled
   databases, and rebuild every BLAST index under the datadir (use-case:
@@ -27,10 +28,6 @@
   (use-case: :mod:`gspec.db.rename_ops`, command:
   :mod:`gspec.db.cmd_rename`) — the migration path for names that predate
   the naming convention.
-- ``db install`` (**deprecated**): checksum-verified LOCAL-FILE installation
-  (:mod:`gspec.db.cmd_install`). Use ``db fetch -d NAME`` for provider
-  databases or ``db build`` for local FASTA/GBK inputs; this low-level copy
-  command will be removed in a future release.
 """
 
 import sys
@@ -42,7 +39,6 @@ from rich.console import Console
 from gspec import paths
 from gspec.db.cmd_build import db_build_command
 from gspec.db.cmd_info import db_info_command
-from gspec.db.cmd_install import db_install_command
 from gspec.db.cmd_outdated import db_outdated_command
 from gspec.db.cmd_rename import db_rename_command
 from gspec.db.cmd_search import db_search_command
@@ -179,7 +175,7 @@ def db_list_command(datadir: Path | None, names_only: bool, as_json: bool) -> No
 
 
 def register_db_command(app: click.Group) -> None:
-    """Attach the `db` command group (setup, install, fetch, list, ...) to the CLI app.
+    """Attach the `db` command group (setup, fetch, build, list, ...) to the CLI app.
 
     Input-requiring subcommands print help when invoked bare
     (``no_args_is_help``); ``list``/``outdated`` are valid with no
@@ -188,12 +184,11 @@ def register_db_command(app: click.Group) -> None:
     db_app = click.Group(
         "db",
         help=(
-            "Database acquisition and maintenance: fetch, build, setup/index, verified"
-            " local install, listing, per-database info, rename, search, staleness."
+            "Database acquisition and maintenance: fetch, build, setup/index, listing,"
+            " per-database info, rename, search, staleness."
         ),
         no_args_is_help=True,
     )
-    db_app.command("install", no_args_is_help=True, deprecated=True)(db_install_command)
     db_app.command("build", no_args_is_help=True)(db_build_command)
     db_app.command("fetch", no_args_is_help=True)(db_fetch_command)
     db_app.add_command(db_setup_command, "setup")

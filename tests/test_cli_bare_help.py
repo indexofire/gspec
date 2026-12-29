@@ -48,7 +48,6 @@ BARE_COMMANDS = [
     pytest.param(["schema"], id="schema"),
     pytest.param(["db"], id="db"),
     pytest.param(["db", "fetch"], id="db-fetch"),
-    pytest.param(["db", "install"], id="db-install"),
     pytest.param(["db", "build"], id="db-build"),
     pytest.param(["db", "search"], id="db-search"),
 ]

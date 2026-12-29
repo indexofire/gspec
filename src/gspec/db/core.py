@@ -11,7 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from gspec.db.txn import TXN_PREFIX, database_lock
+from gspec.db.txn import database_lock
 from gspec.errors import DatabaseError, DependencyError, UsageError
 from gspec.fasta import iter_fasta
 from gspec.paths import manifest_path
@@ -206,14 +206,14 @@ def discover_databases(datadir: Path) -> list[Database]:
     missing datadir yields no databases: catalog listing (``db list``) must
     work on a fresh install before any datadir exists. Manifest-less legacy or
     abricate directories are ignored; a malformed manifest propagates."""
-    from gspec.records import read_manifest
+    from gspec.records import ignored_datadir_name, read_manifest
 
     if not datadir.is_dir():
         return []
     databases: list[Database] = []
     for child in datadir.iterdir():
-        if child.name.startswith(TXN_PREFIX):
-            # hidden siblings are transactional build/backup/lock entries
+        if ignored_datadir_name(child.name):
+            # hidden transaction siblings and backup-looking directories
             continue
         if not child.is_dir():
             continue

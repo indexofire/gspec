@@ -29,7 +29,6 @@ ERROR_CODES: frozenset[str] = frozenset(
         "BUILD_SELF_CHECK_FAILED",
         "BUNDLED_MALFORMED",
         "BUNDLED_NOT_FOUND",
-        "CHECKSUM_MISMATCH",
         "CLUSTER_PROFILE_MALFORMED",
         "CS_MISSING",
         "CS_PARSE_FAILED",

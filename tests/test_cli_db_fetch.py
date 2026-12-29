@@ -93,6 +93,16 @@ def fetch(*extra: str) -> Result:
     return runner.invoke(app, ["db", "fetch", "-d", *extra])
 
 
+def test_db_install_command_is_removed() -> None:
+    """Given the removed low-level install command, When invoked, Then Click
+    rejects it as an unknown `db` subcommand in the typed usage envelope."""
+    result = runner.invoke(app, ["db", "install"])
+    assert result.exit_code == 2
+    envelope = last_envelope(result.stderr)
+    assert envelope.code == "USAGE_ERROR"
+    assert "No such command 'install'" in envelope.message
+
+
 def test_db_fetch_builds_provider_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Given a registry provider backed by a file:// fasta, When
     `db fetch -d NAME --datadir D`, Then exit 0, stdout is a one-line JSON

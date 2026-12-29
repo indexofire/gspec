@@ -43,7 +43,9 @@ BLAST 索引（核酸 `.nin/.nsq/.nhr`，蛋白 `.pin/.psq/.phr`）是生成物�
 
 `gspec-manifest.json` 最后写入，用于认证产物（`sha256`、`n_records`、`dbtype`、`kind`、
 `source`、`typing_schema`、许可证、工具版本）。发现和列表**要求**它：没有 manifest 的
-目录不被视为数据库（无 manifest 的旧库/abricate 目录会被忽略）。
+目录不被视为数据库（无 manifest 的旧库/abricate 目录会被忽略）。发现流程还会忽略隐藏的
+事务兄弟目录和看起来像备份的目录名（`sen_sero.bak-20261202`、`foo.backup`）——这些
+条目不会出现在 `db list`、`db outdated`、`db search`、`db setup` 或筛查目录中。
 
 ### Gene 数据库
 
@@ -67,7 +69,6 @@ cluster 数据库（`kind: cluster`）每个**位点**一条 FASTA 记录，另�
 | `db fetch` | Provider 目录：抓取时从上游下载 |
 | Bundled | 随 wheel 发布的内容，首次使用时物化 |
 | `db build` | 自定义 FASTA、GBK 或 GFF/GBK cluster 数据 |
-| `db install` | 经 SHA256 校验的原始本地文件复制（本身不会成为可发现的数据库） |
 
 内置库物化后也是用户数据：它们被复制并建索引到 datadir，而不是直接从 wheel 执行。
 

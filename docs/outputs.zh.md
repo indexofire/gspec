@@ -12,7 +12,7 @@ Markdown），`.json` 或任何不可识别后缀写 JSON。显式 `--format` �
 ## stdout 与 stderr
 
 - **stdout 只承载数据**：TSV/CSV 表、JSON 文档、Markdown 报告，或 `gspec db fetch`
-  与 `gspec db install` 打印的单行回执。使用 `--output PATH`（`screen`、`typing`、
+  打印的单行回执。使用 `--output PATH`（`screen`、`typing`、
   `summary`）时数据改写入该文件，stdout 保持为空；未指定 `--format` 时由后缀选择格式
   （`.tsv`/`.csv`/`.md`），`.json` 或不可识别后缀写 JSON。
 - **stderr 承载诊断**：筛查期间的 `Processing: <file>` 等进度行、抓取进度、警告。

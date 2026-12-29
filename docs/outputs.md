@@ -15,7 +15,7 @@ JSON.
 ## stdout and stderr
 
 - **stdout carries data only**: the TSV/CSV table, the JSON document, the Markdown report,
-  or the one-line receipts printed by `gspec db fetch` and `gspec db install`. With
+  or the one-line receipts printed by `gspec db fetch`. With
   `--output PATH` (`screen`, `typing`, `summary`) the data goes to the file instead and
   stdout stays empty; without `--format`, the suffix selects the format (`.tsv`/`.csv`/`.md`),
   and `.json` or an unknown suffix writes JSON.

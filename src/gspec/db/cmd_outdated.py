@@ -6,13 +6,16 @@ Staleness is a REPORT, never an error state: exit 0 even when everything is
 stale. Read-only: no builds, no network, no datadir writes.
 """
 
+import sys
 from pathlib import Path
 
 import click
+from rich.console import Console
 
 from gspec.db.query_ops import (
     DEFAULT_STALE_DAYS,
     DbOutdatedDocument,
+    outdated_table,
     outdated_tsv_lines,
     perform_outdated,
 )
@@ -43,6 +46,9 @@ def db_outdated_command(datadir: Path | None, days: int, as_json: bool, quiet: b
         if as_json:
             document = DbOutdatedDocument(databases=tuple(entries))
             click.echo(document.model_dump_json(indent=2, by_alias=True))
+            return
+        if sys.stdout.isatty():
+            Console().print(outdated_table(entries))
             return
         for line in outdated_tsv_lines(entries):
             click.echo(line)

@@ -1048,7 +1048,9 @@ ribotype.
 ## Checking database freshness
 
 `gspec db outdated` reports every installed database's age against the staleness
-threshold. Against a fully installed datadir (output trimmed to three of forty-six rows):
+threshold. On an interactive terminal it renders a framed table like `gspec db list`;
+piped or redirected output stays the byte-stable TSV below (also what MCP returns).
+Against a fully installed datadir (output trimmed to three of forty-six rows):
 
 ```console
 $ gspec db outdated --days 30
@@ -1279,38 +1281,6 @@ $ gspec db fetch -d card --datadir /tmp/opencode/gspec-dbs-demo
 ```console
 $ gspec db fetch -d card --datadir /tmp/opencode/gspec-dbs-demo --force
 {"db":"card","records":6059,"dbtype":"nucl","destination":"/tmp/opencode/gspec-dbs-demo/card"}
-```
-
-## Installing a local file
-
-> **Deprecated.** `gspec db install` is a low-level checksum-verified copy,
-> not a database builder. It will be removed in a future release. Use
-> `gspec db fetch -d NAME` for provider databases and `gspec db build` for
-> local FASTA/GBK inputs.
-
-`gspec db install SOURCE --sha256 HASH --output TARGET` is a verified local-file install.
-It knows nothing about the provider catalog, archives, or sequence content: it streams SOURCE through
-SHA256, compares the digest against `--sha256`, and only then atomically replaces TARGET.
-A failed check leaves any existing TARGET untouched. It copies raw bytes only — it does not
-create a discoverable database (a manifest and native `sequences` are required); use
-`gspec db build` for database content.
-
-```console
-$ sha256sum card.json
-65838c8d4f160923fbf8c296c0f986bd5b55f7f5b5a15a7bbeb35412b945e025  card.json
-$ gspec db install card.json \
-    --sha256 65838c8d4f160923fbf8c296c0f986bd5b55f7f5b5a15a7bbeb35412b945e025 \
-    --output /tmp/opencode/card-copy.json
-{"destination":"/tmp/opencode/card-copy.json","sha256":"65838c8d4f160923fbf8c296c0f986bd5b55f7f5b5a15a7bbeb35412b945e025"}
-```
-
-A wrong digest aborts with exit 5:
-
-```console
-$ gspec db install card.json \
-    --sha256 0000000000000000000000000000000000000000000000000000000000000000 \
-    --output /tmp/opencode/card-bad.json
-{"schema":"gspec.error/1","code":"CHECKSUM_MISMATCH","message":"SHA256 mismatch for card.json","context":{"source":"card.json","expected":"0000000000000000000000000000000000000000000000000000000000000000","actual":"65838c8d4f160923fbf8c296c0f986bd5b55f7f5b5a15a7bbeb35412b945e025"}}
 ```
 
 ## What's inside a gspec-built database

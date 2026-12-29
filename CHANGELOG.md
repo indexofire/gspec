@@ -24,6 +24,10 @@
 
 ### Changed
 
+- **`gspec db outdated` uses a framed table on interactive terminals.** TTY output now
+  renders a `rich` table with the same `SQUARE` box styling as `gspec db list` (columns
+  Name, Fetched at, Age (days), Status); piped/redirected output and the MCP `db_outdated`
+  tool keep the byte-stable TSV.
 - **Output-format defaults: terminal/stdout TSV, `--output` suffix selects format, MCP JSON.**
   `gspec screen`, `gspec typing`, and `gspec summary` resolve the default by destination: an
   explicit `--format` always wins; otherwise stdout/terminal renders TSV, and with
@@ -39,8 +43,20 @@
   file's TSV result as soon as its boundary arrives instead of waiting for EOF; JSON and
   Markdown outputs remain single documents rendered at the end.
 
+### Removed
+
+- **`gspec db install` is removed.** Deprecated since 0.11.2, the low-level
+  checksum-verified local-file copy command, its implementation, and the
+  `CHECKSUM_MISMATCH` error code are gone; Click now rejects `install` as an unknown
+  `db` subcommand. Use `gspec db fetch -d NAME` for provider databases and
+  `gspec db build` for local FASTA/GBK inputs.
+
 ### Fixed
 
+- **Backup directories no longer appear as installed databases.** Database discovery and
+  `db outdated`/`db search` now ignore hidden transaction siblings and backup-looking
+  directory names (`sen_sero.bak-20261202`, `foo.backup`). `gspec db list` and
+  `db outdated` report only canonical database directories.
 - **`spy_emm` fetch failed typing validation on upstream sequence aliases.** The CDC
   `emm.fna` now lists several old/new allele names (for example `EMM3.50` and
   `EMM248.0`) with byte-identical sequences, and the generic provider pipeline dropped

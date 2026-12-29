@@ -23,6 +23,7 @@ from gspec.jsonio import validation_reason, write_json
 from gspec.paths import manifest_path
 
 _SHA256_SHAPE = re.compile(r"[0-9a-fA-F]{64}")
+_BACKUP_DIR_NAME = re.compile(r"\.(?:bak|backup)(?:$|[-._])", re.IGNORECASE)
 
 
 class Record(BaseModel, frozen=True):
@@ -185,14 +186,29 @@ def _read_manifest_cached(path: str, _mtime_ns: int, _size: int, _ctime_ns: int)
         ) from exc
 
 
+def ignored_datadir_name(name: str) -> bool:
+    """Whether a datadir child name is a structural/backup entry, not a database.
+
+    Hidden transaction siblings start with :data:`TXN_PREFIX`; hand-made
+    backup directories such as ``sen_sero.bak-20261202`` or ``foo.backup``
+    would otherwise carry a valid copied manifest and masquerade as installed
+    databases in listings and queries.
+    """
+    return name.startswith(TXN_PREFIX) or _BACKUP_DIR_NAME.search(name) is not None
+
+
 def installed_db_dirs(root: Path) -> list[Path]:
-    """Datadir subdirectories holding a manifest, sorted by name."""
+    """Datadir subdirectories holding a manifest, sorted by name.
+
+    Hidden transaction siblings and backup-looking directory names are
+    skipped (see :func:`ignored_datadir_name`).
+    """
     return sorted(
         (
             child
             for child in root.iterdir()
-            if not child.name.startswith(TXN_PREFIX)
-            and child.is_dir()
+            if child.is_dir()
+            and not ignored_datadir_name(child.name)
             and manifest_path(child).is_file()
         ),
         key=lambda child: child.name,

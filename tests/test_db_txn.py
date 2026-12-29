@@ -197,6 +197,34 @@ def test_discovery_ignores_hidden_transaction_directories(tmp_path: Path) -> Non
     assert [database.name for database in discover_databases(tmp_path)] == ["real"]
 
 
+def test_discovery_ignores_backup_directory_names(tmp_path: Path) -> None:
+    """Given a real DB beside backup-named copies (even with valid manifests),
+    When databases are discovered, Then only the canonical directory is
+    listed."""
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "sequences").write_text(">g\nACGT\n", encoding="utf-8")
+    manifest = Manifest(
+        name="real",
+        source_urls=(),
+        fetched_at="2026-01-01T00:00:00Z",
+        sha256="0" * 64,
+        n_records=1,
+        dbtype="nucl",
+    )
+    write_manifest(manifest, real / "gspec-manifest.json")
+    for name in ("real.bak-20261202", "real.bak", "real.backup"):
+        backup = tmp_path / name
+        backup.mkdir()
+        (backup / "sequences").write_text(">g\nACGT\n", encoding="utf-8")
+        write_manifest(
+            manifest.model_copy(update={"name": "real"}),
+            backup / "gspec-manifest.json",
+        )
+
+    assert [database.name for database in discover_databases(tmp_path)] == ["real"]
+
+
 def test_make_blast_db_keeps_the_old_index_when_makeblastdb_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

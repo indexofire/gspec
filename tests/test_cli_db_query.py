@@ -4,13 +4,19 @@ Offline by construction: fixtures are hand-written manifest + records.jsonl
 databases (no binaries run — neither command builds anything).
 """
 
+import io
 import json
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
 from click.testing import CliRunner, Result
+from rich.console import Console
 
 from gspec.cli import app
+from gspec.db.cmd_outdated import db_outdated_command
+from gspec.db.query_ops import DbOutdatedEntry, outdated_table
 from gspec.errors import ErrorEnvelope
 from gspec.records import Manifest, Record, write_manifest, write_records
 
@@ -112,6 +118,93 @@ def test_db_outdated_table_marks_ok_and_stale(tmp_path: Path) -> None:
         datetime.now(UTC) - datetime.fromisoformat("2020-01-01T00:00:00Z")
     ).total_seconds() / 86400
     assert abs(float(table["zold"][2]) - round(expected, 2)) < 0.1
+
+
+class FakeStdout(io.StringIO):
+    """A stdout stand-in whose TTY-ness is pinned for the table/TSV fork."""
+
+    def __init__(self, tty: bool) -> None:
+        super().__init__()
+        self._tty = tty
+
+    def isatty(self) -> bool:
+        return self._tty
+
+
+def test_db_outdated_table_builds_rich_table() -> None:
+    """Given a mixed ok/stale entry list, When outdated_table renders at width
+    100, Then the title, column headers, box drawing and statuses appear — and
+    the captured text carries no ANSI escapes."""
+    console = Console(record=True, width=100)
+    console.print(
+        outdated_table(
+            (
+                DbOutdatedEntry(
+                    db="card",
+                    fetched_at="2026-09-17T23:14:25Z",
+                    age_days=2.58,
+                    status="ok",
+                    upstream_version="",
+                ),
+                DbOutdatedEntry(
+                    db="tinyamr",
+                    fetched_at="2020-01-01T00:00:00Z",
+                    age_days=2454.55,
+                    status="stale",
+                    upstream_version="",
+                ),
+            )
+        )
+    )
+    text = console.export_text()
+    assert "Database freshness" in text
+    for header in ("Name", "Fetched at", "Age (days)", "Status"):
+        assert header in text
+    assert "card" in text
+    assert "2020-01-01T00:00:00Z" in text
+    assert "2454.55" in text
+    assert "ok" in text and "stale" in text
+    assert "─" in text and "│" in text
+    assert "\x1b" not in text
+
+
+def test_db_outdated_tty_renders_rich_table_not_tsv(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a TTY stdout, When db outdated runs, Then stdout carries the
+    framed rich table (title, column headers, statuses) and never the TSV
+    header."""
+    datadir = tmp_path / "datadir"
+    datadir.mkdir()
+    fresh_at = (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    make_db(datadir, "card", fresh_at, ())
+    make_db(datadir, "zold", "2020-01-01T00:00:00Z", ())
+    fake = FakeStdout(tty=True)
+    monkeypatch.setattr(sys, "stdout", fake)
+    db_outdated_command(datadir=datadir, days=90, as_json=False, quiet=True)
+    out = fake.getvalue()
+    assert "Database freshness" in out
+    assert "Fetched at" in out
+    assert "card" in out and "zold" in out
+    assert "ok" in out and "stale" in out
+    assert "NAME\tFETCHED_AT\tAGE_DAYS\tSTATUS" not in out
+
+
+def test_db_outdated_ignores_backup_directories(tmp_path: Path) -> None:
+    """Given an installed database beside backup directories (backup-looking
+    name and/or a stale manifest name), When `db outdated` runs, Then only the
+    canonical database appears."""
+    datadir = tmp_path / "datadir"
+    datadir.mkdir()
+    make_db(datadir, "sen_sero", "2020-01-01T00:00:00Z", ())
+    make_db(datadir, "sen_sero.bak-20261202", "2020-01-01T00:00:00Z", ())
+
+    result = outdated("--datadir", str(datadir))
+
+    assert result.exit_code == 0
+    table = rows(result.stdout)
+    assert "sen_sero" in table
+    assert "sen_sero.bak-20261202" not in table
 
 
 def test_db_outdated_json_document(tmp_path: Path) -> None:

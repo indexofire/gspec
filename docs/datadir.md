@@ -47,7 +47,10 @@ gseek in its own content-addressed cache outside the datadir (`GSEEK_CACHE_DIR`)
 `gspec-manifest.json` is written **last**. It certifies the artifacts (`sha256`,
 `n_records`, `dbtype`, `kind`, `source`, `typing_schema`, licenses, tool versions).
 Discovery and listing require it: a directory without a manifest is not a database
-(manifest-less legacy/abricate directories are ignored).
+(manifest-less legacy/abricate directories are ignored). Discovery also ignores hidden transaction
+siblings and backup-looking directory names (`sen_sero.bak-20261202`, `foo.backup`).
+Such entries never appear in `db list`, `db outdated`, `db search`, `db setup`, or
+screening catalogs.
 
 ### Gene databases
 
@@ -73,7 +76,6 @@ minimap2 cluster engine and scores genes/loci from the `cs` walk. A multi-scheme
 | `db fetch` | Provider catalog: downloads from upstream at fetch time |
 | Bundled | Content shipped inside the wheel, materialized on first use |
 | `db build` | Custom FASTA, GBK, or GFF/GBK cluster database |
-| `db install` | SHA256-verified raw local file copy (not a discoverable database by itself) |
 
 Bundled databases are still user data after materialization: they are copied and indexed
 under the datadir, not executed from the wheel.

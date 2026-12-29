@@ -10,7 +10,6 @@ Two layers over the same contract:
   the wall-clock tool.created_at metadata field.
 """
 
-import hashlib
 import json
 import re
 import shutil
@@ -464,32 +463,6 @@ def test_db_outdated_short_flags_match_long_form(records_datadir: Path) -> None:
             ["db", "outdated", "--datadir", str(records_datadir), "--days", "30", "--json"],
         ),
     )
-
-
-def test_db_install_short_flags_match_long_form(tmp_path: Path) -> None:
-    """Given db install -s/-o vs --sha256/--output, When both target the
-    same destination, Then the receipts are byte-identical and the installed
-    bytes match the source."""
-    source = tmp_path / "source.bin"
-    destination = tmp_path / "installed.bin"
-    source.write_bytes(b"short-form alias bytes\n")
-    digest = hashlib.sha256(source.read_bytes()).hexdigest()
-    _assert_same_run(
-        runner.invoke(app, ["db", "install", str(source), "-s", digest, "-o", str(destination)]),
-        runner.invoke(
-            app,
-            [
-                "db",
-                "install",
-                str(source),
-                "--sha256",
-                digest,
-                "--output",
-                str(destination),
-            ],
-        ),
-    )
-    assert destination.read_bytes() == source.read_bytes()
 
 
 def test_root_short_version_and_json_match_long_form() -> None:
