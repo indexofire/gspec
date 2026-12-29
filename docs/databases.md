@@ -60,6 +60,7 @@ $ gspec db list
 NAME	DESCRIPTION	STATUS	DBTYPE	KIND	TYPING	PROVIDER
 ab_k	A. baumannii K locus (Kaptive)	available	nucl	cluster	-	Kaptive (Kenyon lab)
 ab_o	A. baumannii OC locus — official keyword ab_o (Kaptive)	available	nucl	cluster	-	Kaptive (Kenyon lab)
+aba_ok	A. baumannii O and K loci (Kaptive merged)	available	nucl	cluster	-	Kaptive (Kenyon lab)
 argannot	ARG-ANNOT acquired resistance genes	available	nucl	gene	-	IHU Méditerranée-Infection
 bacmet2	BacMet2 experimentally confirmed biocide/resistance genes (protein)	available	prot	gene	-	University of Gothenburg
 card	CARD protein homolog resistance models	available	nucl	gene	-	McMaster University
@@ -71,6 +72,8 @@ ecoli_kps	E. coli group 2+3 capsular polysaccharide loci (Kaptive)	available	nuc
 ecoli_vf	E. coli virulence factors (phac-nml)	available	nucl	gene	-	PHAC-NML
 kosc_k	K. oxytoca species complex K locus (Kaptive)	available	nucl	cluster	-	Kaptive (klebgenomics)
 kosc_o	K. oxytoca species complex O locus (Kaptive)	available	nucl	cluster	-	Kaptive (klebgenomics)
+kox_ok	K. oxytoca species complex O and K loci (Kaptive merged)	available	nucl	cluster	-	Kaptive (klebgenomics)
+kpn_ok	K. pneumoniae species complex O and K loci (Kaptive merged)	available	nucl	cluster	-	Kaptive (klebgenomics)
 kpsc_k	K. pneumoniae species complex K locus (Kaptive)	available	nucl	cluster	-	Kaptive (klebgenomics)
 kpsc_o	K. pneumoniae species complex O locus (Kaptive)	available	nucl	cluster	-	Kaptive (klebgenomics)
 lmo_sero	Listeria monocytogenes serogrouping (Doumith 2004)	bundled	nucl	gene	command	gspec-curated (public-domain INSDC sources)
@@ -96,7 +99,7 @@ header, no fields):
 
 ```console
 $ gspec db list -n
-ab_k ab_o argannot ... vpa_ok vpa_vf
+ab_k ab_o aba_ok argannot ... vpa_ok vpa_vf
 $ for name in $(gspec db list -n); do gspec db setup -d "$name"; done
 ```
 
@@ -260,7 +263,7 @@ first use), or `available` (fetch-time download). An unknown name is exit 4
 `DATABASE_NOT_FOUND`; a broken sidecar is exit 4 `DBINFO_MALFORMED`.
 
 **Every catalog database is documented.** The `db info` page is not limited to the
-bundled panels: each of the twenty-four providers declares its own literature reference and
+bundled panels: each of the twenty-seven providers declares its own literature reference and
 interpretation caveats in its provider module, and the bundled panels carry theirs in
 `bundled.json`, so `gspec db info -d card`, `-d resfinder`, `-d kpsc_k` and friends all
 answer with a citation and the limits you must respect (CARD model cutoffs vs gspec's
@@ -1050,7 +1053,7 @@ ribotype.
 ## Checking database freshness
 
 `gspec db outdated` reports every installed database's age against the staleness
-threshold. Against a fully installed datadir (output trimmed to three of forty-four rows):
+threshold. Against a fully installed datadir (output trimmed to three of forty-six rows):
 
 ```console
 $ gspec db outdated --days 30
@@ -1148,10 +1151,11 @@ bundled: only the seven gspec-curated, permissively licensed bundles above ride 
 package. Several upstream licenses (CARD's McMaster terms, VFDB's CC BY-NC, Kaptive's
 GPL-3.0) forbid redistribution inside an MIT-licensed distribution, and even
 permissively licensed provider snapshots carry provenance risk, so they stay
-fetch-on-demand. Eight providers
-are **cluster** databases (built through the cluster pipeline at fetch time): the seven
-Kaptive providers ([Kaptive providers](#kaptive-providers-gpl-downloaded-on-fetch)) and
-`vch_oagc`; the typed `vpa_ok` and untyped `vpa_pai` are bundled-only
+fetch-on-demand. Eleven providers
+are **cluster** databases (built through the cluster pipeline at fetch time): the ten
+Kaptive providers ([Kaptive providers](#kaptive-providers-gpl-downloaded-on-fetch); seven
+official per-locus keywords plus the three merged O+K databases `aba_ok`, `kpn_ok`,
+`kox_ok`) and `vch_oagc`; the typed `vpa_ok` and untyped `vpa_pai` are bundled-only
 ([vpa_ok](#vpa_ok-v-parahaemolyticus-ok-mit-typed-on-install)).
 
 | Name | Maintainer | Content | dbtype |
@@ -1176,6 +1180,9 @@ Kaptive providers ([Kaptive providers](#kaptive-providers-gpl-downloaded-on-fetc
 | `kosc_o` | Kaptive (klebgenomics) | K. oxytoca species complex O locus (Kaptive; cluster, GPL-3.0, downloaded on fetch) | nucl |
 | `ab_k` | Kaptive (Kenyon lab) | A. baumannii K locus (Kaptive; cluster, GPL-3.0, downloaded on fetch) | nucl |
 | `ab_o` | Kaptive (Kenyon lab) | A. baumannii OC locus — official keyword `ab_o` (Kaptive; cluster, GPL-3.0, downloaded on fetch) | nucl |
+| `aba_ok` | Kaptive (Kenyon lab) | A. baumannii O+K loci merged from `ab_o` + `ab_k` (Kaptive; cluster, GPL-3.0, downloaded on fetch) | nucl |
+| `kpn_ok` | Kaptive (klebgenomics) | K. pneumoniae species complex O+K loci merged from `kpsc_o` + `kpsc_k` (Kaptive; cluster, GPL-3.0, downloaded on fetch) | nucl |
+| `kox_ok` | Kaptive (klebgenomics) | K. oxytoca species complex O+K loci merged from `kosc_o` + `kosc_k` (Kaptive; cluster, GPL-3.0, downloaded on fetch) | nucl |
 | `ecoli_kps` | Kaptive (Gladstone lab) | E. coli group 2+3 capsular polysaccharide loci (Kaptive; cluster, GPL-3.0, downloaded on fetch) | nucl |
 
 Protein databases (`bacmet2`) screen through `blastx`; nucleotide ones through `blastn`.
@@ -1194,10 +1201,10 @@ database.
 
 ### Kaptive providers (GPL, downloaded on fetch)
 
-The seven kaptive providers wrap the reference databases of
+The ten Kaptive providers wrap the reference databases of
 [Kaptive](https://github.com/klebgenomics/Kaptive) (Wyres et al., J Clin Microbiol 2020 —
-please cite Kaptive when you use results from these databases). The database NAMEs are the
-**official install keywords** from the Kaptive v3 database docs
+please cite Kaptive when you use results from these databases). The seven per-locus
+database NAMEs are the **official install keywords** from the Kaptive v3 database docs
 ([Available databases](https://klebgenomics.github.io/Kaptive/db/overview.html#available-databases)),
 and each fetches its raw GenBank file from the head (`main`) of the actively curated
 per-species upstream repository — `klebgenomics/KpSC_surface_antigen_loci` (`kpsc_k`,
@@ -1207,13 +1214,23 @@ per-species upstream repository — `klebgenomics/KpSC_surface_antigen_loci` (`k
 curation rather than a frozen release. Those repos also ship `.toml` metadata with upstream
 identity thresholds; gspec does not fetch it in v1 (a future `typing.json` source).
 
+Three additional **merged O+K** providers combine both Kaptive locus families for one
+organism into a single `kind: cluster` database, so one `gspec db fetch` and one
+`gspec screen` cover both surfaces: `aba_ok` (A. baumannii: `Acinetobacter_baumannii_OC.gbk`
++ `Acinetobacter_baumannii_K.gbk`, replacing two runs of `ab_o`/`ab_k`), `kpn_ok`
+(K. pneumoniae species complex: O + K `KpSC` files, `kpsc_o` + `kpsc_k`), and `kox_ok`
+(K. oxytoca species complex: O + K `KoSC` files, `kosc_o` + `kosc_k`). The per-locus
+official keywords remain available for compatibility. A merged database's single screen
+reports every covered O/K locus in the JSON `loci` array (use `--format json` when both
+calls are needed; the TSV's `BEST_LOCUS` shows only the overall best-ranked locus).
+
 The database content is **GPL-3.0**, while gspec is MIT — so nothing kaptive is ever
-bundled: `gspec db fetch -d kpsc_k` (and the other six keywords) downloads the GenBank file at
-fetch time and builds a `kind: cluster` database through the cluster pipeline. The manifest
-records the upstream URL, the `GPL-3.0 (database content)` license, and the citation note.
-No typing model ships with them (phenotype calls stay null); you get kaptive-style best
-locus calls, and you can later install your own `typing.json` semantics by rebuilding with
-`gspec db build --typing`.
+bundled: `gspec db fetch -d aba_ok` (or any of the ten Kaptive provider names) downloads
+the GenBank file(s) at fetch time and builds a `kind: cluster` database through the cluster
+pipeline. The manifest records the upstream URL(s), the `GPL-3.0 (database content)`
+license, and the citation note. No typing model ships with them (phenotype calls stay
+null); you get kaptive-style best-locus plus all-loci calls, and you can later install your
+own `typing.json` semantics by rebuilding with `gspec db build --typing`.
 
 ## Fetching databases
 

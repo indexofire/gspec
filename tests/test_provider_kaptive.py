@@ -1,5 +1,5 @@
-"""Kaptive cluster-provider suites (stage 3): `gspec db fetch` for the seven
-official-keyword providers.
+"""Kaptive cluster-provider suites (stage 3): `gspec db fetch` for the
+official-keyword providers and the merged O+K providers.
 
 Offline by construction: the REGISTRY is monkeypatched so every kaptive
 provider's source URL points at a file:// copy of the kaptive-style GBK
@@ -16,12 +16,15 @@ import pytest
 from click.testing import CliRunner
 
 from gspec.cli import app
+from gspec.fasta import iter_fasta
 from gspec.providers import REGISTRY
 from gspec.providers.cluster_common import ClusterProvider
 from gspec.records import read_manifest
 
 DATA = Path(__file__).parent / "data" / "cluster"
-FIXTURE = DATA / "kaptive_style.gbk"  # two kaptive-style loci: KL106, KL107
+FIXTURE = DATA / "kaptive_style.gbk"  # two kaptive-style K loci: KL106, KL107
+OC_FIXTURE = DATA / "kaptive_oc_style.gbk"  # one 1200 bp OC locus: OC101
+SCREEN_FIXTURE = DATA / "screening.gbk"  # two 1200/900 bp loci for screening
 runner = CliRunner()
 
 # The seven official Kaptive v3 install keywords, each sourcing the raw
@@ -66,14 +69,51 @@ EXPECTED_SOURCES: dict[str, tuple[str, str]] = {
         "rgladstone/EC-K-typing",
     ),
 }
-KAPTIVE_PROVIDERS = tuple(EXPECTED_SOURCES)
+# The three merged O+K databases: each combines the two official Kaptive
+# keywords for one organism into a single kind-cluster database (O source
+# first, K source second). Their K/O source URLs are the same curated files.
+EXPECTED_MERGED_SOURCES: dict[str, tuple[tuple[str, str], str]] = {
+    "aba_ok": (
+        (
+            "https://raw.githubusercontent.com/johannajkenyon/"
+            "Abaumannii_surface_polysaccharide_loci/main/Acinetobacter_baumannii_OC.gbk",
+            "https://raw.githubusercontent.com/johannajkenyon/"
+            "Abaumannii_surface_polysaccharide_loci/main/Acinetobacter_baumannii_K.gbk",
+        ),
+        "johannajkenyon/Abaumannii_surface_polysaccharide_loci",
+    ),
+    "kpn_ok": (
+        (
+            "https://raw.githubusercontent.com/klebgenomics/"
+            "KpSC_surface_antigen_loci/main/"
+            "Klebsiella_pneumoniae_Species_Complex_O.gbk",
+            "https://raw.githubusercontent.com/klebgenomics/"
+            "KpSC_surface_antigen_loci/main/"
+            "Klebsiella_pneumoniae_Species_Complex_K.gbk",
+        ),
+        "klebgenomics/KpSC_surface_antigen_loci",
+    ),
+    "kox_ok": (
+        (
+            "https://raw.githubusercontent.com/klebgenomics/"
+            "KoSC-surface-antigen-loci/main/"
+            "Klebsiella_oxytoca_Species_Complex_O_locus_database.gbk",
+            "https://raw.githubusercontent.com/klebgenomics/"
+            "KoSC-surface-antigen-loci/main/"
+            "Klebsiella_oxytoca_Species_Complex_K_locus_database.gbk",
+        ),
+        "klebgenomics/KoSC-surface-antigen-loci",
+    ),
+}
+KAPTIVE_PROVIDERS = tuple(EXPECTED_SOURCES) + tuple(EXPECTED_MERGED_SOURCES)
 
 
 @pytest.fixture()
 def kaptive_registry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Point the seven kaptive providers at the file:// fixture; returns an
-    empty datadir."""
-    url = FIXTURE.as_uri()
+    """Point the kaptive providers at the file:// fixtures (merged O+K
+    providers get the OC + K fixtures); returns an empty datadir."""
+    split_url = FIXTURE.as_uri()
+    merged_urls = (OC_FIXTURE.as_uri(), FIXTURE.as_uri())
     monkeypatch.setattr(
         "gspec.db.ops.REGISTRY",
         {
@@ -81,7 +121,7 @@ def kaptive_registry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
                 name=name,
                 description=f"fixture {name}",
                 vendor="Kaptive (klebgenomics)",
-                source_urls=(url,),
+                source_urls=merged_urls if name in EXPECTED_MERGED_SOURCES else (split_url,),
                 license="GPL-3.0 (database content)",
                 note="fixture note",
             )
@@ -93,11 +133,12 @@ def kaptive_registry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return datadir
 
 
-def test_real_registry_carries_the_seven_kaptive_providers() -> None:
+def test_real_registry_carries_the_kaptive_providers() -> None:
     """Given the shipped provider registry, When inspected, Then the seven
-    official-keyword kaptive names are cluster providers alongside vch_oagc,
-    each with its verified raw main URL, upstream-repo + Wyres provenance,
-    and a GPL-3.0 content license (nothing bundled)."""
+    official-keyword Kaptive names and the three merged O+K names are
+    cluster providers alongside vch_oagc/spn_sero, each with its verified
+    raw main URL(s), upstream-repo + Wyres provenance, and a GPL-3.0
+    content license (nothing bundled)."""
     assert {n for n, p in REGISTRY.items() if p.kind == "cluster"} == {
         *KAPTIVE_PROVIDERS,
         "vch_oagc",
@@ -109,6 +150,15 @@ def test_real_registry_carries_the_seven_kaptive_providers() -> None:
         assert provider.kind == "cluster"
         assert provider.dbtype == "nucl"
         assert provider.source_urls == (url,), name
+        assert provider.license == "GPL-3.0 (database content)"
+        assert repo in provider.note, name
+        assert "Wyres" in provider.note, name
+    for name, (urls, repo) in EXPECTED_MERGED_SOURCES.items():
+        provider = REGISTRY[name]
+        assert isinstance(provider, ClusterProvider), name
+        assert provider.kind == "cluster"
+        assert provider.dbtype == "nucl"
+        assert provider.source_urls == urls, name
         assert provider.license == "GPL-3.0 (database content)"
         assert repo in provider.note, name
         assert "Wyres" in provider.note, name
@@ -156,6 +206,96 @@ def test_fetch_manifest_carries_provenance(kaptive_registry: Path) -> None:
     assert manifest.source_urls == (FIXTURE.as_uri(),)
     assert manifest.license == "GPL-3.0 (database content)"
     assert manifest.note == "fixture note"
+
+
+@pytest.mark.parametrize("name", sorted(EXPECTED_MERGED_SOURCES))
+def test_fetch_merged_kaptive_builds_one_combined_database(
+    kaptive_registry: Path, name: str
+) -> None:
+    """Given the merged O+K provider fixtures, When fetched by the merged
+    name, Then one kind-cluster database carries both source files' loci in
+    source order (OC first, K next), with no typing.json and one manifest
+    source URL tuple."""
+    result = runner.invoke(app, ["db", "fetch", "-d", name, "--datadir", str(kaptive_registry)])
+    assert result.exit_code == 0, result.stderr
+    db_dir = kaptive_registry / name
+    assert json.loads(result.stdout) == {
+        "db": name,
+        "records": 3,
+        "dbtype": "nucl",
+        "destination": str(db_dir),
+    }
+    headers = [
+        line
+        for line in (db_dir / "sequences").read_text(encoding="utf-8").splitlines()
+        if line.startswith(">")
+    ]
+    assert headers == [">OC101", ">KL106", ">KL107"]
+    manifest = read_manifest(db_dir / "gspec-manifest.json")
+    assert manifest.kind == "cluster"
+    assert manifest.n_records == 3
+    assert manifest.source_urls == (OC_FIXTURE.as_uri(), FIXTURE.as_uri())
+    assert manifest.license == "GPL-3.0 (database content)"
+    assert not (db_dir / "typing.json").exists()
+
+
+def test_merged_kaptive_screen_reports_both_o_and_k_loci_in_one_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a merged database built from an OC fixture and a K screening
+    fixture, When one gspec screen runs on a genome carrying both loci, Then
+    the single JSON result's `loci` array contains both the OC and K locus
+    calls (the merged database's one-command contract)."""
+    datadir = tmp_path / "datadir"
+    datadir.mkdir()
+    monkeypatch.setattr(
+        "gspec.db.ops.REGISTRY",
+        {
+            "kpn_ok": ClusterProvider(
+                name="kpn_ok",
+                description="screening fixture merged O+K",
+                vendor="Kaptive (klebgenomics)",
+                source_urls=(OC_FIXTURE.as_uri(), SCREEN_FIXTURE.as_uri()),
+                license="GPL-3.0 (database content)",
+                note="fixture note",
+            )
+        },
+    )
+    fetched = runner.invoke(app, ["db", "fetch", "-d", "kpn_ok", "--datadir", str(datadir)])
+    assert fetched.exit_code == 0, fetched.stderr
+    sequences = {
+        record.id: record.sequence for record in iter_fasta(datadir / "kpn_ok" / "sequences")
+    }
+    assert {"OC101", "locusA", "locusB"} <= set(sequences)
+    sample = tmp_path / "both.fna"
+    sample.write_text(
+        f">oc\n{sequences['OC101']}\n>k\n{sequences['locusA']}\n",
+        encoding="utf-8",
+    )
+    result = runner.invoke(
+        app,
+        [
+            "screen",
+            str(sample),
+            "--db",
+            "kpn_ok",
+            "--datadir",
+            str(datadir),
+            "--format",
+            "json",
+            "--quiet",
+        ],
+    )
+    assert result.exit_code == 0, result.stderr
+    document = json.loads(result.stdout)
+    assert document["schema"] == "gspec.cluster/1"
+    entry = document["files"][0]
+    found = {locus["locus"]: locus for locus in entry["loci"]}
+    assert {"OC101", "locusA"} <= set(found)
+    assert found["OC101"]["type"] == "OC101"
+    assert found["locusA"]["type"] == "KL101"
+    assert entry["best"] is not None
+    assert entry["best"]["locus"] in {"OC101", "locusA"}
 
 
 def test_fetched_kaptive_db_screens_as_cluster(

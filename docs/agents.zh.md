@@ -73,7 +73,7 @@ $ gspec schema screen          # gspec.screen/1（数据库筛查默认值）
 }
 ```
 
-数据库：数据库目录与安装状态（`gspec db list --json`；真实输出，四十四个中的前两
+数据库：数据库目录与安装状态（`gspec db list --json`；真实输出，四十六个中的前两
 个，有删节）：
 
 ```console

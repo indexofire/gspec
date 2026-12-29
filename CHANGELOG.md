@@ -4,6 +4,13 @@
 
 ### Added
 
+- **Merged Kaptive O+K databases.** New fetch-on-demand cluster providers `aba_ok`
+  (A. baumannii), `kpn_ok` (K. pneumoniae species complex), and `kox_ok` (K. oxytoca
+  species complex) combine the two Kaptive GenBank files per organism into one
+  `kind: cluster` database: one `gspec db fetch -d NAME` and one `gspec screen --db NAME`
+  yield every covered O/K locus in the JSON `loci` array (the TSV best locus shows the
+  overall best). The seven official per-locus Kaptive keywords remain available for
+  compatibility; GPL-3.0 content is still downloaded on fetch, never bundled.
 - **Typing scheme selection.** `gspec typing --scheme NAME` (`-s NAME`, repeatable) renders
   only the named schemes from a multi-scheme database (for example `eco_dec`:
   `gspec typing result.tsv --scheme risk_monitoring`). Every scheme is still evaluated
@@ -26,6 +33,14 @@
   `#`-prefixed lines). `gspec typing` parses piped stdin incrementally and emits each
   file's TSV result as soon as its boundary arrives instead of waiting for EOF; JSON and
   Markdown outputs remain single documents rendered at the end.
+
+### Fixed
+
+- **GenBank record terminators appended to the last ORIGIN line.** The real Kaptive
+  *K. oxytoca* O-locus file ends its records with ``...atga//`` rather than a standalone
+  ``//`` line; the parser now splits there instead of swallowing following records into
+  one locus. Fetching ``kox_ok`` now yields all 101 loci (13 O + 88 K) with full-length
+  O-locus sequences.
 
 ## [0.12.0] - 2026-12-26
 

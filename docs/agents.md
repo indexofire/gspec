@@ -74,7 +74,7 @@ For example, `gspec schema version` (real output):
 ```
 
 Databases: the database catalog and install state (`gspec db list --json`; real output,
-first two of forty-four shown, trimmed):
+first two of forty-six shown, trimmed):
 
 ```console
 $ gspec db list --json

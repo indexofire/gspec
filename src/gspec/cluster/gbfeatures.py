@@ -271,13 +271,20 @@ def parse_genbank_features(path: Path) -> list[LocusSequence]:
                             "INVALID_GENBANK",
                             f"{path}: ORIGIN before any LOCUS record",
                         )
-                    if line.startswith("//"):
+                    # Some upstream Kaptive GenBank files put the record
+                    # terminator on the final ORIGIN line (``...atga//``)
+                    # instead of a standalone ``//`` line.
+                    terminated = line.rstrip().endswith("//")
+                    if terminated:
+                        line = line.rstrip()[:-2]
+                    # seqconvert ORIGIN rule: drop the 10-column coordinate
+                    # prefix, remove remaining whitespace, keep other chars.
+                    payload = re.sub(r"\s+", "", line[10:])
+                    if payload:
+                        record.sequence.append(payload)
+                    if terminated:
                         loci.append(record.features(path))
                         record, in_origin = None, False
-                    else:
-                        # seqconvert ORIGIN rule: drop the 10-column coordinate
-                        # prefix, remove remaining whitespace, keep other chars.
-                        record.sequence.append(re.sub(r"\s+", "", line[10:]))
                     continue
                 if line.startswith("ORIGIN"):
                     if record is not None:

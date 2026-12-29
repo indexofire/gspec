@@ -11,6 +11,7 @@ C-a). Imports are static and alphabetized; no dynamic import magic.
 from gspec.providers import (
     ab_k,
     ab_o,
+    aba_ok,
     argannot,
     bacmet2,
     card,
@@ -20,6 +21,8 @@ from gspec.providers import (
     emmtyper,
     kosc_k,
     kosc_o,
+    kox_ok,
+    kpn_ok,
     kpsc_k,
     kpsc_o,
     megares,
@@ -42,6 +45,7 @@ AnyProvider = Provider | ClusterProvider
 REGISTRY: dict[str, AnyProvider] = {
     ab_k.PROVIDER.name: ab_k.PROVIDER,
     ab_o.PROVIDER.name: ab_o.PROVIDER,
+    aba_ok.PROVIDER.name: aba_ok.PROVIDER,
     argannot.PROVIDER.name: argannot.PROVIDER,
     bacmet2.PROVIDER.name: bacmet2.PROVIDER,
     card.PROVIDER.name: card.PROVIDER,
@@ -51,6 +55,8 @@ REGISTRY: dict[str, AnyProvider] = {
     emmtyper.PROVIDER.name: emmtyper.PROVIDER,
     kosc_k.PROVIDER.name: kosc_k.PROVIDER,
     kosc_o.PROVIDER.name: kosc_o.PROVIDER,
+    kox_ok.PROVIDER.name: kox_ok.PROVIDER,
+    kpn_ok.PROVIDER.name: kpn_ok.PROVIDER,
     kpsc_k.PROVIDER.name: kpsc_k.PROVIDER,
     kpsc_o.PROVIDER.name: kpsc_o.PROVIDER,
     megares.PROVIDER.name: megares.PROVIDER,

@@ -48,7 +48,7 @@ argannot	ARG-ANNOT acquired resistance genes	available	nucl	gene	-	IHU Méditerr
 cje_cps	Campylobacter jejuni Penner capsule (CPS) multiplex PCR panel	installed (42)	nucl	gene	command	gspec-curated (Poly 2015; CC0 + NCBI public domain)
 ```
 
-(forty-four catalog databases in total: the twenty bundled ones now read `installed` in
+(forty-six catalog databases in total: the twenty bundled ones now read `installed` in
 this datadir, the rest read `available` until you `gspec db fetch` them)
 
 ## 2. Screen a contig file
@@ -244,9 +244,9 @@ FILE	BEST_LOCUS	TYPE	PHENOTYPE	COVERAGE	IDENTITY	PRESENT	PARTIAL	MISSING_IDS
 
 `PHENOTYPE` is `-` when no phenotype clears the spec's cutoff or two tie inside its
 ambiguity margin (screen both loci at once and the K101/K102 tie does exactly that).
-The seven kaptive providers (`gspec db fetch -d kpsc_k`, `kpsc_o`, `kosc_k`, `kosc_o`,
-`ab_k`, `ab_o`, `ecoli_kps`) install
-real Kaptive locus databases the same way. Full detail in
+The ten Kaptive providers (`gspec db fetch -d kpsc_k`, `kpsc_o`, `kosc_k`, `kosc_o`,
+`ab_k`, `ab_o`, `ecoli_kps`, plus the merged O+K databases `aba_ok`, `kpn_ok`, `kox_ok`)
+install real Kaptive locus databases the same way. Full detail in
 [Screening](./screen.md#cluster-databases-kind-cluster) and
 [Databases](./databases.md#cluster-databases-gbkgff).
 

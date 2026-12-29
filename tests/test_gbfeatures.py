@@ -91,6 +91,49 @@ def test_unnamed_cds_fall_back_to_note_then_positional_id() -> None:
     ]
 
 
+def test_record_terminator_on_the_last_origin_line(tmp_path: Path) -> None:
+    """Given a GenBank file whose record terminator is appended to the final
+    ORIGIN line (the real Kaptive K. oxytoca O-locus shape), When parsed,
+    Then each record ends at that line instead of swallowing the following
+    records into one sequence."""
+    path = tmp_path / "embedded-terminator.gbk"
+    path.write_text(
+        "LOCUS       REC1                   12 bp    DNA     linear   BCT 01-JAN-2026\n"
+        "DEFINITION  First locus.\n"
+        "ACCESSION   REC1\n"
+        "FEATURES             Location/Qualifiers\n"
+        "     source          1..12\n"
+        '                     /note="O locus: REC1"\n'
+        '                     /note="O type: O1"\n'
+        "     CDS             1..12\n"
+        '                     /gene="g1"\n'
+        "ORIGIN\n"
+        "        1 atggctgctg ct//\n"
+        "LOCUS       REC2                   12 bp    DNA     linear   BCT 01-JAN-2026\n"
+        "DEFINITION  Second locus.\n"
+        "ACCESSION   REC2\n"
+        "FEATURES             Location/Qualifiers\n"
+        "     source          1..12\n"
+        '                     /note="O locus: REC2"\n'
+        '                     /note="O type: O2"\n'
+        "     CDS             1..12\n"
+        '                     /gene="g2"\n'
+        "ORIGIN\n"
+        "        1 gggcccaaag gg\n"
+        "//\n",
+        encoding="utf-8",
+    )
+
+    loci = parse_genbank_features(path)
+
+    assert [locus.features.id for locus in loci] == ["REC1", "REC2"]
+    assert [locus.features.type for locus in loci] == ["O1", "O2"]
+    assert [locus.sequence for locus in loci] == [
+        "ATGGCTGCTGCT",
+        "GGGCCCAAAGGG",
+    ]
+
+
 def test_gzipped_input_parses() -> None:
     """Given a .gz GBK, When parsed, Then the same structured records come
     back through the transparent decompressor, with ``<``/````>``
