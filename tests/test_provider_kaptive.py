@@ -1,5 +1,5 @@
 """Kaptive cluster-provider suites (stage 3): `gspec db fetch` for the
-official-keyword providers and the merged O+K providers.
+remaining official-keyword provider and the merged O+K providers.
 
 Offline by construction: the REGISTRY is monkeypatched so every kaptive
 provider's source URL points at a file:// copy of the kaptive-style GBK
@@ -27,33 +27,9 @@ OC_FIXTURE = DATA / "kaptive_oc_style.gbk"  # one 1200 bp OC locus: OC101
 SCREEN_FIXTURE = DATA / "screening.gbk"  # two 1200/900 bp loci for screening
 runner = CliRunner()
 
-# The five remaining official Kaptive v3 install keywords, each sourcing the
-# raw GenBank file from main of its actively curated per-species repo.
+# The one remaining official Kaptive v3 install keyword, sourcing the raw
+# GenBank file from main of its actively curated per-species repo.
 EXPECTED_SOURCES: dict[str, tuple[str, str]] = {
-    "kpsc_k": (
-        "https://raw.githubusercontent.com/klebgenomics/"
-        "KpSC_surface_antigen_loci/main/"
-        "Klebsiella_pneumoniae_Species_Complex_K.gbk",
-        "klebgenomics/KpSC_surface_antigen_loci",
-    ),
-    "kpsc_o": (
-        "https://raw.githubusercontent.com/klebgenomics/"
-        "KpSC_surface_antigen_loci/main/"
-        "Klebsiella_pneumoniae_Species_Complex_O.gbk",
-        "klebgenomics/KpSC_surface_antigen_loci",
-    ),
-    "kosc_k": (
-        "https://raw.githubusercontent.com/klebgenomics/"
-        "KoSC-surface-antigen-loci/main/"
-        "Klebsiella_oxytoca_Species_Complex_K_locus_database.gbk",
-        "klebgenomics/KoSC-surface-antigen-loci",
-    ),
-    "kosc_o": (
-        "https://raw.githubusercontent.com/klebgenomics/"
-        "KoSC-surface-antigen-loci/main/"
-        "Klebsiella_oxytoca_Species_Complex_O_locus_database.gbk",
-        "klebgenomics/KoSC-surface-antigen-loci",
-    ),
     "ecoli_kps": (
         "https://raw.githubusercontent.com/rgladstone/EC-K-typing/main/EC-K-typing_group2and3.gbk",
         "rgladstone/EC-K-typing",
@@ -124,14 +100,14 @@ def kaptive_registry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_real_registry_carries_the_kaptive_providers() -> None:
-    """Given the shipped provider registry, When inspected, Then the five
-    remaining official-keyword Kaptive names and the three merged O+K names
-    are cluster providers alongside vch_oagc/spn_sero, each with its verified
-    raw main URL(s), upstream-repo + Wyres provenance, and a GPL-3.0
-    content license (nothing bundled); the redundant ab_o/ab_k providers are
-    gone."""
-    assert "ab_o" not in REGISTRY
-    assert "ab_k" not in REGISTRY
+    """Given the shipped provider registry, When inspected, Then the
+    remaining official-keyword Kaptive name (`ecoli_kps`) and the three merged
+    O+K names are cluster providers alongside vch_oagc/spn_sero, each with its
+    verified raw main URL(s), upstream-repo + Wyres provenance, and a GPL-3.0
+    content license (nothing bundled); the redundant per-locus ab/o and
+    kpsc/kosc providers are gone."""
+    for removed in ("ab_o", "ab_k", "kpsc_o", "kpsc_k", "kosc_o", "kosc_k"):
+        assert removed not in REGISTRY
     assert {n for n, p in REGISTRY.items() if p.kind == "cluster"} == {
         *KAPTIVE_PROVIDERS,
         "vch_oagc",
@@ -160,16 +136,18 @@ def test_real_registry_carries_the_kaptive_providers() -> None:
 def test_fetch_builds_cluster_database(
     kaptive_registry: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Given the file:// kaptive fixture, When `db fetch -d kpsc_k`, Then
+    """Given the file:// kaptive fixture, When `db fetch -d ecoli_kps`, Then
     exit 0 with a receipt counting the fixture's loci and the database
     carries every cluster artifact — locus FASTA, features.json, index,
     manifest kind cluster — but NO records.jsonl and NO typing.json
     (phenotype stays null until a typing spec exists)."""
-    result = runner.invoke(app, ["db", "fetch", "-d", "kpsc_k", "--datadir", str(kaptive_registry)])
+    result = runner.invoke(
+        app, ["db", "fetch", "-d", "ecoli_kps", "--datadir", str(kaptive_registry)]
+    )
     assert result.exit_code == 0, result.stderr
-    db_dir = kaptive_registry / "kpsc_k"
+    db_dir = kaptive_registry / "ecoli_kps"
     assert json.loads(result.stdout) == {
-        "db": "kpsc_k",
+        "db": "ecoli_kps",
         "records": 2,
         "dbtype": "nucl",
         "destination": str(db_dir),
@@ -190,9 +168,11 @@ def test_fetch_manifest_carries_provenance(kaptive_registry: Path) -> None:
     """Given a fetched kaptive database, When its manifest is read, Then it
     declares kind cluster, the upstream source URL, the database-content
     license, and the citation note."""
-    result = runner.invoke(app, ["db", "fetch", "-d", "kpsc_o", "--datadir", str(kaptive_registry)])
+    result = runner.invoke(
+        app, ["db", "fetch", "-d", "ecoli_kps", "--datadir", str(kaptive_registry)]
+    )
     assert result.exit_code == 0, result.stderr
-    manifest = read_manifest(kaptive_registry / "kpsc_o" / "gspec-manifest.json")
+    manifest = read_manifest(kaptive_registry / "ecoli_kps" / "gspec-manifest.json")
     assert manifest.kind == "cluster"
     assert manifest.header_format == "plain"
     assert manifest.n_records == 2
@@ -347,7 +327,7 @@ def test_fetched_kaptive_db_screens_as_cluster(
 def test_fetch_refuses_overwrite_and_force_rebuilds(kaptive_registry: Path) -> None:
     """Given an already-fetched kaptive database, When fetched again without
     --force, Then DB_ALREADY_EXISTS; with --force the rebuild succeeds."""
-    args = ["db", "fetch", "-d", "kpsc_k", "--datadir", str(kaptive_registry)]
+    args = ["db", "fetch", "-d", "ecoli_kps", "--datadir", str(kaptive_registry)]
     assert runner.invoke(app, args).exit_code == 0
     again = runner.invoke(app, args)
     assert again.exit_code == 4
@@ -362,15 +342,15 @@ def test_db_list_marks_kaptive_providers_cluster_kind(kaptive_registry: Path) ->
     kind cluster (gene providers stay gene)."""
     assert (
         runner.invoke(
-            app, ["db", "fetch", "-d", "kosc_k", "--datadir", str(kaptive_registry)]
+            app, ["db", "fetch", "-d", "ecoli_kps", "--datadir", str(kaptive_registry)]
         ).exit_code
         == 0
     )
     result = runner.invoke(app, ["db", "list", "--datadir", str(kaptive_registry), "--json"])
     assert result.exit_code == 0, result.stderr
     entries = {entry["name"]: entry for entry in json.loads(result.stdout)["providers"]}
-    assert entries["kosc_k"]["kind"] == "cluster"
-    assert entries["kosc_k"]["installed"] is True
-    assert entries["kosc_k"]["records"] == 2
-    assert entries["kosc_o"]["kind"] == "cluster"
-    assert entries["kosc_o"]["installed"] is False
+    assert entries["ecoli_kps"]["kind"] == "cluster"
+    assert entries["ecoli_kps"]["installed"] is True
+    assert entries["ecoli_kps"]["records"] == 2
+    assert entries["aba_ok"]["kind"] == "cluster"
+    assert entries["aba_ok"]["installed"] is False

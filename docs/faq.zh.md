@@ -70,10 +70,9 @@ $ gspec db build ncbi_local /path/to/abricate/sequences --datadir ./db --tsv my_
 ## 如何筛查基因簇或 Kaptive 位点？
 
 基因簇数据库是第二种数据库，用 `gspec db build NAME loci.gbk` 从 GenBank/GFF 构建
-（可选 `--typing FILE` 获得表型判定），或从八个 Kaptive 提供商（`kpsc_k`、`kpsc_o`、
-`kosc_k`、`kosc_o`、`ecoli_kps`，即其余 Kaptive v3 官方安装关键字；
-外加三个 O+K 合并单库 `aba_ok`、`kpn_ok`、`kox_ok`）抓取。
-`gspec screen assembly.fa --db kpsc_k`（或 `--db aba_ok`）会分发到
+（可选 `--typing FILE` 获得表型判定），或从四个 Kaptive 提供商（`ecoli_kps`，即其余
+Kaptive v3 官方安装关键字；外加三个 O+K 合并单库 `aba_ok`、`kpn_ok`、`kox_ok`）抓取。
+`gspec screen assembly.fa --db ecoli_kps`（或 `--db aba_ok`）会分发到
 minimap2 基因簇引擎，每文件报告一个最佳位点判定，附逐基因判定，typed 数据库上还有
 表型。细节：`./screen.md` 和 `./databases.md`。
 

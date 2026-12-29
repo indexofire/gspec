@@ -1,9 +1,9 @@
 """Kaptive K. oxytoca species complex O+K merged provider (cluster kind,
 download-on-fetch).
 
-Merges the two Kaptive v3 KoSC locus GenBank files — the O locus
-(``kosc_o``) and the K locus (``kosc_k``) — from
-``klebgenomics/KoSC-surface-antigen-loci`` into one kind-cluster database.
+Merges the two Kaptive v3 KoSC locus GenBank files — the O locus and the K
+locus — from ``klebgenomics/KoSC-surface-antigen-loci`` into one kind-cluster
+database.
 A single ``gspec screen --db kox_ok`` reports every covered O/K locus in
 the JSON ``loci`` array (the TSV's ``BEST_LOCUS`` is the overall best-ranked
 locus). The database content is GPL-3.0, so nothing is bundled with gspec
@@ -33,7 +33,7 @@ PROVIDER = ClusterProvider(
     note=(
         f"{_REPO} Klebsiella_oxytoca_Species_Complex_O_locus_database.gbk +"
         " Klebsiella_oxytoca_Species_Complex_K_locus_database.gbk (Kaptive v3"
-        " keywords kosc_o + kosc_k merged into one cluster database);"
+        " KoSC O + K GenBank files merged into one cluster database);"
         " cite Wyres et al., J Clin Microbiol 2020 (Kaptive)"
     ),
     guidance=DbGuidance(

@@ -1,9 +1,9 @@
 """Kaptive K. pneumoniae species complex O+K merged provider (cluster kind,
 download-on-fetch).
 
-Merges the two Kaptive v3 KpSC locus GenBank files — the O locus
-(``kpsc_o``) and the K locus (``kpsc_k``) — from
-``klebgenomics/KpSC_surface_antigen_loci`` into one kind-cluster database.
+Merges the two Kaptive v3 KpSC locus GenBank files — the O locus and the K
+locus — from ``klebgenomics/KpSC_surface_antigen_loci`` into one kind-cluster
+database.
 A single ``gspec screen --db kpn_ok`` reports every covered O/K locus in
 the JSON ``loci`` array (the TSV's ``BEST_LOCUS`` is the overall best-ranked
 locus). The database content is GPL-3.0, so nothing is bundled with gspec
@@ -32,8 +32,8 @@ PROVIDER = ClusterProvider(
     license="GPL-3.0 (database content)",
     note=(
         f"{_REPO} Klebsiella_pneumoniae_Species_Complex_O.gbk +"
-        " Klebsiella_pneumoniae_Species_Complex_K.gbk (Kaptive v3 keywords"
-        " kpsc_o + kpsc_k merged into one cluster database);"
+        " Klebsiella_pneumoniae_Species_Complex_K.gbk (Kaptive v3 KpSC O + K"
+        " GenBank files merged into one cluster database);"
         " cite Wyres et al., J Clin Microbiol 2020 (Kaptive)"
     ),
     guidance=DbGuidance(

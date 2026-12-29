@@ -68,12 +68,8 @@ ecoh	E. coli O and H antigens (srst2 EcOH)	available	nucl	gene	-	Holt lab (srst2
 eco_dec	Diarrheagenic E. coli marker panel (GB 4789.6 + risk-monitoring designation)	bundled	nucl	gene	command	gspec-curated (public-domain sources)
 ecoli_kps	E. coli group 2+3 capsular polysaccharide loci (Kaptive)	available	nucl	cluster	-	Kaptive (Gladstone lab)
 ecoli_vf	E. coli virulence factors (phac-nml)	available	nucl	gene	-	PHAC-NML
-kosc_k	K. oxytoca species complex K locus (Kaptive)	available	nucl	cluster	-	Kaptive (klebgenomics)
-kosc_o	K. oxytoca species complex O locus (Kaptive)	available	nucl	cluster	-	Kaptive (klebgenomics)
 kox_ok	K. oxytoca species complex O and K loci (Kaptive merged)	available	nucl	cluster	-	Kaptive (klebgenomics)
 kpn_ok	K. pneumoniae species complex O and K loci (Kaptive merged)	available	nucl	cluster	-	Kaptive (klebgenomics)
-kpsc_k	K. pneumoniae species complex K locus (Kaptive)	available	nucl	cluster	-	Kaptive (klebgenomics)
-kpsc_o	K. pneumoniae species complex O locus (Kaptive)	available	nucl	cluster	-	Kaptive (klebgenomics)
 lmo_sero	Listeria monocytogenes serogrouping (Doumith 2004)	bundled	nucl	gene	command	gspec-curated (public-domain INSDC sources)
 megares	MEGARes antimicrobial resistance genes	available	nucl	gene	-	MEG Lab
 ncbi	NCBI AMRFinderPlus (reference finder) curated AMR	available	nucl	gene	-	NCBI
@@ -262,9 +258,9 @@ first use), or `available` (fetch-time download). An unknown name is exit 4
 `DATABASE_NOT_FOUND`; a broken sidecar is exit 4 `DBINFO_MALFORMED`.
 
 **Every catalog database is documented.** The `db info` page is not limited to the
-bundled panels: each of the twenty-seven providers declares its own literature reference and
+bundled panels: each of the twenty-one providers declares its own literature reference and
 interpretation caveats in its provider module, and the bundled panels carry theirs in
-`bundled.json`, so `gspec db info -d card`, `-d resfinder`, `-d kpsc_k` and friends all
+`bundled.json`, so `gspec db info -d card`, `-d resfinder`, `-d kpn_ok` and friends all
 answer with a citation and the limits you must respect (CARD model cutoffs vs gspec's
 80/80 screen, ResFinder's acquired-gene-only scope, Kaptive's locus-vs-serotype
 distinction, VFDB's CC BY-NC terms). `tests/test_db_info.py` enforces the gate: a
@@ -1144,16 +1140,16 @@ unknown `--db NAME` is a usage error (exit 2) listing what is installed.
 
 ## Providers
 
-Twenty-five providers ship with gspec. Every one of them — `card`, `ncbi`, and `vfdb`
+Twenty-one providers ship with gspec. Every one of them — `card`, `ncbi`, and `vfdb`
 included — downloads from its upstream source at fetch time. No provider snapshot is
 bundled: only the seven gspec-curated, permissively licensed bundles above ride the
 package. Several upstream licenses (CARD's McMaster terms, VFDB's CC BY-NC, Kaptive's
 GPL-3.0) forbid redistribution inside an MIT-licensed distribution, and even
 permissively licensed provider snapshots carry provenance risk, so they stay
-fetch-on-demand. Ten providers are **cluster** databases (built through the cluster
-pipeline at fetch time): the eight Kaptive providers
-([Kaptive providers](#kaptive-providers-gpl-downloaded-on-fetch); five official
-per-locus keywords plus the three merged O+K databases `aba_ok`, `kpn_ok`, `kox_ok`),
+fetch-on-demand. Six providers are **cluster** databases (built through the cluster
+pipeline at fetch time): the four Kaptive providers
+([Kaptive providers](#kaptive-providers-gpl-downloaded-on-fetch); one official
+per-locus keyword plus the three merged O+K databases `aba_ok`, `kpn_ok`, `kox_ok`),
 `vch_oagc`, and `spn_sero`; the typed `vpa_ok` and untyped `vpa_pai` are bundled-only
 ([vpa_ok](#vpa_ok-v-parahaemolyticus-ok-mit-typed-on-install)).
 
@@ -1173,13 +1169,9 @@ per-locus keywords plus the three merged O+K databases `aba_ok`, `kpn_ok`, `kox_
 | `bacmet2` | University of Gothenburg | BacMet2 experimentally confirmed biocide/resistance genes (protein) | prot |
 | `victors` | University of Chicago | Victors virulence factors | nucl |
 | `upec_expec_vf` | FordeGenomics | UPEC/ExPEC virulence genes (FordeGenomics) | nucl |
-| `kpsc_k` | Kaptive (klebgenomics) | K. pneumoniae species complex K locus (Kaptive; cluster, GPL-3.0, downloaded on fetch) | nucl |
-| `kpsc_o` | Kaptive (klebgenomics) | K. pneumoniae species complex O locus (Kaptive; cluster, GPL-3.0, downloaded on fetch) | nucl |
-| `kosc_k` | Kaptive (klebgenomics) | K. oxytoca species complex K locus (Kaptive; cluster, GPL-3.0, downloaded on fetch) | nucl |
-| `kosc_o` | Kaptive (klebgenomics) | K. oxytoca species complex O locus (Kaptive; cluster, GPL-3.0, downloaded on fetch) | nucl |
 | `aba_ok` | Kaptive (Kenyon lab) | A. baumannii OC + K loci merged from the two Kaptive GenBank files (cluster, GPL-3.0, downloaded on fetch) | nucl |
-| `kpn_ok` | Kaptive (klebgenomics) | K. pneumoniae species complex O+K loci merged from `kpsc_o` + `kpsc_k` (Kaptive; cluster, GPL-3.0, downloaded on fetch) | nucl |
-| `kox_ok` | Kaptive (klebgenomics) | K. oxytoca species complex O+K loci merged from `kosc_o` + `kosc_k` (Kaptive; cluster, GPL-3.0, downloaded on fetch) | nucl |
+| `kpn_ok` | Kaptive (klebgenomics) | K. pneumoniae species complex O+K loci merged from the two KpSC Kaptive GenBank files (cluster, GPL-3.0, downloaded on fetch) | nucl |
+| `kox_ok` | Kaptive (klebgenomics) | K. oxytoca species complex O+K loci merged from the two KoSC Kaptive GenBank files (cluster, GPL-3.0, downloaded on fetch) | nucl |
 | `ecoli_kps` | Kaptive (Gladstone lab) | E. coli group 2+3 capsular polysaccharide loci (Kaptive; cluster, GPL-3.0, downloaded on fetch) | nucl |
 
 Protein databases (`bacmet2`) screen through `blastx`; nucleotide ones through `blastn`.
@@ -1198,31 +1190,33 @@ database.
 
 ### Kaptive providers (GPL, downloaded on fetch)
 
-The eight Kaptive providers wrap the reference databases of
+The four Kaptive providers wrap the reference databases of
 [Kaptive](https://github.com/klebgenomics/Kaptive) (Wyres et al., J Clin Microbiol 2020 —
-please cite Kaptive when you use results from these databases). The five per-locus
-database NAMEs are the **official install keywords** from the Kaptive v3 database docs
+please cite Kaptive when you use results from these databases). The one per-locus
+database NAME is the **official install keyword** from the Kaptive v3 database docs
 ([Available databases](https://klebgenomics.github.io/Kaptive/db/overview.html#available-databases)),
-and each fetches its raw GenBank file from the head (`main`) of the actively curated
-per-species upstream repository — `klebgenomics/KpSC_surface_antigen_loci` (`kpsc_k`,
-`kpsc_o`), `klebgenomics/KoSC-surface-antigen-loci` (`kosc_k`, `kosc_o`), and
-`rgladstone/EC-K-typing` (`ecoli_kps`) — so a fetched database tracks current upstream
-curation rather than a frozen release. Those repos also ship `.toml` metadata with upstream
-identity thresholds; gspec does not fetch it in v1 (a future `typing.json` source).
+and fetches its raw GenBank file from the head (`main`) of the actively curated
+per-species upstream repository — `rgladstone/EC-K-typing` (`ecoli_kps`) — so a fetched
+database tracks current upstream curation rather than a frozen release. Those repos also
+ship `.toml` metadata with upstream identity thresholds; gspec does not fetch it in v1 (a
+future `typing.json` source).
 
-Three additional **merged O+K** providers combine both Kaptive locus families for one
-organism into a single `kind: cluster` database, so one `gspec db fetch` and one
-`gspec screen` cover both surfaces: `aba_ok` (A. baumannii:
+Three **merged O+K** providers combine both Kaptive locus families for one organism into a
+single `kind: cluster` database, so one `gspec db fetch` and one `gspec screen` cover both
+surfaces: `aba_ok` (A. baumannii:
 `johannajkenyon/Abaumannii_surface_polysaccharide_loci`: `Acinetobacter_baumannii_OC.gbk`
-+ `Acinetobacter_baumannii_K.gbk`), `kpn_ok`
-(K. pneumoniae species complex: O + K `KpSC` files, `kpsc_o` + `kpsc_k`), and `kox_ok`
-(K. oxytoca species complex: O + K `KoSC` files, `kosc_o` + `kosc_k`). The remaining
-per-locus official keywords stay available for compatibility. A merged database's single
-screen reports every covered O/K locus in the JSON `loci` array (use `--format json` when
-both calls are needed; the TSV's `BEST_LOCUS` shows only the overall best-ranked locus).
++ `Acinetobacter_baumannii_K.gbk`), `kpn_ok` (K. pneumoniae species complex:
+`klebgenomics/KpSC_surface_antigen_loci`: `Klebsiella_pneumoniae_Species_Complex_O.gbk`
++ `Klebsiella_pneumoniae_Species_Complex_K.gbk`), and `kox_ok` (K. oxytoca species complex:
+`klebgenomics/KoSC-surface-antigen-loci`: `Klebsiella_oxytoca_Species_Complex_O_locus_database.gbk`
++ `Klebsiella_oxytoca_Species_Complex_K_locus_database.gbk`). The remaining per-locus
+official keyword (`ecoli_kps`) stays available for compatibility. A merged database's
+single screen reports every covered O/K locus in the JSON `loci` array (use `--format json`
+when both calls are needed; the TSV's `BEST_LOCUS` shows only the overall best-ranked
+locus).
 
 The database content is **GPL-3.0**, while gspec is MIT — so nothing kaptive is ever
-bundled: `gspec db fetch -d aba_ok` (or any of the eight Kaptive provider names) downloads
+bundled: `gspec db fetch -d aba_ok` (or any of the four Kaptive provider names) downloads
 the GenBank file(s) at fetch time and builds a `kind: cluster` database through the cluster
 pipeline. The manifest records the upstream URL(s), the `GPL-3.0 (database content)`
 license, and the citation note. No typing model ships with them (phenotype calls stay

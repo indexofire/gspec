@@ -63,12 +63,8 @@ ecoh	E. coli O and H antigens (srst2 EcOH)	available	nucl	gene	-	Holt lab (srst2
 eco_dec	Diarrheagenic E. coli marker panel (GB 4789.6 + risk-monitoring designation)	bundled	nucl	gene	command	gspec-curated (public-domain sources)
 ecoli_kps	E. coli group 2+3 capsular polysaccharide loci (Kaptive)	available	nucl	cluster	-	Kaptive (Gladstone lab)
 ecoli_vf	E. coli virulence factors (phac-nml)	available	nucl	gene	-	PHAC-NML
-kosc_k	K. oxytoca species complex K locus (Kaptive)	available	nucl	cluster	-	Kaptive (klebgenomics)
-kosc_o	K. oxytoca species complex O locus (Kaptive)	available	nucl	cluster	-	Kaptive (klebgenomics)
 kox_ok	K. oxytoca species complex O and K loci (Kaptive merged)	available	nucl	cluster	-	Kaptive (klebgenomics)
 kpn_ok	K. pneumoniae species complex O and K loci (Kaptive merged)	available	nucl	cluster	-	Kaptive (klebgenomics)
-kpsc_k	K. pneumoniae species complex K locus (Kaptive)	available	nucl	cluster	-	Kaptive (klebgenomics)
-kpsc_o	K. pneumoniae species complex O locus (Kaptive)	available	nucl	cluster	-	Kaptive (klebgenomics)
 lmo_sero	Listeria monocytogenes serogrouping (Doumith 2004)	bundled	nucl	gene	command	gspec-curated (public-domain INSDC sources)
 megares	MEGARes antimicrobial resistance genes	available	nucl	gene	-	MEG Lab
 ncbi	NCBI AMRFinderPlus (reference finder) curated AMR	available	nucl	gene	-	NCBI
@@ -244,9 +240,9 @@ $ gspec db info -d vpa_ok --json | head -1
 发布，首次使用时物化）或 `available`（抓取时下载）。未知名称退出码 4
 `DATABASE_NOT_FOUND`；边车文件损坏退出码 4 `DBINFO_MALFORMED`。
 
-**目录里的每个数据库都有文档。** `db info` 页面不只覆盖内置面板：二十七个提供商各自在
+**目录里的每个数据库都有文档。** `db info` 页面不只覆盖内置面板：二十一个提供商各自在
 provider 模块里声明自己的文献与解读注意事项，内置面板则写在 `bundled.json` 中。因此
-`gspec db info -d card`、`-d resfinder`、`-d kpsc_k` 等都能给出引文和必须遵守的边界
+`gspec db info -d card`、`-d resfinder`、`-d kpn_ok` 等都能给出引文和必须遵守的边界
 （CARD 的模型阈值与 gspec 的 80/80 筛查之别、ResFinder 只含获得性基因、
 Kaptive 的"位点型≠血清型"、VFDB 的 CC BY-NC 条款）。`tests/test_db_info.py` 把这条
 设为强制门：新增数据库若缺少至少一条文献、一条注意事项和一段用法，CI 直接失败。
@@ -1000,12 +996,12 @@ $ gspec db search "tet(M)" --field gene --exact --json | head -1
 
 ## 提供商
 
-gspec 自带二十五个提供商。每一个——包括 `card`、`ncbi` 和 `vfdb`——都在抓取时从
+gspec 自带二十一个提供商。每一个——包括 `card`、`ncbi` 和 `vfdb`——都在抓取时从
 上游下载。包里不内置任何提供商快照，只有上文七个由 gspec 策划、许可宽松的内置库随
 wheel 发布。多家上游许可（CARD 的 McMaster 条款、VFDB 的 CC BY-NC、
 Kaptive 的 GPL-3.0）禁止随 MIT 许可的发行版再分发；即使是许可宽松的提供商快照也
-有来源风险，因此一律按需抓取。十个提供商是**基因簇**数据库
-（抓取时经基因簇管线构建）：八个 Kaptive 提供商（见下文 Kaptive 提供商一节；五个
+有来源风险，因此一律按需抓取。六个提供商是**基因簇**数据库
+（抓取时经基因簇管线构建）：四个 Kaptive 提供商（见下文 Kaptive 提供商一节；一个
 官方逐位点关键字 + 三个 O+K 合并库 `aba_ok`、`kpn_ok`、`kox_ok`）、`vch_oagc` 和
 `spn_sero`；带 typing 的 `vpa_ok` 仅有内置库（见上文 vpa_ok 一节）。
 
@@ -1025,13 +1021,9 @@ Kaptive 的 GPL-3.0）禁止随 MIT 许可的发行版再分发；即使是许�
 | `bacmet2` | University of Gothenburg | BacMet2 experimentally confirmed biocide/resistance genes (protein) | prot |
 | `victors` | University of Chicago | Victors virulence factors | nucl |
 | `upec_expec_vf` | FordeGenomics | UPEC/ExPEC virulence genes (FordeGenomics) | nucl |
-| `kpsc_k` | Kaptive (klebgenomics) | K. pneumoniae species complex K locus（Kaptive；cluster，GPL-3.0，抓取时下载） | nucl |
-| `kpsc_o` | Kaptive (klebgenomics) | K. pneumoniae species complex O locus（Kaptive；cluster，GPL-3.0，抓取时下载） | nucl |
-| `kosc_k` | Kaptive (klebgenomics) | K. oxytoca species complex K locus（Kaptive；cluster，GPL-3.0，抓取时下载） | nucl |
-| `kosc_o` | Kaptive (klebgenomics) | K. oxytoca species complex O locus（Kaptive；cluster，GPL-3.0，抓取时下载） | nucl |
 | `aba_ok` | Kaptive (Kenyon lab) | A. baumannii OC + K loci，由两份 Kaptive GenBank 文件合并（cluster，GPL-3.0，抓取时下载） | nucl |
-| `kpn_ok` | Kaptive (klebgenomics) | K. pneumoniae species complex O+K loci，由 `kpsc_o` + `kpsc_k` 合并（Kaptive；cluster，GPL-3.0，抓取时下载） | nucl |
-| `kox_ok` | Kaptive (klebgenomics) | K. oxytoca species complex O+K loci，由 `kosc_o` + `kosc_k` 合并（Kaptive；cluster，GPL-3.0，抓取时下载） | nucl |
+| `kpn_ok` | Kaptive (klebgenomics) | K. pneumoniae species complex O+K loci，由两份 KpSC Kaptive GenBank 文件合并（cluster，GPL-3.0，抓取时下载） | nucl |
+| `kox_ok` | Kaptive (klebgenomics) | K. oxytoca species complex O+K loci，由两份 KoSC Kaptive GenBank 文件合并（cluster，GPL-3.0，抓取时下载） | nucl |
 | `ecoli_kps` | Kaptive (Gladstone lab) | E. coli group 2+3 capsular polysaccharide loci（Kaptive；cluster，GPL-3.0，抓取时下载） | nucl |
 
 蛋白质数据库（`bacmet2`）经 `blastx` 筛查；核苷酸数据库经 `blastn`。基因簇数据库
@@ -1039,29 +1031,30 @@ Kaptive 的 GPL-3.0）禁止随 MIT 许可的发行版再分发；即使是许�
 
 ### Kaptive 提供商（GPL，抓取时下载）
 
-八个 Kaptive 提供商封装了 [Kaptive](https://github.com/klebgenomics/Kaptive) 的参考
+四个 Kaptive 提供商封装了 [Kaptive](https://github.com/klebgenomics/Kaptive) 的参考
 数据库（Wyres et al., J Clin Microbiol 2020：使用这些数据库的结果请引用
-Kaptive）。五个逐位点数据库名（NAME）就是 Kaptive v3 数据库文档中的**官方安装关键
+Kaptive）。一个逐位点数据库名（NAME）就是 Kaptive v3 数据库文档中的**官方安装关键
 字**（[Available databases](https://klebgenomics.github.io/Kaptive/db/overview.html#available-databases)），
-每个提供商直接从持续维护的按物种上游仓库的 `main` 头部抓取原始 GenBank 文件 ——
-`klebgenomics/KpSC_surface_antigen_loci`（`kpsc_k`、`kpsc_o`）、
-`klebgenomics/KoSC-surface-antigen-loci`（`kosc_k`、`kosc_o`）和
+直接从持续维护的按物种上游仓库的 `main` 头部抓取原始 GenBank 文件 ——
 `rgladstone/EC-K-typing`（`ecoli_kps`）—— 因此抓到的数据库跟随上游的最新维护，
 而不是冻结的发布版。这些仓库还带有包含上游一致性阈值的 `.toml` 元数据；gspec
 在 v1 不抓取它（未来 `typing.json` 的来源）。
 
-另外三个 **O+K 合并** 提供商把同一物种的两套 Kaptive 位点合并成一个 `kind: cluster`
+三个 **O+K 合并** 提供商把同一物种的两套 Kaptive 位点合并成一个 `kind: cluster`
 数据库，因此一次 `gspec db fetch` + 一次 `gspec screen` 就能覆盖 O 和 K：
 `aba_ok`（A. baumannii：`johannajkenyon/Abaumannii_surface_polysaccharide_loci` 的
 `Acinetobacter_baumannii_OC.gbk` + `Acinetobacter_baumannii_K.gbk`）、`kpn_ok`
-（K. pneumoniae species complex：KpSC 的 O + K 文件，`kpsc_o` + `kpsc_k`）和
-`kox_ok`（K. oxytoca species complex：KoSC 的 O + K 文件，`kosc_o` + `kosc_k`）。
-其余逐位点的官方关键字仍为兼容性保留。合并数据库的一次筛查会在 JSON `loci` 数组中
-报告所有覆盖到的 O/K 位点（需要同时获得两者时用 `--format json`；TSV 的 `BEST_LOCUS`
+（K. pneumoniae species complex：`klebgenomics/KpSC_surface_antigen_loci` 的
+`Klebsiella_pneumoniae_Species_Complex_O.gbk` + `Klebsiella_pneumoniae_Species_Complex_K.gbk`）
+和 `kox_ok`（K. oxytoca species complex：`klebgenomics/KoSC-surface-antigen-loci` 的
+`Klebsiella_oxytoca_Species_Complex_O_locus_database.gbk` +
+`Klebsiella_oxytoca_Species_Complex_K_locus_database.gbk`）。其余逐位点的官方关键字
+（`ecoli_kps`）仍为兼容性保留。合并数据库的一次筛查会在 JSON `loci` 数组中报告
+所有覆盖到的 O/K 位点（需要同时获得两者时用 `--format json`；TSV 的 `BEST_LOCUS`
 只显示整体排名第一的位点）。
 
 数据库内容是 **GPL-3.0**，而 gspec 是 MIT，所以任何 kaptive 内容都不内置：
-`gspec db fetch -d aba_ok`（或其余七个 Kaptive 提供商名）在抓取时下载 GenBank
+`gspec db fetch -d aba_ok`（或其余三个 Kaptive 提供商名）在抓取时下载 GenBank
 文件，并经基因簇流水线构建 `kind: cluster` 数据库。manifest 记录上游 URL、
 `GPL-3.0 (database content)` 许可证和引用说明。它们不带 typing 模型（表型判定保持
 null）；你得到 kaptive 风格的最佳位点以及全部位点结果，之后可以用
