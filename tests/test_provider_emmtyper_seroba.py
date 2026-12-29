@@ -20,6 +20,16 @@ class TestEmmtyperProvider:
     def test_gpl_license_declared(self):
         assert "GPL" in (REGISTRY["spy_emm"].license or "")
 
+    def test_preserves_alias_alleles_with_identical_sequences(self):
+        """Upstream lists old/new emm allele names with identical sequences;
+        the typing asset references both, so fetch must keep (gene, sequence)
+        aliases instead of collapsing on sequence alone."""
+        from gspec.providers.common import Provider
+
+        provider = REGISTRY["spy_emm"]
+        assert isinstance(provider, Provider)
+        assert provider.dedupe == "gene_sequence"
+
     def test_transform_parses_emm_headers(self, tmp_path: Path):
         from gspec.providers.emmtyper import transform
 

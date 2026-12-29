@@ -6,7 +6,10 @@ region, 156-183 bp each) from the emmtyper GitHub repository and builds a
 gene database with dual typing schemes: emm_type (356 rules, identity_floor
 98% to filter emm-like cross-reactions from mrp/enn at ~97%) and emm_cluster
 (50 rules, 95% floor). The tuf single-copy control gene is a committed
-wheel asset (from str_lancefield's INSDC-sourced tuf).
+wheel asset (from str_lancefield's INSDC-sourced tuf). Upstream lists some
+alleles under both an old and a new name with identical sequence; the
+provider keeps those gene aliases (dedupe="gene_sequence") because the
+committed typing schemes reference both names.
 
 GPL-3.0: nothing is bundled with gspec (MIT); `gspec db fetch spy_emm`
 downloads and builds locally. Cite CDC/emmtyper when using results.
@@ -102,6 +105,7 @@ PROVIDER = Provider(
     transform=transform,
     finalize=finalize,
     typing=_TYPING_PATH,
+    dedupe="gene_sequence",
     license="GPL-3.0 (emmtyper/CDC emm database)",
     guidance=DbGuidance(
         references=(

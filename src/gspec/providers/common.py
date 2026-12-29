@@ -104,6 +104,13 @@ class Provider:
     # raw protein FASTA for a companion command) write them here BEFORE the
     # manifest is stamped. The generic record pipeline stays unchanged.
     finalize: Callable[[Path, Path], None] | None = None
+    # Sequence dedupe policy during fetch. "sequence" is the upstream
+    # load_fasta semantics: any later record sharing an already-seen normalized
+    # sequence is dropped. "gene_sequence" drops only an exact (gene, sequence)
+    # repeat, preserving distinct gene aliases that share a sequence (the key
+    # build_database's drop_exact_duplicates uses; spy_emm's typing asset names
+    # both aliases). Defaults to "sequence".
+    dedupe: Literal["sequence", "gene_sequence"] = "sequence"
 
 
 def natural_key(text: str) -> tuple[object, ...]:
@@ -286,19 +293,31 @@ def _normalize_record(record: Record, dbtype: Dbtype) -> Record:
     )
 
 
-def _dedupe(records: Sequence[Record]) -> tuple[tuple[Record, ...], int]:
-    """Drop later records whose (already normalized) SEQUENCE was seen; first
-    wins. Returns the kept records and the dropped count (for the caller's
-    stderr note). Duplicate gene NAMES are allowed and kept — upstream too.
+def _dedupe(
+    records: Sequence[Record], *, dedupe: Literal["sequence", "gene_sequence"] = "sequence"
+) -> tuple[tuple[Record, ...], int]:
+    """Drop later duplicate records; first wins. Returns the kept records and
+    the dropped count (for the caller's stderr note). With ``dedupe="sequence"``
+    (the default, upstream load_fasta semantics) the key is the normalized
+    SEQUENCE; with ``dedupe="gene_sequence"`` it is ``(gene, sequence)``, so
+    distinct gene aliases sharing one sequence are retained. Duplicate gene
+    NAMES with different sequences are allowed and kept in both modes.
     """
-    seen: set[str] = set()
+    seen_sequences: set[str] = set()
+    seen_pairs: set[tuple[str, str]] = set()
     kept: list[Record] = []
     dropped = 0
     for record in records:
-        if record.sequence in seen:
+        if dedupe == "sequence":
+            duplicate = record.sequence in seen_sequences
+            seen_sequences.add(record.sequence)
+        else:
+            pair = (record.gene, record.sequence)
+            duplicate = pair in seen_pairs
+            seen_pairs.add(pair)
+        if duplicate:
             dropped += 1
         else:
-            seen.add(record.sequence)
             kept.append(record)
     return tuple(kept), dropped
 
@@ -346,7 +365,7 @@ def fetch_provider(
             )
             if provider.finalize is not None:
                 provider.finalize(workdir, build_dir)
-        kept, dropped = _dedupe(records)
+        kept, dropped = _dedupe(records, dedupe=provider.dedupe)
         note(quiet, f"read {len(records)} records from {provider.name}")
         note(quiet, f"dropped {dropped} duplicate sequence(s), kept {len(kept)}")
         if not kept:

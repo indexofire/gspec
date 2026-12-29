@@ -41,6 +41,14 @@
 
 ### Fixed
 
+- **`spy_emm` fetch failed typing validation on upstream sequence aliases.** The CDC
+  `emm.fna` now lists several old/new allele names (for example `EMM3.50` and
+  `EMM248.0`) with byte-identical sequences, and the generic provider pipeline dropped
+  the later name while the committed typing rules still referenced it
+  (`TYPING_UNKNOWN_GENE`). Providers can now opt into `gene_sequence` dedupe so distinct
+  gene aliases sharing a sequence survive (only exact `(gene, sequence)` repeats drop);
+  `spy_emm` uses it, so `gspec db fetch -d spy_emm` installs all 2,113 emm alleles plus
+  the `tuf` control and validates both typing schemes.
 - **GenBank record terminators appended to the last ORIGIN line.** The real Kaptive
   *K. oxytoca* O-locus file ends its records with ``...atga//`` rather than a standalone
   ``//`` line; the parser now splits there instead of swallowing following records into

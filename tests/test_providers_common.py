@@ -138,6 +138,40 @@ def test_fetch_provider_runs_full_pipeline(
     assert "kept 3" in captured.err
 
 
+def test_fetch_provider_gene_sequence_dedupe_keeps_distinct_gene_aliases(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Given a provider opting into ``dedupe="gene_sequence"``, When its source
+    repeats one sequence under different gene names (aliases) and once under
+    the same gene name, Then the aliases survive and only the exact same-gene
+    repeat is dropped."""
+    url = write_source(
+        tmp_path,
+        f">zzz_alias first name\n{SEQ_DUP}\n"
+        f">aaa_alias same sequence alias\n{SEQ_DUP}\n"
+        f">aaa_alias repeated same gene\n{SEQ_DUP}\n",
+    )
+    provider = Provider(
+        name=SYN,
+        description="alias-preserving synthetic provider",
+        vendor="Synthetica",
+        source_urls=(url,),
+        dbtype="nucl",
+        transform=syn_transform,
+        dedupe="gene_sequence",
+    )
+    db_dir = tmp_path / "aliases"
+    manifest = fetch_provider(provider, db_dir, fetched_at=FETCHED_AT, quiet=False)
+    assert manifest.n_records == 2
+    assert [record.gene for record in read_records(db_dir / "records.jsonl")] == [
+        "aaa_alias",
+        "zzz_alias",
+    ]
+    captured = capsys.readouterr()
+    assert "dropped 1 duplicate" in captured.err
+    assert "kept 2" in captured.err
+
+
 def test_fetch_provider_validates_and_records_declared_typing(tmp_path: Path) -> None:
     """Given a gene provider declaring a typing asset, When fetched, Then the
     asset is copied and its schema tag is stamped into the manifest; a typing
