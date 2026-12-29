@@ -240,7 +240,9 @@ retype, no schema version bump).
 tables (TSV or CSV, or `gspec.report/1` JSON documents), resolves the database from the rows'
 shared `DATABASE` column, and
 evaluates its `typing.json` over each FILE's genes — every `(FILE, GENE)` folds to its best
-row by `(%IDENTITY, %COVERAGE)`. Real document (trimmed):
+row by `(%IDENTITY, %COVERAGE)`. For a multi-scheme database, `--scheme NAME` (repeatable)
+restricts `phenotypes` to the selected scheme names in declaration order; unknown names
+fail with `TYPING_UNKNOWN_SCHEME`. Real document (trimmed):
 
 ```json
 {

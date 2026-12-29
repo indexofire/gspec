@@ -117,6 +117,7 @@ def _provenance(document: DbInfoDocument, width: int) -> list[str]:
     add("Attribution", document.attribution)
     add("Snapshot", document.snapshot)
     add("Typing", document.typing_schema)
+    add("Schemes", ", ".join(document.schemes))
     add("Prescreen", document.sketch_library)
     if document.build is not None:
         add("Built by", f"{document.build.tool} on {document.build.fetched_at}")

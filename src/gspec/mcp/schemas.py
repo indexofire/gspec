@@ -110,12 +110,14 @@ TOOLS: list[dict[str, object]] = [
         "typing",
         "Designate phenotypes from a gspec/abricate screen result table (TSV or CSV"
         " text). Returns gspec.typing_result/1 JSON by default; its notes carry"
-        " any follow-up guidance (for meningococcal W/Y, the synG EX7E check).",
+        " any follow-up guidance (for meningococcal W/Y, the synG EX7E check)."
+        " Pass schemes to evaluate only the named typing schemes.",
         dict(
             table=_STR,
             datadir=_STR,
             format={"type": "string", "enum": ["json", "tsv", "md"], "default": "json"},
             serovar_lang={"type": "string", "enum": ["en", "zh"], "default": "en"},
+            schemes={"type": "array", "items": {"type": "string"}},
         ),
         ["table"],
     ),

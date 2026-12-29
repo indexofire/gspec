@@ -153,9 +153,15 @@ EOF, identically to a file). JSON and Markdown outputs are single documents rend
 end.
 
 Usage: `gspec typing RESULT.tsv [RESULT2.tsv ...] [-D datadir] [-f tsv|json|md] [-o FILE]
-[-l en|zh] [-q]`, or piped as above (`-` for explicit stdin). Explicit `--format` always
-wins; otherwise the destination picks the default: tsv on stdout, json when `--output`
-writes a file. The default TSV carries one row per (FILE, scheme) with the columns `FILE`,
+[-l en|zh] [-s NAME ...] [-q]`, or piped as above (`-` for explicit stdin). Explicit
+`--format` always wins; otherwise the destination picks the default: tsv on stdout, json
+when `--output` writes a file. A multi-scheme database evaluates every scheme unless
+`--scheme NAME` (`-s NAME`, repeatable) selects the one(s) to render: for example
+`gspec typing result.tsv --scheme risk_monitoring` emits only `eco_dec`'s food-safety
+scheme, while `--scheme gb4789_6 --scheme risk_monitoring` emits both in the database's
+declaration order (all schemes still evaluate internally, so compose schemes resolve; an
+unknown name exits 5 with `TYPING_UNKNOWN_SCHEME` naming the available schemes). List a
+database's scheme names with `gspec db info -d eco_dec` (`SCHEME` rows; JSON `schemes`). The default TSV carries one row per (FILE, scheme) with the columns `FILE`,
 `SCHEME`,
 `PHENOTYPE`, `FORMULA`, `GENES`, `CONFIDENCE`, `SCORE`, `RUNNER_UP`, `NOTES` — ambiguous
 calls render `-` for the phenotype (and runner-up) and carry the candidate pair in NOTES;
@@ -171,8 +177,8 @@ cross-hits. `json` emits
 the same nine columns under a frontmatter naming the db and source tables. Typed errors:
 mixed `DATABASE` values are `DATABASE_MISMATCH`, a table with no data rows `TYPING_NO_DATA`
 (the database is only knowable from rows), a database without a `typing.json`
-`TYPING_NO_SCHEME`, and a cluster database `TYPING_CLUSTER_DB` — cluster typing never goes
-through the command.
+`TYPING_NO_SCHEME`, an undeclared `--scheme` name `TYPING_UNKNOWN_SCHEME`, and a cluster
+database `TYPING_CLUSTER_DB` — cluster typing never goes through the command.
 
 `SCHEME` is the scheme declared by the typing document, **not** the database: there is one
 row per (FILE, scheme) because a database may declare several (`eco_dec` declares

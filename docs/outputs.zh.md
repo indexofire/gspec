@@ -223,7 +223,8 @@ non-DEC。零命中文件不产生筛查行，因此不会出现在判定输出�
 `gspec typing RESULT.tsv [RESULT2.tsv ...]` 读取一份或多份 gspec/abricate 筛查结果
 表（TSV 或 CSV，或 `gspec.report/1` JSON 文档），从所有行共享的 `DATABASE` 列解析数据库，并对其 `typing.json` 在
 每个 FILE 的基因上评估 —— 每个 `(FILE, GENE)` 折叠为其 `(%IDENTITY, %COVERAGE)`
-最佳的行。真实文档（有裁剪）：
+最佳的行。多 scheme 数据库可用 `--scheme NAME`（可重复）把 `phenotypes` 限定为指定
+scheme（保持声明顺序）；未声明的名字以 `TYPING_UNKNOWN_SCHEME` 失败。真实文档（有裁剪）：
 
 ```json
 {

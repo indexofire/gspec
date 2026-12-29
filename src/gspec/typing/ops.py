@@ -51,6 +51,12 @@ from gspec.typing.input import (
 )
 from gspec.typing.models import TypingDocument
 from gspec.typing.phase import annotate_phase_calls
+from gspec.typing.selection import (
+    resolve_scheme_selection,
+    restrict_result,
+    restrict_results,
+    result_scheme_names,
+)
 from gspec.typing.serotype_engine import evaluate_serotype
 from gspec.typing.serotype_models import (
     AnySerotypeDocument,
@@ -145,12 +151,15 @@ class _StreamTyping:
         emit: Emit | None,
         use_tty: bool,
         serovar_lang: SerovarLanguage,
+        schemes: Sequence[str] = (),
     ) -> None:
         self.datadir = datadir
         self.output_format = output_format
         self.quiet = quiet
         self.use_tty = use_tty
         self.serovar_lang = serovar_lang
+        self.schemes = schemes
+        self.selected_schemes: frozenset[str] | None = None
         self.sink = ChunkSink(emit)
         self.database_name: str | None = None
         self.databases: list[str] = []
@@ -170,6 +179,9 @@ class _StreamTyping:
         if serotype_document is not None:
             validate_serotype_references(serotype_document, _database_gene_ids(database))
             self.serotype = serotype_document
+            self.selected_schemes = resolve_scheme_selection(
+                self.schemes, ("serotype",), db=table_database
+            )
             self.names = (
                 SerovarNameTable(serotype_document.serovar_names_zh)
                 if self.serovar_lang == "zh" and serotype_document.serovar_names_zh
@@ -177,6 +189,11 @@ class _StreamTyping:
             )
         else:
             self.document = require_typing(database)
+            self.selected_schemes = resolve_scheme_selection(
+                self.schemes,
+                tuple(scheme.name for scheme in self.document.schemes),
+                db=table_database,
+            )
 
     def _evaluate(self, entry: FileGeneCalls) -> TypingFileResult:
         if self.serotype is not None:
@@ -207,7 +224,7 @@ class _StreamTyping:
                 context={"databases": mixed},
             )
         for entry in folded.files:
-            result = self._evaluate(entry)
+            result = restrict_result(self._evaluate(entry), self.selected_schemes)
             self.results.append(result)
             if self.output_format is OutputFormat.tsv:
                 if not self.header_written:
@@ -247,6 +264,7 @@ def run_typing(
     stdin_text: str | None = None,
     tty: bool | None = None,
     serovar_lang: SerovarLanguage = "en",
+    schemes: Sequence[str] = (),
     stdin_stream: TextIO | None = None,
 ) -> str:
     """Type every FILE of the screen result table(s) and render; returns the
@@ -282,7 +300,9 @@ def run_typing(
                 stdin_text = "".join(prefix) + first + read_stream_text(stdin_stream)
             else:
                 reject_cluster_table(STDIN_LABEL, "".join(prefix) + first)
-                streamer = _StreamTyping(datadir, output_format, quiet, emit, use_tty, serovar_lang)
+                streamer = _StreamTyping(
+                    datadir, output_format, quiet, emit, use_tty, serovar_lang, schemes
+                )
                 lines = chain(prefix, (first,), iter_stream_lines(stdin_stream))
                 for chunk in iter_row_chunks(lines, label=STDIN_LABEL):
                     streamer.feed(chunk)
@@ -305,6 +325,8 @@ def run_typing(
     cluster_input = read_cluster_typing_input(paths, stdin_text)
     if cluster_input is not None:
         database, results = cluster_input
+        selected = resolve_scheme_selection(schemes, result_scheme_names(results), db=database)
+        results = restrict_results(results, selected)
         if not quiet:
             click.echo(
                 f"Typing {len(results)} file(s) against {database} (cluster result)",
@@ -317,6 +339,7 @@ def run_typing(
     serotype_document = load_serotype(database.path)
     if serotype_document is not None:
         validate_serotype_references(serotype_document, _database_gene_ids(database))
+        selected = resolve_scheme_selection(schemes, ("serotype",), db=table.database)
         if not quiet:
             click.echo(
                 f"Typing {len(table.files)} file(s) against {table.database} (serotype)",
@@ -337,16 +360,23 @@ def run_typing(
             )
             for entry in table.files
         ]
+        results = restrict_results(results, selected)
     else:
         document = require_typing(database)
+        selected = resolve_scheme_selection(
+            schemes, tuple(scheme.name for scheme in document.schemes), db=table.database
+        )
         if not quiet:
             click.echo(f"Typing {len(table.files)} file(s) against {table.database}", err=True)
-        results = [
-            TypingFileResult(
-                file=entry.file,
-                genes=tuple(sorted(entry.calls)),
-                phenotypes=evaluate_gene_calls(entry.calls, document),
-            )
-            for entry in table.files
-        ]
+        results = restrict_results(
+            [
+                TypingFileResult(
+                    file=entry.file,
+                    genes=tuple(sorted(entry.calls)),
+                    phenotypes=evaluate_gene_calls(entry.calls, document),
+                )
+                for entry in table.files
+            ],
+            selected,
+        )
     return render(table.database, results, now=datetime.now(UTC))

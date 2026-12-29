@@ -126,9 +126,16 @@ $ gspec screen 1.fna --db eco_dec --quiet | gspec typing --quiet
 流仍在 EOF 折叠，与文件输入完全一致）。JSON 与 Markdown 输出是单一文档，在结束时渲染。
 
 用法：`gspec typing RESULT.tsv [RESULT2.tsv ...] [-D datadir] [-f tsv|json|md] [-o FILE]
-[-l en|zh] [-q]`，或如上经管道输入（`-` 为显式 stdin）。显式 `--format` 始终优先；否则
-由目的地决定默认值：stdout 默认 tsv，`--output` 写文件时默认 json。默认 TSV 按
-(FILE, scheme) 一行，列为
+[-l en|zh] [-s NAME ...] [-q]`，或如上经管道输入（`-` 为显式 stdin）。显式 `--format`
+始终优先；否则由目的地决定默认值：stdout 默认 tsv，`--output` 写文件时默认 json。多
+scheme 数据库默认评估所有 scheme；`--scheme NAME`（`-s NAME`，可重复）用于只渲染指定
+的 scheme：例如 `gspec typing result.tsv --scheme risk_monitoring` 只输出 `eco_dec` 的
+食品安全监测方案，而 `--scheme gb4789_6 --scheme risk_monitoring` 按数据库声明的顺序
+输出两者（内部仍评估全部 scheme，因此 compose scheme 可以正常解析；未声明的名字以
+`TYPING_UNKNOWN_SCHEME` 退出码 5 失败并列出可用 scheme）。可用
+`gspec db info -d eco_dec` 查看数据库的 scheme 列表（TSV 中为 `SCHEME` 行，JSON 中为
+`schemes` 字段）。默认 TSV 按 (FILE, scheme)
+一行，列为
 `FILE`、`SCHEME`、`PHENOTYPE`、`FORMULA`、
 `GENES`、`CONFIDENCE`、`SCORE`、`RUNNER_UP`、`NOTES`——歧义判定的表型（与 runner-up）
 渲染为 `-`，候选对写入 NOTES；`FORMULA` 在血清型判定上给出抗原式，其他 scheme 为 `-`；
@@ -141,7 +148,8 @@ $ gspec screen 1.fna --db eco_dec --quiet | gspec typing --quiet
 `gspec schema typing_result`）；`md` 在标明数据库与来源表的 frontmatter 下渲染同样的
 九列表。类型化错误：`DATABASE` 值混杂为 `DATABASE_MISMATCH`，无数据行的表为
 `TYPING_NO_DATA`（要评估的数据库只能从数据行得知），无 `typing.json` 的数据库为
-`TYPING_NO_SCHEME`，基因簇数据库为 `TYPING_CLUSTER_DB`——基因簇判定不经过该命令。
+`TYPING_NO_SCHEME`，未声明的 `--scheme` 名为 `TYPING_UNKNOWN_SCHEME`，基因簇数据库为
+`TYPING_CLUSTER_DB`——基因簇判定不经过该命令。
 
 `SCHEME` 是 typing 文档声明的 **scheme 名，不是数据库名**：每个 (FILE, scheme) 一行，
 因为一个数据库可以声明多个 scheme（`eco_dec` 声明 `gb4789_6` 与 `risk_monitoring`；

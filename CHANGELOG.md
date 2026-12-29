@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Typing scheme selection.** `gspec typing --scheme NAME` (`-s NAME`, repeatable) renders
+  only the named schemes from a multi-scheme database (for example `eco_dec`:
+  `gspec typing result.tsv --scheme risk_monitoring`). Every scheme is still evaluated
+  internally so `compose` schemes resolve; output preserves declaration order, and an
+  undeclared name exits 5 with the new `TYPING_UNKNOWN_SCHEME` error listing the available
+  schemes. The MCP `typing` tool exposes the same selection as `schemes` (array of strings).
+  `gspec db info -d NAME` now lists a database's typing scheme names (`SCHEME` rows /
+  `SCHEMES` man-page row; additive `schemes` field in `gspec.dbinfo/1`).
+
 ### Changed
 
 - **Unified output-format defaults: terminal/stdout TSV, `--output` files JSON, MCP JSON.**

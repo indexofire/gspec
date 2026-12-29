@@ -186,6 +186,40 @@ def sen_sero_run(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
     return datadir, table
 
 
+def test_typing_scheme_selection_on_serotype_database(
+    sen_sero_run: tuple[Path, Path],
+) -> None:
+    """Given the single-scheme serotype panel, When --scheme names
+    `serotype`, Then the call renders; an unknown name fails typed with the
+    available scheme listed."""
+    datadir, table = sen_sero_run
+    selected = runner.invoke(
+        app,
+        [
+            "typing",
+            str(table),
+            "--datadir",
+            str(datadir),
+            "--scheme",
+            "serotype",
+            "--format",
+            "json",
+            "--quiet",
+        ],
+    )
+    assert selected.exit_code == 0, selected.stderr
+    document = json.loads(selected.stdout)
+    assert list(document["files"][0]["phenotypes"]) == ["serotype"]
+    unknown = runner.invoke(
+        app,
+        ["typing", str(table), "--datadir", str(datadir), "--scheme", "other", "--quiet"],
+    )
+    assert unknown.exit_code == 5
+    envelope = json.loads(unknown.stderr.splitlines()[-1])
+    assert envelope["code"] == "TYPING_UNKNOWN_SCHEME"
+    assert envelope["context"]["available"] == "serotype"
+
+
 def test_typing_serovar_lang_zh_localizes_tsv_json_and_md(
     sen_sero_run: tuple[Path, Path],
 ) -> None:

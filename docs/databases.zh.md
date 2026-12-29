@@ -230,7 +230,9 @@ VENDOR	gspec-curated (Poly 2015; CC0 + NCBI public domain)
 KIND	gene
 ```
 
-`--json` 输出 `gspec.dbinfo/1` 文档（`gspec schema dbinfo`），供智能体消费：
+`--json` 输出 `gspec.dbinfo/1` 文档（`gspec schema dbinfo`），供智能体消费；带分型的
+数据库以重复的 `SCHEME` 行（JSON 为 `schemes` 字段）列出其声明的 scheme 名，即
+`gspec typing --scheme` 可接受的值：
 
 ```console
 $ gspec db info -d vpa_ok --json | head -1

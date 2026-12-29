@@ -58,6 +58,17 @@ def _stdin_is_tty() -> bool:
         " --output writes a file."
     ),
 )
+@click.option(
+    "--scheme",
+    "-s",
+    "schemes",
+    multiple=True,
+    metavar="NAME",
+    help=(
+        "Restrict typing to the named scheme (repeatable); defaults to every"
+        " scheme in the database. Output preserves scheme declaration order."
+    ),
+)
 @quiet_option()
 @click.option(
     "--serovar-lang",
@@ -88,6 +99,7 @@ def typing_command(
     files: tuple[Path, ...],
     datadir: Path | None,
     output_format: str | None,
+    schemes: tuple[str, ...],
     quiet: bool,
     serovar_lang: str,
     output: Path | None,
@@ -123,6 +135,7 @@ def typing_command(
                 stdin_stream=sys.stdin if use_stdin else None,
                 tty=output is None and sys.stdout.isatty(),
                 serovar_lang="zh" if serovar_lang.lower() == "zh" else "en",
+                schemes=schemes,
             )
 
     dispatch(run)

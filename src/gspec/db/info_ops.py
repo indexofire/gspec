@@ -37,7 +37,7 @@ from gspec.providers import REGISTRY
 from gspec.providers.cluster_common import ClusterProvider
 from gspec.providers.common import Provider
 from gspec.records import Manifest, read_manifest
-from gspec.typing.models import typing_schema_of
+from gspec.typing.models import read_typing_document, typing_schema_of
 from gspec.typing.serotype_models import serotype_schema_of
 
 INFO_FILENAME = "info.json"
@@ -77,6 +77,10 @@ class DbInfoDocument(BaseModel, frozen=True):
     attribution: str | None = None
     snapshot: str | None = None
     typing_schema: str | None = None
+    #: Typing scheme names the database declares, in declaration order: the
+    #: values accepted by ``gspec typing --scheme NAME`` (a serotype panel
+    #: renders its single ``serotype`` call).
+    schemes: tuple[str, ...] = ()
     source_urls: tuple[str, ...] = ()
     note: str | None = None
     build: DbBuildInfo | None = None
@@ -165,15 +169,13 @@ def _sketch_library(directory: Path) -> str | None:
     )
 
 
-def _typing_schema_of(
+def _typing_candidates(
     name: str,
     directory: Path,
     manifest: Manifest | None,
     bundled: BundledDatabase | None,
-) -> str | None:
-    """The database's typing schema tag from manifest or shipped asset."""
-    if manifest is not None and manifest.typing_schema:
-        return manifest.typing_schema
+) -> list[Path]:
+    """Candidate ``typing.json`` assets appropriate to the install state."""
     candidates: list[Path] = []
     installed_typing = directory / "typing.json"
     if manifest is not None:
@@ -189,7 +191,19 @@ def _typing_schema_of(
         provider = REGISTRY.get(name)
         if isinstance(provider, (Provider, ClusterProvider)) and provider.typing is not None:
             candidates.append(provider.typing)
-    for path in candidates:
+    return candidates
+
+
+def _typing_schema_of(
+    name: str,
+    directory: Path,
+    manifest: Manifest | None,
+    bundled: BundledDatabase | None,
+) -> str | None:
+    """The database's typing schema tag from manifest or shipped asset."""
+    if manifest is not None and manifest.typing_schema:
+        return manifest.typing_schema
+    for path in _typing_candidates(name, directory, manifest, bundled):
         if not path.is_file():
             continue
         try:
@@ -197,6 +211,29 @@ def _typing_schema_of(
         except DatabaseError:
             return None
     return None
+
+
+def _typing_schemes(
+    name: str,
+    directory: Path,
+    manifest: Manifest | None,
+    bundled: BundledDatabase | None,
+    *,
+    typing_schema: str | None,
+) -> tuple[str, ...]:
+    """Scheme names declared by the database's typing asset(s)."""
+    if typing_schema is None:
+        return ()
+    if typing_schema.startswith("gspec.serotype/"):
+        return ("serotype",)
+    for path in _typing_candidates(name, directory, manifest, bundled):
+        if not path.is_file():
+            continue
+        try:
+            return tuple(scheme.name for scheme in read_typing_document(path).schemes)
+        except DatabaseError:
+            return ()
+    return ()
 
 
 def collect_db_info(name: str, datadir: Path | None) -> DbInfoDocument:
@@ -255,6 +292,9 @@ def collect_db_info(name: str, datadir: Path | None) -> DbInfoDocument:
                 typing_schema = serotype_schema_of(serotype_path)
             except DatabaseError:
                 typing_schema = None
+    typing_schemes = _typing_schemes(
+        name, directory, manifest, bundled, typing_schema=typing_schema
+    )
     return DbInfoDocument(
         name=name,
         description=entry.description or (bundled.metadata.description if bundled else ""),
@@ -272,6 +312,7 @@ def collect_db_info(name: str, datadir: Path | None) -> DbInfoDocument:
         attribution=(bundled.metadata.attribution or None) if bundled else None,
         snapshot=bundled.metadata.snapshotted if bundled else None,
         typing_schema=typing_schema,
+        schemes=typing_schemes,
         source_urls=manifest.source_urls if manifest else (),
         note=(
             (manifest.note if manifest and manifest.note else None)
@@ -312,9 +353,14 @@ def render_db_info(document: DbInfoDocument) -> str:
         ("ATTRIBUTION", document.attribution or ""),
         ("SNAPSHOT", document.snapshot or ""),
         ("TYPING_SCHEMA", document.typing_schema or ""),
-        ("SKETCH_LIBRARY", document.sketch_library or ""),
-        ("NOTE", document.note or ""),
     ]
+    rows.extend(("SCHEME", scheme) for scheme in document.schemes)
+    rows.extend(
+        [
+            ("SKETCH_LIBRARY", document.sketch_library or ""),
+            ("NOTE", document.note or ""),
+        ]
+    )
     if document.build is not None:
         rows.extend(
             [

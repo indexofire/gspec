@@ -135,6 +135,10 @@ def test_tools_list_advertises_twelve_tools_with_schemas() -> None:
     for tool in ("screen", "screen_reads", "typing"):
         properties = by_name[tool]["inputSchema"]["properties"]
         assert properties["format"]["default"] == "json"
+    assert by_name["typing"]["inputSchema"]["properties"]["schemes"] == {
+        "type": "array",
+        "items": {"type": "string"},
+    }
     assert by_name["screen_reads"]["inputSchema"]["required"] == ["r1", "db"]
     assert by_name["summary"]["inputSchema"]["required"] == ["files"]
     assert "coverage" in by_name["summary"]["inputSchema"]["properties"]
@@ -357,6 +361,29 @@ def test_typing_call_returns_typing_result(tmp_path: Path) -> None:
     call = document["files"][0]["phenotypes"]["pathotype"]
     assert call["phenotype"] == "EHEC"
     assert call["confidence"] == "high"
+
+
+def test_typing_call_honors_scheme_selection(tmp_path: Path) -> None:
+    """Given `schemes`, When the MCP typing tool runs, Then its JSON
+    document carries only the requested scheme(s)."""
+    datadir = _typed_datadir(tmp_path)
+    (response,) = exchange(
+        tool_call(
+            "typing",
+            {"table": _screen_table(), "datadir": str(datadir), "schemes": ["toxin"]},
+        )
+    )
+    assert response["result"]["isError"] is False
+    document = json.loads(response["result"]["content"][0]["text"])
+    assert list(document["files"][0]["phenotypes"]) == ["toxin"]
+    (missing,) = exchange(
+        tool_call(
+            "typing",
+            {"table": _screen_table(), "datadir": str(datadir), "schemes": ["missing"]},
+        )
+    )
+    assert missing["result"]["isError"] is True
+    assert json.loads(missing["result"]["content"][0]["text"])["code"] == "TYPING_UNKNOWN_SCHEME"
 
 
 def test_db_setup_call_returns_receipt(datadir: Path) -> None:

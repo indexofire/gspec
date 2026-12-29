@@ -74,6 +74,7 @@ def test_info_for_a_bundled_database_carries_literature_and_caveats(
     assert document["schema"] == "gspec.dbinfo/1"
     assert document["name"] == "cje_cps"
     assert document["status"] == "bundled"
+    assert document["schemes"] == ["penner_cps"]
     assert len(document["references"]) == 4
     assert document["references"][0]["doi"] == "10.1371/journal.pone.0144349"
     assert "records" not in document
@@ -92,11 +93,34 @@ def test_info_flips_to_installed_with_build_provenance(datadir: Path) -> None:
     assert document.records == 42
     assert document.kind == "gene"
     assert document.typing_schema == "gspec.typing/2"
+    assert document.schemes == ("penner_cps",)
     assert document.build is not None and document.build.tool.startswith("gspec ")
     assert document.snapshot == "2026-10-29"
     assert len(document.references) == 4
     assert len(document.caveats) >= 5
     assert document.destination == str(datadir / "cje_cps")
+
+
+def test_info_lists_typing_schemes_for_bundled_and_serotype_dbs(datadir: Path) -> None:
+    """Given a multi-scheme bundled db and a serotype db, When `db info`
+    collects them, Then the declared scheme names are exposed in JSON, TSV,
+    and the manual (serotype panels expose the `serotype` scheme)."""
+    eco = collect_db_info("eco_dec", datadir)
+    assert eco.schemes == ("gb4789_6", "risk_monitoring")
+    tsv = render_db_info(eco)
+    assert "SCHEME\tgb4789_6\n" in tsv
+    assert "SCHEME\trisk_monitoring\n" in tsv
+    page = render_db_manual(eco, width=80)
+    assert "Schemes" in page
+    assert "gb4789_6, risk_monitoring" in page
+
+    materialize_bundled("eco_dec", datadir, quiet=True)
+    installed = collect_db_info("eco_dec", datadir)
+    assert installed.schemes == ("gb4789_6", "risk_monitoring")
+
+    sen = collect_db_info("sen_sero", datadir)
+    assert sen.typing_schema == "gspec.serotype/2"
+    assert sen.schemes == ("serotype",)
 
 
 def test_info_for_a_catalog_provider_is_available_and_licensed(datadir: Path) -> None:

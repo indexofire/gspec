@@ -70,6 +70,25 @@ def test_typing_reads_locus_map_json(tmp_path: Path) -> None:
     assert document["files"][0]["phenotypes"]["serotype"]["phenotype"] == "O3:K6"
 
 
+def test_typing_cluster_json_honors_scheme_selection(tmp_path: Path) -> None:
+    """Given a cluster/2 JSON with three phenotypes, When --scheme selects
+    one, Then the table and JSON document carry only that scheme."""
+    path = _write(tmp_path, _document())
+    tsv = runner.invoke(app, ["typing", str(path), "--scheme", "o_group", "--quiet"])
+    assert tsv.exit_code == 0, tsv.stderr
+    assert [line.split("\t")[1] for line in tsv.stdout.splitlines()[1:]] == ["o_group"]
+    as_json = runner.invoke(
+        app, ["typing", str(path), "--scheme", "serotype", "--format", "json", "--quiet"]
+    )
+    assert as_json.exit_code == 0, as_json.stderr
+    document = json.loads(as_json.stdout)
+    assert list(document["files"][0]["phenotypes"]) == ["serotype"]
+    unknown = runner.invoke(app, ["typing", str(path), "--scheme", "missing", "--quiet"])
+    assert unknown.exit_code == 5
+    envelope = json.loads(unknown.stderr.splitlines()[-1])
+    assert envelope["code"] == "TYPING_UNKNOWN_SCHEME"
+
+
 def test_typing_rejects_mixed_cluster_databases(tmp_path: Path) -> None:
     """Given two cluster documents from different databases, When typed,
     Then fail with DATABASE_MISMATCH instead of silently merging."""

@@ -450,6 +450,99 @@ class TestCommand:
         assert "gspec.typing_result/1" in result.stdout
 
 
+class TestSchemeSelection:
+    def test_single_scheme_restricts_json_and_tsv(self, tmp_path: Path, typed_db: Path) -> None:
+        """Given a multi-scheme database, When --scheme selects one scheme,
+        Then JSON phenotypes and TSV rows carry only that scheme."""
+        path = table(tmp_path, "ok.tsv", [row(), row(file="t.fa", gene="marker_b")])
+        as_json = runner.invoke(
+            app,
+            [
+                "typing",
+                str(path),
+                "--datadir",
+                str(typed_db),
+                "--scheme",
+                "toxin",
+                "--format",
+                "json",
+                "--quiet",
+            ],
+        )
+        assert as_json.exit_code == 0, as_json.stderr
+        document = json.loads(as_json.stdout)
+        assert [list(entry["phenotypes"]) for entry in document["files"]] == [
+            ["toxin"],
+            ["toxin"],
+        ]
+        as_tsv = runner.invoke(
+            app,
+            ["typing", str(path), "--datadir", str(typed_db), "-s", "pathotype", "-q"],
+        )
+        assert as_tsv.exit_code == 0, as_tsv.stderr
+        lines = as_tsv.stdout.splitlines()
+        assert lines[0].split("\t")[:2] == ["FILE", "SCHEME"]
+        assert [line.split("\t")[1] for line in lines[1:]] == ["pathotype", "pathotype"]
+
+    def test_repeated_schemes_preserve_document_order(self, tmp_path: Path, typed_db: Path) -> None:
+        """Given two --scheme flags in reverse declaration order (plus a
+        duplicate), When typed, Then each file lists the declared schemes once
+        in document order, not flag order."""
+        path = table(tmp_path, "ok.tsv", [row()])
+        result = runner.invoke(
+            app,
+            [
+                "typing",
+                str(path),
+                "--datadir",
+                str(typed_db),
+                "--scheme",
+                "toxin",
+                "--scheme",
+                "pathotype",
+                "--scheme",
+                "toxin",
+                "--format",
+                "json",
+                "--quiet",
+            ],
+        )
+        assert result.exit_code == 0, result.stderr
+        document = json.loads(result.stdout)
+        assert list(document["files"][0]["phenotypes"]) == ["pathotype", "toxin"]
+
+    def test_unknown_scheme_is_a_typed_error(self, tmp_path: Path, typed_db: Path) -> None:
+        """Given a scheme name the database does not declare, When typed,
+        Then exit 5 with TYPING_UNKNOWN_SCHEME naming available schemes and no
+        stdout."""
+        path = table(tmp_path, "ok.tsv", [row()])
+        result = runner.invoke(
+            app,
+            ["typing", str(path), "--datadir", str(typed_db), "--scheme", "missing", "--quiet"],
+        )
+        assert result.exit_code == 5
+        assert result.stdout == ""
+        envelope = json.loads(result.stderr.splitlines()[-1])
+        assert envelope["code"] == "TYPING_UNKNOWN_SCHEME"
+        assert envelope["context"]["db"] == DB
+        assert envelope["context"]["schemes"] == "missing"
+        assert "pathotype" in envelope["context"]["available"]
+        assert "toxin" in envelope["context"]["available"]
+
+    def test_piped_table_honors_scheme_selection(self, tmp_path: Path, typed_db: Path) -> None:
+        """Given a table on stdin with --scheme, When typed, Then the
+        streaming stdin path applies the same selection."""
+        path = table(tmp_path, "ok.tsv", [row(), row(file="t.fa", gene="marker_b")])
+        piped = runner.invoke(
+            app,
+            ["typing", "--datadir", str(typed_db), "--scheme", "toxin", "--quiet"],
+            input=path.read_text(encoding="utf-8"),
+        )
+        assert piped.exit_code == 0, piped.stderr
+        lines = piped.stdout.splitlines()
+        assert [line.split("\t")[1] for line in lines[1:]] == ["toxin", "toxin"]
+
+
 class TestStdinInput:
     """The piped table: `gspec screen 1.fna --db NAME | gspec typing` types
     stdin with no file arguments; `-` is the explicit marker (it reads

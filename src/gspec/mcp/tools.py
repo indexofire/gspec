@@ -330,6 +330,7 @@ def _tool_typing(arguments: dict[str, Any]) -> str:
     serovar_lang = _string(arguments, "serovar_lang", "en")
     if serovar_lang not in ("en", "zh"):
         usage_fail(f"serovar_lang must be en or zh: got {serovar_lang!r}")
+    schemes = _string_list(arguments, "schemes")
     return run_typing(
         [],
         _optional_path(arguments, "datadir"),
@@ -338,6 +339,7 @@ def _tool_typing(arguments: dict[str, Any]) -> str:
         stdin_text=table,
         tty=False,
         serovar_lang="zh" if serovar_lang == "zh" else "en",
+        schemes=schemes,
     )
 
 

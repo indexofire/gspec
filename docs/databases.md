@@ -246,7 +246,9 @@ VENDOR	gspec-curated (Poly 2015; CC0 + NCBI public domain)
 KIND	gene
 ```
 
-`--json` emits the `gspec.dbinfo/1` document (`gspec schema dbinfo`) for agents:
+`--json` emits the `gspec.dbinfo/1` document (`gspec schema dbinfo`) for agents;
+typing-capable databases list their declared scheme names as repeated `SCHEME` rows (JSON
+`schemes`), matching the values accepted by `gspec typing --scheme`:
 
 ```console
 $ gspec db info -d vpa_ok --json | head -1

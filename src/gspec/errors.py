@@ -95,6 +95,7 @@ ERROR_CODES: frozenset[str] = frozenset(
         "TYPING_NO_DATA",
         "TYPING_NO_SCHEME",
         "TYPING_UNKNOWN_GENE",
+        "TYPING_UNKNOWN_SCHEME",
         "UNEXPECTED",
         "UNSUPPORTED_LOCATION",
         "USAGE_ERROR",
