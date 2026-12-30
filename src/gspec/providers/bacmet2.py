@@ -34,7 +34,10 @@ def transform(workdir: Path) -> Iterable[Record]:
     (upstream perl would emit undef-indexed garbage). Sequence arrives raw
     — fetch_provider X-normalizes it for the prot dbtype.
     """
-    for fasta in iter_fasta(workdir / "BacMet2_EXP_database.fasta"):
+    source = workdir / "BacMet2_EXP_database.fasta"
+    if not source.is_file():
+        source = workdir / "BacMet_EXP_database.fasta"  # official mirror basename
+    for fasta in iter_fasta(source):
         parts = fasta.id.split("|")
         if len(parts) < 4:
             continue
@@ -57,6 +60,15 @@ PROVIDER = Provider(
     source_urls=("http://bacmet.biomedicine.gu.se/download/BacMet2_EXP_database.fasta",),
     dbtype="prot",
     transform=transform,
+    fallback_urls=(
+        "https://raw.githubusercontent.com/ZhihaoXie/BacMet/master/"
+        "BacMet2_EXP/BacMet_EXP_database.fasta",
+    ),
+    note=(
+        "BacMet2 experimentally confirmed database v2 (753 protein sequences, "
+        "2018-03-11); official host bacmet.biomedicine.gu.se is tried first, with "
+        "the ZhihaoXie/BacMet GitHub snapshot as fallback"
+    ),
     guidance=DbGuidance(
         references=(
             DbReference(

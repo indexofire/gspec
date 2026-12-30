@@ -111,6 +111,14 @@ class Provider:
     # build_database's drop_exact_duplicates uses; spy_emm's typing asset names
     # both aliases). Defaults to "sequence".
     dedupe: Literal["sequence", "gene_sequence"] = "sequence"
+    # Optional fallback source group used only when downloading the primary
+    # ``source_urls`` fails with DOWNLOAD_FAILED. ``fallback_transform`` and
+    # ``fallback_dbtype`` default to the primary ones when None; victors
+    # overrides both because its official nucleotide download differs from the
+    # GitHub protein snapshot used as the fallback.
+    fallback_urls: tuple[str, ...] = ()
+    fallback_transform: Callable[[Path], Iterable[Record]] | None = None
+    fallback_dbtype: Dbtype | None = None
 
 
 def natural_key(text: str) -> tuple[object, ...]:
@@ -170,8 +178,8 @@ def url_basename(url: str) -> str:
 def insecure_source_urls(urls: Sequence[str]) -> tuple[str, ...]:
     """The source URLs not protected by TLS (plain ``http://``).
 
-    BacMet2 remains HTTP-only (its host did not serve HTTPS during the audit);
-    flagging it keeps the integrity limitation visible in ``db fetch`` diagnostics."""
+    Flagging plain-HTTP sources keeps their integrity limitation visible in
+    ``db fetch`` diagnostics."""
     return tuple(url for url in urls if urlparse(url).scheme == "http")
 
 
@@ -332,7 +340,10 @@ def fetch_provider(
     debug: bool = False,
 ) -> Manifest:
     """Run the generic provider pipeline into ``db_dir`` (created if needed):
-    download each source URL, transform, normalize, dedupe, sort.
+    download each source URL, transform, normalize, dedupe, sort. When the
+    primary ``source_urls`` fail with ``DOWNLOAD_FAILED`` and the provider
+    declares ``fallback_urls``, the primary downloads are cleared and the
+    fallback source group is tried instead.
 
     Raises DatabaseError (exit 4): ``DB_ALREADY_EXISTS`` when a manifest is
     present and force is off (upstream: "Won't overwrite existing (use
@@ -345,9 +356,6 @@ def fetch_provider(
             code="DB_ALREADY_EXISTS",
             context={"db": provider.name},
         )
-    insecure = insecure_source_urls(provider.source_urls)
-    if insecure:
-        security_note(f"plain HTTP source(s), no transport integrity: {', '.join(insecure)}")
     with staged_database(db_dir) as build_dir:
         if manifest_path(db_dir).is_file() and not force:
             raise DatabaseError(
@@ -357,11 +365,38 @@ def fetch_provider(
             )
         with TemporaryDirectory(dir=build_dir, prefix=".download.") as workdir_name:
             workdir = Path(workdir_name)
-            for url in provider.source_urls:
-                download_file(url, workdir / url_basename(url))
-            note(quiet, f"downloaded {len(provider.source_urls)} source file(s)")
+            used_urls = provider.source_urls
+            used_transform = provider.transform
+            used_dbtype = provider.dbtype
+            try:
+                for url in used_urls:
+                    download_file(url, workdir / url_basename(url))
+            except DatabaseError as primary_error:
+                if primary_error.code != "DOWNLOAD_FAILED" or not provider.fallback_urls:
+                    raise
+                note(
+                    quiet,
+                    f"primary download failed for {provider.name}: {primary_error};"
+                    " trying fallback source(s)",
+                )
+                for entry in workdir.iterdir():
+                    if entry.is_dir():
+                        shutil.rmtree(entry)
+                    else:
+                        entry.unlink()
+                used_urls = provider.fallback_urls
+                used_transform = provider.fallback_transform or provider.transform
+                used_dbtype = provider.fallback_dbtype or provider.dbtype
+                for url in used_urls:
+                    download_file(url, workdir / url_basename(url))
+            insecure = insecure_source_urls(used_urls)
+            if insecure:
+                security_note(
+                    f"plain HTTP source(s), no transport integrity: {', '.join(insecure)}"
+                )
+            note(quiet, f"downloaded {len(used_urls)} source file(s)")
             records = tuple(
-                _normalize_record(record, provider.dbtype) for record in provider.transform(workdir)
+                _normalize_record(record, used_dbtype) for record in used_transform(workdir)
             )
             if provider.finalize is not None:
                 provider.finalize(workdir, build_dir)
@@ -398,8 +433,8 @@ def fetch_provider(
         return build_database(
             build_dir,
             name=provider.name,
-            dbtype=provider.dbtype,
-            source_urls=provider.source_urls,
+            dbtype=used_dbtype,
+            source_urls=used_urls,
             fetched_at=fetched_at,
             content_license=provider.license or "",
             content_note=provider.note or "",

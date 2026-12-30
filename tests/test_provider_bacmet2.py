@@ -60,6 +60,10 @@ def test_provider_metadata_matches_spec() -> None:
     assert PROVIDER.source_urls == (
         "http://bacmet.biomedicine.gu.se/download/BacMet2_EXP_database.fasta",
     )
+    assert PROVIDER.fallback_urls == (
+        "https://raw.githubusercontent.com/ZhihaoXie/BacMet/master/"
+        "BacMet2_EXP/BacMet_EXP_database.fasta",
+    )
     assert PROVIDER.dbtype == "prot"
 
 
@@ -79,6 +83,13 @@ def test_transform_skips_records_with_short_ids(workdir: Path) -> None:
     records = tuple(transform(workdir))
     assert len(records) == 2
     assert all(record.source_id != "BAC0456|shorty|sp" for record in records)
+
+
+def test_transform_accepts_mirror_filename(tmp_path: Path) -> None:
+    """Given the source saved under the mirror URL's basename, When
+    transformed, Then the same records are yielded."""
+    (tmp_path / "BacMet_EXP_database.fasta").write_bytes(FIXTURE.read_bytes())
+    assert tuple(transform(tmp_path)) == (EXPECTED_NORMAL, EXPECTED_FALLBACK)
 
 
 def test_transform_keeps_records_with_extra_id_fields(tmp_path: Path) -> None:

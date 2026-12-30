@@ -1,14 +1,14 @@
 """Tests for the victors provider (Wave B4) — transform only, offline.
 
 Fixtures under tests/data/providers/victors mirror the two phidias.us
-downloads exactly as they land in a fetch workdir (.php URL basenames
-carrying .ffn/.faa content). No network, no fetch_provider, no build —
-the B0 pipeline is already covered by test_providers_common.py.
+downloads (.php URL basenames carrying .ffn/.faa content) plus the abricate
+protein fallback downloaded as ``sequences``. No network, no fetch_provider,
+no build — the B0 pipeline is already covered by test_providers_common.py.
 """
 
 from pathlib import Path
 
-from gspec.providers.victors import PROVIDER, transform
+from gspec.providers.victors import PROVIDER, transform, transform_protein
 from gspec.records import Record
 
 DATA = Path(__file__).parent / "data" / "providers" / "victors"
@@ -60,6 +60,12 @@ def test_provider_metadata_matches_spec() -> None:
         "https://phidias.us/victors/downloads/gen_downloads_protein.php",
     )
     assert PROVIDER.dbtype == "nucl"
+    assert PROVIDER.fallback_urls == (
+        "https://raw.githubusercontent.com/tseemann/abricate/master/db/victors/sequences",
+    )
+    assert PROVIDER.fallback_dbtype == "prot"
+    assert PROVIDER.fallback_transform is transform_protein
+    assert PROVIDER.license == "CC BY 4.0"
 
 
 def test_transform_yields_exact_records() -> None:
@@ -114,3 +120,54 @@ def test_transform_skips_records_without_gi_coordinates(tmp_path: Path) -> None:
     )
     records = tuple(transform(tmp_path))
     assert [record.gene for record in records] == ["gi|115534245:5734-6255"]
+
+
+FALLBACK_SEQ_A = "MKTAYIAKQRQISFVKDNGTMSFLKSHFSREVLKSFDENLMNEMKRRVAKQRSTQMFVAY"
+FALLBACK_SEQ_B = "MENFNKFSKHQSDLLFEQTKSLVWNTVTNDDLEKVLKDFFTASSSSSTSTSTTQQPPAAW"
+
+
+def test_fallback_transform_parses_abricate_protein_snapshot() -> None:
+    """Given the abricate VICTORS protein fallback fixture, When transformed,
+    Then gene/accession come from the ~~~ fields, product from the
+    description, and the protein sequence is kept."""
+    assert tuple(transform_protein(DATA)) == (
+        Record(
+            db="victors",
+            gene="AAA21529.1",
+            sequence=FALLBACK_SEQ_A,
+            accession="AAA21529.1",
+            function=("virulence",),
+            product="5-enolpyruvylshikimate 3-phosphate synthase [Mannheimia haemolytica]",
+            source_id="AAA21529.1",
+        ),
+        Record(
+            db="victors",
+            gene="XP_012048491.1",
+            sequence=FALLBACK_SEQ_B,
+            accession="XP_012048491.1",
+            function=("virulence",),
+            product="phosphodiesterase [Cryptococcus neoformans var. grubii H99]",
+            source_id="XP_012048491.1",
+        ),
+    )
+
+
+def test_fallback_transform_falls_back_to_gene_for_empty_description(tmp_path: Path) -> None:
+    """Given a fallback record with no description, Then the product falls back
+    to the gene id (upstream DESC || ID)."""
+    (tmp_path / "sequences").write_text(
+        ">victors~~~AAA21529.1~~~AAA21529.1~~~\nMKTAYIA\n",
+        encoding="utf-8",
+    )
+    (record,) = tuple(transform_protein(tmp_path))
+    assert record.product == "AAA21529.1"
+
+
+def test_fallback_transform_skips_malformed_headers(tmp_path: Path) -> None:
+    """Given records without the victors~~~ header, When transformed, Then
+    they are skipped and well-formed records survive."""
+    (tmp_path / "sequences").write_text(
+        ">not-a-victors-header\nMKTAYIA\n>victors~~~AAA21529.1~~~AAA21529.1~~~ ok\nMKTAYIA\n",
+        encoding="utf-8",
+    )
+    assert [record.gene for record in transform_protein(tmp_path)] == ["AAA21529.1"]

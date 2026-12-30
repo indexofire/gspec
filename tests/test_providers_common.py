@@ -172,6 +172,64 @@ def test_fetch_provider_gene_sequence_dedupe_keeps_distinct_gene_aliases(
     assert "kept 2" in captured.err
 
 
+def test_fetch_provider_uses_fallback_when_primary_download_fails(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Given a provider whose primary URL fails and a fallback URL works,
+    When fetched, Then the fallback transform/dbtype/URLs are used and the
+    manifest records the fallback source URLs."""
+    good_source = tmp_path / "fallback.fa"
+    good_source.write_text(
+        ">prota\nMKTAYIAKQRQISFVKDNGTMSFLKSHFSREVLKSFDENLMNEMKRRVAKQRSTQMFVAY\n",
+        encoding="utf-8",
+    )
+    missing_url = (tmp_path / "missing.fa").as_uri()
+    fallback_url = good_source.as_uri()
+
+    def fallback_transform(workdir: Path) -> Iterable[Record]:
+        for fasta in iter_fasta(workdir / "fallback.fa"):
+            yield Record(db=SYN, gene=fasta.id, sequence=fasta.sequence)
+
+    provider = Provider(
+        name=SYN,
+        description="fallback synthetic provider",
+        vendor="Synthetica",
+        source_urls=(missing_url,),
+        dbtype="nucl",
+        transform=syn_transform,
+        fallback_urls=(fallback_url,),
+        fallback_transform=fallback_transform,
+        fallback_dbtype="prot",
+    )
+    db_dir = tmp_path / "fallback-db"
+    manifest = fetch_provider(provider, db_dir, fetched_at=FETCHED_AT, quiet=False)
+    assert manifest.dbtype == "prot"
+    assert manifest.source_urls == (fallback_url,)
+    assert manifest.n_records == 1
+    (record,) = tuple(read_records(db_dir / "records.jsonl"))
+    assert record.gene == "prota"
+    captured = capsys.readouterr()
+    assert "trying fallback source(s)" in captured.err
+
+
+def test_fetch_provider_does_not_touch_fallback_when_primary_succeeds(tmp_path: Path) -> None:
+    """Given a working primary URL and an unreachable fallback URL, When
+    fetched, Then the primary source is used and its URLs land in the manifest."""
+    url = write_source(tmp_path)
+    provider = Provider(
+        name=SYN,
+        description="primary-first synthetic provider",
+        vendor="Synthetica",
+        source_urls=(url,),
+        dbtype="nucl",
+        transform=syn_transform,
+        fallback_urls=((tmp_path / "missing-fallback.fa").as_uri(),),
+    )
+    manifest = fetch_provider(provider, tmp_path / "primary-db", fetched_at=FETCHED_AT)
+    assert manifest.source_urls == (url,)
+    assert manifest.n_records == 3
+
+
 def test_fetch_provider_validates_and_records_declared_typing(tmp_path: Path) -> None:
     """Given a gene provider declaring a typing asset, When fetched, Then the
     asset is copied and its schema tag is stamped into the manifest; a typing

@@ -22,6 +22,12 @@ same policy as the vfdb provider. Upstream's product line
 (``$s->{DESC} =~ ... || 'hypothetical protein'``) is a void-context match
 whose result is discarded; the notepad-locked digest semantics (map
 product or ``hypothetical protein``) are implemented instead.
+
+Fallback: when the primary phidias.us downloads fail (the official host is
+currently offline), fetch tries the maintained protein database snapshot in
+the upstream abricate repository (``victors~~~GENE~~~ACCESSION~~~ product``
+headers, CC BY 4.0). The fallback is a protein database (``dbtype="prot"``)
+and screens through blastx. The official URLs remain the primary source.
 """
 
 import re
@@ -38,6 +44,8 @@ _FFN_NAME = "gen_downloads.php"  # nucleotide CDS content
 _FAA_NAME = "gen_downloads_protein.php"  # protein content
 _HYPOTHETICAL = "hypothetical protein"
 _FUNCTION = ("virulence",)  # locked gspec/v1 func vocabulary (Wave F2c)
+_FALLBACK_NAME = "sequences"  # abricate's built VICTORS protein FASTA basename
+_FALLBACK_URL = "https://raw.githubusercontent.com/tseemann/abricate/master/db/victors/sequences"
 
 # Upstream m"^>gi.(\d+).ref.([^|]+). ([^[]+)" — its dots matched the pipes.
 # \s+ eats the id/product separator; the product runs to end of line.
@@ -97,6 +105,30 @@ def transform(workdir: Path) -> Iterable[Record]:
         )
 
 
+def transform_protein(workdir: Path) -> Iterable[Record]:
+    """Yield Records from the fallback abricate protein snapshot.
+
+    Headers look like ``>victors~~~AAA21529.1~~~AAA21529.1~~~ product [...]``:
+    fields between ``~~~`` carry gene and accession, the description is the
+    product (gene fallback when empty), and the sequence is a protein. Records
+    without the ``victors~~~`` header are skipped.
+    """
+    for fasta in iter_fasta(workdir / _FALLBACK_NAME):
+        fields = fasta.id.split("~~~")
+        if len(fields) < 3 or fields[0] != _NAME or not fields[1] or not fields[2]:
+            continue
+        gene, accession = fields[1], fields[2]
+        yield Record(
+            db=_NAME,
+            gene=gene,
+            sequence=fasta.sequence,
+            accession=accession,
+            function=_FUNCTION,
+            product=fasta.description or gene,
+            source_id=gene,
+        )
+
+
 PROVIDER = Provider(
     name=_NAME,
     description="Victors virulence factors",
@@ -107,22 +139,37 @@ PROVIDER = Provider(
     ),
     dbtype="nucl",
     transform=transform,
+    fallback_urls=(_FALLBACK_URL,),
+    fallback_transform=transform_protein,
+    fallback_dbtype="prot",
+    license="CC BY 4.0",
+    note=(
+        "VICTORS (CC BY 4.0); official phidias.us nucleotide downloads are tried"
+        " first, with abricate's protein snapshot as fallback"
+    ),
     guidance=DbGuidance(
         references=(
             DbReference(
                 citation=(
-                    "VICTORS: a curated virulence factor database maintained by the"
-                    " University of Chicago (Salyers lab)."
+                    "Sayers S, Li L, Ong E, et al. Victors: a web-based knowledge base of"
+                    " virulence factors in human and animal pathogens."
+                    " Nucleic Acids Res 2019;47(D1):D693-D700."
                 ),
+                doi="10.1093/nar/gky999",
                 url="https://phidias.us/victors/",
-                note="The provider's upstream catalogue; no single canonical paper covers"
-                " the current release.",
+                note="The provider's upstream catalogue; the official nucleotide"
+                " endpoints are tried first, with abricate's protein snapshot as"
+                " fallback when offline.",
             ),
         ),
         caveats=(
             "VICTORS records are virulence factor homologs across human and animal"
             " pathogens; the same gene name may appear for several species, so interpret"
             " hits together with species identification.",
+            "The official phidias.us download is nucleotide (dbtype nucl, blastn). If"
+            " that host is unavailable, the GitHub protein fallback builds dbtype prot"
+            "(blastx, applying --minid by default; --compat abricate restores the legacy"
+            " protein-minid ignore).",
             "Curated virulence-factor databases lag the literature: absence of a hit is"
             " weak evidence for absence of the trait.",
         ),
