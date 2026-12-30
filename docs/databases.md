@@ -442,11 +442,15 @@ entries then carry `locus_status` = `known`, `unknown_locus`, or `none`. Optiona
 `min_gene_cov` / `min_gene_id` / `min_cluster_cov` fields supply database defaults when the
 corresponding CLI flag is left at its historical default; `locus_typeable_coverage` /
 `locus_typeable_identity` add the Kaptive-style `locus_confidence` =
-`typeable` / `untypeable`. `vpa_ok` ships this profile (Kaptive-style coverage, a 50%
-gene-coverage floor, 50/90 typeable floors, and fallback evidence), so its O-locus calls
-use the same alignment evidence as Kaptive and KUT still names the detected KL locus.
-Other cluster databases have no profile and keep the historical primary-only behavior
-byte-for-byte.
+`typeable` / `untypeable`; and `secondary_alignments` / `secondary_ratio` (optional
+minimap2 `-N` / `-p`) raise the secondary-alignment cap and lower the score ratio where
+divergent K/O loci otherwise lose their segments. `vpa_ok` ships this profile (Kaptive-style
+coverage, a 50% gene-coverage floor, 50/90 typeable floors, and fallback evidence), so its
+O-locus calls use the same alignment evidence as Kaptive and KUT still names the detected
+KL locus. The fetched merged Kaptive databases (`kpn_ok`, `kox_ok`, `aba_ok`) write the
+profile (with an 85% gene-identity floor, typeable 50/90, and
+`secondary_alignments: 1000` / `secondary_ratio: 0.5`) at fetch time. Other cluster
+databases have no profile and keep the historical primary-only behavior byte-for-byte.
 
 **How materialization works.** The first `gspec screen ... --db <bundled-name>` against
 a datadir that does not hold the database builds it there automatically — one stderr note
@@ -1169,14 +1173,19 @@ per-locus keyword plus the three merged O+K databases `aba_ok`, `kpn_ok`, `kox_o
 | `vfdb` | USTC (VFDB) | VFDB virulence factors (set A, nucleotide) | nucl |
 | `ecoli_vf` | PHAC-NML | E. coli virulence factors (phac-nml) | nucl |
 | `bacmet2` | University of Gothenburg | BacMet2 experimentally confirmed biocide/resistance genes (protein) | prot |
-| `victors` | University of Chicago | Victors virulence factors | nucl |
+| `victors` | University of Chicago | Victors virulence factors (nucleotide primary; protein GitHub fallback) | nucl |
 | `upec_expec_vf` | FordeGenomics | UPEC/ExPEC virulence genes (FordeGenomics) | nucl |
 | `aba_ok` | Kaptive (Kenyon lab) | A. baumannii OC + K loci merged from the two Kaptive GenBank files (cluster, GPL-3.0, downloaded on fetch) | nucl |
 | `kpn_ok` | Kaptive (klebgenomics) | K. pneumoniae species complex O+K loci merged from the two KpSC Kaptive GenBank files (cluster, GPL-3.0, downloaded on fetch) | nucl |
 | `kox_ok` | Kaptive (klebgenomics) | K. oxytoca species complex O+K loci merged from the two KoSC Kaptive GenBank files (cluster, GPL-3.0, downloaded on fetch) | nucl |
 | `ecoli_kps` | Kaptive (Gladstone lab) | E. coli group 2+3 capsular polysaccharide loci (Kaptive; cluster, GPL-3.0, downloaded on fetch) | nucl |
 
-Protein databases (`bacmet2`) screen through `blastx`; nucleotide ones through `blastn`.
+Default provider URLs are always tried first. `megares`, `bacmet2`, and `victors` declare a
+GitHub fallback source that is used only when the primary download fails; the manifest
+records whichever URLs were actually used (and the `victors` fallback builds a protein
+`dbtype prot` database instead of the official nucleotide one). Protein databases
+(`bacmet2`, and `victors` when its fallback is used) screen through `blastx`; nucleotide
+ones through `blastn`.
 Cluster databases screen through the minimap2 cluster engine
 ([screen.md](./screen.md#cluster-databases-kind-cluster)).
 
@@ -1217,13 +1226,42 @@ single screen reports every covered O/K locus in the JSON `loci` array (use `--f
 when both calls are needed; the TSV's `BEST_LOCUS` shows only the overall best-ranked
 locus).
 
+All three merged providers (`kpn_ok`, `kox_ok`, `aba_ok`) additionally carry **generated
+Kaptive-style typing** built at fetch time from the downloaded GenBank content (nothing
+Kaptive-derived is committed to the wheel): family schemes scoped by `locus_prefix` —
+`o_group` for `OL` loci (`kpn_ok`, `kox_ok`), `oc_group` for `OC` loci (`aba_ok`), and
+`k_group` for `KL` in every panel — one rule per Kaptive type (same-type sibling loci
+share one rule with alternative key-gene groups; literal `unknown` types call the family
+fallback `OUT`/`KUT` with `locus_status: unknown_locus`, leaving the locus name in
+`molecular_serotype`), two compose schemes (`serotype` = called phenotypes and
+`molecular_serotype` = winning loci), plus the `cluster.json` profile
+(`primary_secondary` coverage, `fallback_evidence`, gene floor 50, gene identity 85,
+`secondary_alignments: 1000`, `secondary_ratio: 0.5`, typeable 50/90). Rules rank
+candidates by the Kaptive-style `alignment` component (matched reference bases weighted by
+key-gene fraction, normalized to the family's longest locus). Locus ids are the source-note
+Kaptive locus names (`OL2α.2`, `KL24`, `OCL1`), and upstream `Extra genes:` fragments are
+not candidate loci. One `gspec screen --db kpn_ok` (or `kox_ok` / `aba_ok`) therefore
+renders `gspec.cluster/2` with a leading predicted `SEROTYPE` column, a molecular
+`MOLECULAR_SEROTYPE` locus column, then independent O/OC and K calls/evidence, and
+`typeable`/`untypeable` confidence matching Kaptive's best-match semantics:
+
+```console
+$ gspec screen genome.fna --db kpn_ok
+FILE    SEROTYPE  MOLECULAR_SEROTYPE  O_GROUP  O_LOCUS  O_COVERAGE  O_IDENTITY  O_PRESENT  O_PARTIAL  O_MISSING  K_GROUP  K_LOCUS  K_COVERAGE  K_IDENTITY  K_PRESENT  K_PARTIAL  K_MISSING
+genome  O2α:K24   OL2α.1:KL24         O2α      OL2α.1   91.39       98.45       7          0          -          K24      KL24     63.91       100.00      12         0          KL24_05_wzb;...
+```
+
+For `aba_ok` the O-family columns are `OC_GROUP` / `OC_LOCUS` / ... with e.g.
+`OC1:K3` and `OCL1:KL22`. The remaining per-locus `ecoli_kps` fetch stays untyped (one
+global `best` call; phenotype null) until a typing model is installed.
+
 The database content is **GPL-3.0**, while gspec is MIT — so nothing kaptive is ever
 bundled: `gspec db fetch -d aba_ok` (or any of the four Kaptive provider names) downloads
 the GenBank file(s) at fetch time and builds a `kind: cluster` database through the cluster
 pipeline. The manifest records the upstream URL(s), the `GPL-3.0 (database content)`
-license, and the citation note. No typing model ships with them (phenotype calls stay
-null); you get kaptive-style best-locus plus all-loci calls, and you can later install your
-own `typing.json` semantics by rebuilding with `gspec db build --typing`.
+license, and the citation note. For the untyped providers you get kaptive-style best-locus
+plus all-loci calls, and you can later install your own `typing.json` semantics by
+rebuilding with `gspec db build --typing`.
 
 ## Fetching databases
 
@@ -1732,7 +1770,8 @@ absent the whole scheme outputs its fallback with a "control gene absent" note),
 scheme calls the mixed phenotype with the pair in `ambiguous`), `compose` schemes
 (`"{o_group}:{k_group}"` rendered from sibling schemes' calls — fallback strings flow
 through, an ambiguous ingredient yields a null composition carrying that ingredient's
-variants), and rule-level `notes` surfaced verbatim on winning calls.
+variants; `compose_source: "winner_locus"` renders winning locus ids instead, for a
+molecular-serotype column), and rule-level `notes` surfaced verbatim on winning calls.
 
 Six researched designation schemes — the complete Doumith Listeria table, ShigaTyper-semantics
 Shigella/EIEC, the meningotype serogroup panel with allele probes, the Vibrio parahaemolyticus

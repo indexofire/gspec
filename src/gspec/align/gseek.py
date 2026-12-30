@@ -595,6 +595,8 @@ def iter_paf_gseek(
     threads: int,
     debug: bool = False,
     nm_tags: bool = False,
+    secondary_alignments: int | None = None,
+    secondary_ratio: float | None = None,
 ) -> Iterable[PafRecord]:
     """Yield gspec PAF records from gseek minimap2 for every lane.
 
@@ -616,6 +618,10 @@ def iter_paf_gseek(
         }
         if read_type == "sr":
             gseek_params.update({"k": 11, "w": 6, "B": 2})
+        if secondary_alignments is not None:
+            gseek_params["N"] = secondary_alignments
+        if secondary_ratio is not None:
+            gseek_params["p"] = secondary_ratio
         if debug:
             print(
                 f"gspec: gseek minimap2: preset={read_type} cs={'on' if nm_tags else 'off'}"

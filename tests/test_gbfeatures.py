@@ -223,3 +223,18 @@ def test_ncbi_serovar_is_used_as_label_when_no_locus_note(tmp_path: Path) -> Non
 
     assert locus.features.label == "O1 Inaba"
     assert locus.features.type == "TEST0001"
+
+
+def test_kaptive_extra_genes_records_are_not_loci() -> None:
+    """Given a Kaptive GenBank file with an ``Extra genes:`` fragment
+    record, When parsed, Then the fragment is validated but omitted from
+    the locus list (Kaptive keeps extra genes off the candidate loci)."""
+    loci = parse_genbank_features(DATA / "kaptive_kpn_style.gbk")
+
+    assert [locus.features.id for locus in loci] == [
+        "ACC_O2",
+        "ACC_O2B",
+        "ACC_K1",
+        "ACC_KU",
+    ]
+    assert [locus.features.label for locus in loci] == ["OL2", "OL2b", "KL1", "KL107"]

@@ -23,6 +23,8 @@ def iter_minimap2(
     threads: int,
     debug: bool = False,
     nm_tags: bool = False,
+    secondary_alignments: int | None = None,
+    secondary_ratio: float | None = None,
 ) -> Iterator[PafRecord]:
     """Yield PAF rows from gseek minimap2 for every lane."""
     yield from iter_paf_gseek(
@@ -32,4 +34,6 @@ def iter_minimap2(
         threads=threads,
         debug=debug,
         nm_tags=nm_tags,
+        secondary_alignments=secondary_alignments,
+        secondary_ratio=secondary_ratio,
     )

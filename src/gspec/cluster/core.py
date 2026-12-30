@@ -54,6 +54,8 @@ class ClusterParams(BaseModel, frozen=True):
     min_gene_cov: float = Field(default=90.0, ge=0.0, le=100.0)
     min_gene_id: float = Field(default=90.0, ge=0.0, le=100.0)
     min_cluster_cov: float = Field(default=96.0, ge=0.0, le=100.0)
+    secondary_alignments: int | None = Field(default=None, ge=1)
+    secondary_ratio: float | None = Field(default=None, ge=0.0, le=1.0)
     locus_typeable_coverage: float | None = Field(default=None, ge=0.0, le=100.0)
     locus_typeable_identity: float | None = Field(default=None, ge=0.0, le=100.0)
     locus_quality_min_coverage: float = Field(default=80.0, ge=0.0, le=100.0)
@@ -109,6 +111,9 @@ class LocusCall(BaseModel, frozen=True):
     genes: tuple[GeneCall, ...]
     missing: tuple[str, ...]
     kmer_hits: dict[str, float] = Field(default_factory=dict)
+    # Reference locus length in bases (internal alignment-strength scoring;
+    # never serialized: renderers build ClusterLocusDocument explicitly).
+    length_bp: int = Field(default=0, ge=0, exclude=True)
 
 
 class BestCall(BaseModel, frozen=True):
@@ -306,6 +311,7 @@ def _locus_call(
             rank=0,
             genes=tuple(genes),
             missing=tuple(gene.gene_id for gene in genes if gene.verdict != "present"),
+            length_bp=locus_len,
         ),
         covered_bp=covered,
     )
@@ -338,6 +344,8 @@ def screen_cluster_file(
         threads=params.threads,
         debug=debug,
         nm_tags=True,
+        secondary_alignments=params.secondary_alignments,
+        secondary_ratio=params.secondary_ratio,
     )
     if detail:
         rows = list(row_stream)

@@ -15,24 +15,28 @@ from typing import Literal
 
 from gspec.cluster.core import ClusterReport
 from gspec.typing.decide import compose_call, decide_scheme
-from gspec.typing.engine import gene_calls, locus_evidence, score_rules
-from gspec.typing.models import TypingDocument
+from gspec.typing.engine import gene_calls, locus_evidence, locus_in_scope, score_rules
+from gspec.typing.models import TypingDocument, TypingScheme
 from gspec.typing.results import LocusEvidence, PhenotypeDetail, SchemeCall
 
 
-def _fallback_locus(report: ClusterReport, scheme_name: str) -> LocusEvidence | None:
+def _fallback_locus(report: ClusterReport, scheme: TypingScheme) -> LocusEvidence | None:
     """The best locus in a scheme's family for a fallback call.
 
-    O/K schemes are family-scoped: an O fallback must not report a K locus
-    (and vice versa). The report's loci are rank-sorted, so the first member
-    of the family is the best evidence even when its coverage is below the
-    best-call floor.
+    Schemes carrying ``locus_prefix`` are scoped by that prefix (checked
+    against the locus id or label); the historical O/K scheme names keep
+    their built-in OL/KL scoping for databases without the explicit field.
+    The report's loci are rank-sorted, so the first member of the family is
+    the best evidence even when its coverage is below the best-call floor.
     """
-    prefix = "OL" if scheme_name == "o_group" else "KL" if scheme_name == "k_group" else None
+    prefix = scheme.locus_prefix
+    if prefix is None:
+        prefix = "OL" if scheme.name == "o_group" else "KL" if scheme.name == "k_group" else None
     if prefix is None:
         return None
     return next(
-        (locus_evidence(locus) for locus in report.loci if locus.locus.startswith(prefix)), None
+        (locus_evidence(locus) for locus in report.loci if locus_in_scope(locus, prefix)),
+        None,
     )
 
 
@@ -90,7 +94,7 @@ def evaluate_cluster2(
             continue
         phenotype, detail = decide_scheme(scheme, score_rules(report, scheme, genes), genes)
         fallback = (
-            _fallback_locus(report, scheme.name)
+            _fallback_locus(report, scheme)
             if fallback_evidence and detail.confidence == "low" and detail.winner is None
             else None
         )
@@ -123,7 +127,7 @@ def evaluate_cluster2(
         scheme.name: (
             evaluated[scheme.name]
             if scheme.compose is None
-            else compose_call(scheme.compose, evaluated)
+            else compose_call(scheme.compose, evaluated, source=scheme.compose_source)
         )
         for scheme in document.schemes
     }

@@ -37,7 +37,10 @@ class ClusterProfile(BaseModel, frozen=True):
     ``fallback_evidence``) classify a detected locus as Kaptive-style
     typeable/untypeable without changing the phenotype call.  The
     ``locus_quality_*`` fields configure the native coverage/identity/gene-count
-    quality verdict (annotate-only in the prototype).
+    quality verdict (annotate-only in the prototype). ``secondary_alignments``
+    (minimap2 ``-N``) and ``secondary_ratio`` (``-p``) optionally raise the
+    secondary-alignment cap/lower the score ratio for panels whose divergent
+    loci lose homologous segments under minimap2's defaults.
     """
 
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
@@ -49,6 +52,8 @@ class ClusterProfile(BaseModel, frozen=True):
     min_gene_cov: float | None = Field(default=None, ge=0.0, le=100.0)
     min_gene_id: float | None = Field(default=None, ge=0.0, le=100.0)
     min_cluster_cov: float | None = Field(default=None, ge=0.0, le=100.0)
+    secondary_alignments: int | None = Field(default=None, ge=1)
+    secondary_ratio: float | None = Field(default=None, ge=0.0, le=1.0)
     fallback_evidence: bool = False
     locus_typeable_coverage: float | None = Field(default=None, ge=0.0, le=100.0)
     locus_typeable_identity: float | None = Field(default=None, ge=0.0, le=100.0)

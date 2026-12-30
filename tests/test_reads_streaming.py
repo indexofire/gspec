@@ -34,6 +34,8 @@ def test_iter_minimap2_delegates_to_gseek(tmp_path: Path, monkeypatch: pytest.Mo
         threads: int,
         debug: bool = False,
         nm_tags: bool = False,
+        secondary_alignments: int | None = None,
+        secondary_ratio: float | None = None,
     ) -> Iterator[PafRecord]:
         captured.update(
             lanes=got_lanes,
@@ -42,12 +44,23 @@ def test_iter_minimap2_delegates_to_gseek(tmp_path: Path, monkeypatch: pytest.Mo
             threads=threads,
             debug=debug,
             nm_tags=nm_tags,
+            secondary_alignments=secondary_alignments,
+            secondary_ratio=secondary_ratio,
         )
         return iter(())
 
     monkeypatch.setattr("gspec.align.minimap2_run.iter_paf_gseek", fake_rows)
 
-    rows = iter_minimap2(lanes, database, read_type="sr", threads=3, debug=True, nm_tags=True)
+    rows = iter_minimap2(
+        lanes,
+        database,
+        read_type="sr",
+        threads=3,
+        debug=True,
+        nm_tags=True,
+        secondary_alignments=1000,
+        secondary_ratio=0.5,
+    )
 
     assert list(rows) == []
     assert captured == {
@@ -57,6 +70,8 @@ def test_iter_minimap2_delegates_to_gseek(tmp_path: Path, monkeypatch: pytest.Mo
         "threads": 3,
         "debug": True,
         "nm_tags": True,
+        "secondary_alignments": 1000,
+        "secondary_ratio": 0.5,
     }
 
 

@@ -128,6 +128,8 @@ def resolve_cluster_params(
         min_gene_cov=min_gene_cov,
         min_gene_id=min_gene_id,
         min_cluster_cov=min_cluster_cov,
+        secondary_alignments=profile.secondary_alignments,
+        secondary_ratio=profile.secondary_ratio,
         locus_typeable_coverage=profile.locus_typeable_coverage,
         locus_typeable_identity=profile.locus_typeable_identity,
         locus_quality_min_coverage=(

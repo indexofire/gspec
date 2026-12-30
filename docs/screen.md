@@ -630,8 +630,12 @@ A cluster database may carry a `gspec.typing/2` or `/3` scoring spec (installed 
 - A rule referencing a gene/locus the database lacks fails up front with the typed
   `TYPING_UNKNOWN_GENE` error (also enforced at `db build --typing` time).
 
-Untyped cluster databases (the kaptive fetches, for now) report locus calls only — the
-kaptive-style output — with `phenotype` null.
+Untyped cluster databases (the per-locus Kaptive `ecoli_kps` fetch) report locus calls
+only — the kaptive-style output — with `phenotype` null. The fetched merged databases
+(`kpn_ok`, `kox_ok`, `aba_ok`) carry generated two-family typing documents and render
+`gspec.cluster/2` with separate family calls and leading `SEROTYPE` /
+`MOLECULAR_SEROTYPE` compose columns (see
+[databases.md](./databases.md#kaptive-providers-gpl-downloaded-on-fetch)).
 
 <a id="compat-abricate"></a>
 

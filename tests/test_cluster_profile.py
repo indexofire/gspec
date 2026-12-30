@@ -65,6 +65,7 @@ def test_profile_opts_into_secondary_and_thresholds(tmp_path: Path) -> None:
     (tmp_path / CLUSTER_PROFILE_FILENAME).write_text(
         '{"schema":"gspec.cluster_profile/1","coverage_mode":"primary_secondary",'
         '"min_gene_cov":50.0,"min_cluster_cov":90.0,"fallback_evidence":true,'
+        '"secondary_alignments":1000,"secondary_ratio":0.5,'
         '"locus_typeable_coverage":50.0,"locus_typeable_identity":90.0,'
         '"locus_quality_min_coverage":80.0,"locus_quality_min_identity":90.0,'
         '"locus_quality_max_missing_genes":3,"locus_quality_max_extra_panel_genes":2}',
@@ -78,6 +79,8 @@ def test_profile_opts_into_secondary_and_thresholds(tmp_path: Path) -> None:
     assert params.min_cluster_cov == 90.0
     assert params.locus_typeable_coverage == 50.0
     assert params.locus_typeable_identity == 90.0
+    assert params.secondary_alignments == 1000
+    assert params.secondary_ratio == 0.5
     assert params.locus_quality_min_coverage == 80.0
     assert params.locus_quality_min_identity == 90.0
     assert params.locus_quality_max_missing_genes == 3
@@ -209,3 +212,68 @@ def test_fallback_evidence_is_scheme_family_scoped() -> None:
     assert plain["k_group"].winner_locus is None
     assert plain["o_group"].locus_status is None
     assert plain["o_group"].locus_confidence is None
+
+
+def test_locus_prefix_fallback_uses_label_and_declared_family() -> None:
+    """Given a scheme with locus_prefix OL and a report whose OL locus id is
+    an accession while the label starts OL, When the rule falls below the
+    cutoff, Then fallback evidence picks that OL locus (by label), not the
+    higher-scoring K locus, and marks its typeability from coverage."""
+    from gspec.cluster.core import ClusterReport, LocusCall
+    from gspec.typing.cluster2 import evaluate_cluster2
+    from gspec.typing.models import TypingDocument
+
+    ol = LocusCall(
+        locus="LT17",
+        label="OL17",
+        type="unknown",
+        coverage_pct=30.0,
+        identity_pct=96.0,
+        rank=1,
+        genes=(),
+        missing=(),
+    )
+    kl = LocusCall(
+        locus="AB924547",
+        label="KL1",
+        type="K1",
+        coverage_pct=100.0,
+        identity_pct=100.0,
+        rank=2,
+        genes=(),
+        missing=(),
+    )
+    report = ClusterReport(file="sample.fna", best=None, loci=(ol, kl))
+    document = TypingDocument.model_validate(
+        {
+            "schemes": [
+                {
+                    "name": "o_group",
+                    "locus_prefix": "OL",
+                    "cutoff": 0.9,
+                    "ambiguity_margin": 0.05,
+                    "fallback": "OUT",
+                    "rules": [
+                        {
+                            "model": "cluster_match",
+                            "phenotype": "O1",
+                            "coverage": {"weight": 0.5, "floor": 0.0},
+                            "identity": {"weight": 0.5, "floor": 0.0},
+                            "key_genes": {"weight": 0.0, "genes": []},
+                        }
+                    ],
+                }
+            ]
+        }
+    )
+    call = evaluate_cluster2(
+        report,
+        document,
+        fallback_evidence=True,
+        typeable_coverage=50.0,
+        typeable_identity=90.0,
+    )["o_group"]
+    assert call.phenotype == "OUT"
+    assert call.winner_locus == "LT17"
+    assert call.locus_status == "unknown_locus"
+    assert call.locus_confidence == "untypeable"

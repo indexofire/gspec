@@ -558,8 +558,11 @@ FILE` 安装）。有它时，每个文件的最佳判定都会注释上一个**
 - 规则引用了数据库没有的基因/位点时，会在开头失败并给出 `TYPING_UNKNOWN_GENE`
   类型化错误（`db build --typing` 时同样强制检查）。
 
-目前无 typing 的基因簇数据库（各 kaptive 抓取）只报告位点判定，即 kaptive 风格的
-输出，`phenotype` 为 null。
+其余无 typing 的基因簇数据库（逐位点 Kaptive 抓取 `ecoli_kps`）只报告位点判定，即
+kaptive 风格的输出，`phenotype` 为 null。抓取的合并数据库（`kpn_ok`、`kox_ok`、
+`aba_ok`）自带抓取时生成的双家族 typing 文档，渲染 `gspec.cluster/2`，给出独立的家族
+判定以及前置的 `SEROTYPE` / `MOLECULAR_SEROTYPE` compose 列
+（见[databases.zh.md](./databases.zh.md)）。
 
 <a id="compat-abricate"></a>
 

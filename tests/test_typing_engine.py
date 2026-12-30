@@ -22,6 +22,7 @@ from gspec.typing.engine import (
     evaluate_typing,
     score_cluster_match,
     score_learned_linear,
+    score_rules,
     score_weighted_genes,
 )
 from gspec.typing.models import (
@@ -31,6 +32,7 @@ from gspec.typing.models import (
 )
 from gspec.typing.results import ScoreComponent, ScoredRule
 from gspec.typing.rules import (
+    AlignmentComponent,
     ClusterMatchRule,
     CoverageComponent,
     IdentityComponent,
@@ -60,6 +62,7 @@ def locus_call(
     coverage: float = 100.0,
     identity: float = 100.0,
     rank: int = 1,
+    length_bp: int = 0,
 ) -> LocusCall:
     return LocusCall(
         locus=locus_id,
@@ -70,6 +73,7 @@ def locus_call(
         rank=rank,
         genes=tuple(genes),
         missing=tuple(g.gene_id for g in genes if g.verdict != "present"),
+        length_bp=length_bp,
     )
 
 
@@ -325,6 +329,43 @@ class TestClusterMatch:
             rule, report([locus_call("other", [gene("other_a")])])
         )
         assert components[2].score == pytest.approx(0.0)
+
+    def test_alignment_component_prefers_longer_locus(self) -> None:
+        """Given an alignment component with floors met, When a longer locus
+        at slightly lower identity competes with a shorter perfect one, Then
+        the alignment component ranks the longer locus above it."""
+        rule = ClusterMatchRule(
+            model="cluster_match",
+            phenotype="OC1",
+            coverage=CoverageComponent(weight=0.0, floor=50.0),
+            identity=IdentityComponent(weight=0.0, floor=90.0),
+            key_genes=KeyGenesComponent(weight=0.0, genes=["wzx"]),
+            alignment=AlignmentComponent(weight=1.0, scale_bp=1000.0),
+        )
+        short = locus_call(
+            "short", [gene("wzx")], coverage=100.0, identity=100.0, length_bp=400, rank=1
+        )
+        longer = locus_call(
+            "longer", [gene("wzx")], coverage=100.0, identity=98.0, length_bp=900, rank=2
+        )
+        score, components, evidence = score_cluster_match(rule, report([short, longer]))
+        assert score == pytest.approx(0.882)
+        assert components[-1].name == "alignment"
+        assert evidence is not None and evidence.locus == "longer"
+
+    def test_alignment_component_respects_coverage_floor(self) -> None:
+        """Given the coverage floor is 50, When a long locus sits below it,
+        Then the rule scores zero and returns no winner evidence."""
+        rule = ClusterMatchRule(
+            model="cluster_match",
+            phenotype="OC1",
+            coverage=CoverageComponent(weight=0.0, floor=50.0),
+            identity=IdentityComponent(weight=0.0, floor=90.0),
+            key_genes=KeyGenesComponent(weight=0.0, genes=["wzx"]),
+            alignment=AlignmentComponent(weight=1.0, scale_bp=1000.0),
+        )
+        below = locus_call("below", [gene("wzx")], coverage=49.9, identity=100.0, length_bp=900)
+        assert score_cluster_match(rule, report([below])) == (0.0, (), None)
 
 
 class TestLearnedLinear:
@@ -743,3 +784,46 @@ def test_scored_rule_is_a_value_tuple() -> None:
     assert rule.score == 0.5
     adapter = TypeAdapter(ScoredRule)
     assert adapter.validate_python(rule) == rule
+
+
+class TestLocusPrefixScope:
+    RULE = ClusterMatchRule(
+        model="cluster_match",
+        phenotype="O1",
+        coverage=CoverageComponent(weight=0.5, floor=0.0),
+        identity=IdentityComponent(weight=0.5, floor=0.0),
+        key_genes=KeyGenesComponent(weight=0.0, genes=["ol_gene"]),
+    )
+
+    def _scheme(self) -> TypingScheme:
+        return TypingScheme(
+            name="o_group",
+            rules=(self.RULE,),
+            cutoff=0.5,
+            ambiguity_margin=0.0,
+            fallback="OUT",
+            locus_prefix="OL",
+        )
+
+    def test_locus_prefix_scores_only_matching_id_family(self) -> None:
+        """Given a scheme with locus_prefix OL, When an OL locus and a
+        higher-coverage KL locus are both reported, Then only the OL locus
+        scores and becomes the rule's winner evidence."""
+        ol = locus_call("OL3", [gene("ol_gene")], coverage=60.0, identity=90.0)
+        kl = locus_call("KL6", [gene("kl_gene")], coverage=100.0, identity=100.0, rank=2)
+        scored = score_rules(report([kl, ol]), self._scheme())
+        assert scored[0].score == pytest.approx(0.75)
+        assert scored[0].winner is not None and scored[0].winner.locus == "OL3"
+
+    def test_locus_prefix_matches_label_when_id_is_an_accession(self) -> None:
+        """Given a Kaptive-style locus whose id is an accession but whose
+        label starts with the family prefix, When scored, Then the label
+        selects it and excludes the other family."""
+        ol = locus_call("LT174601", [gene("ol_gene")], coverage=60.0, identity=90.0).model_copy(
+            update={"label": "OL2a.1"}
+        )
+        kl = locus_call("AB924547", [gene("kl_gene")], coverage=100.0, identity=100.0, rank=2)
+        scored = score_rules(report([kl, ol]), self._scheme())
+        assert scored[0].winner is not None
+        assert scored[0].winner.locus == "LT174601"
+        assert scored[0].score == pytest.approx(0.75)

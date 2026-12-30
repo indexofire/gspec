@@ -297,7 +297,7 @@ this is the working reference.
 | `weighted_genes` | gene-presence sum, normalized to [0, 1] by the positive-weight total | `weights`, `negative` (count against the score when present), `identity_floor` (required), `coverage_floor` (optional), `require_any` (any-of gate that zeroes the rule when unsatisfied) |
 | `exact_set` | 1.0 iff every `requires` gene is present AND at least one `requires_any` gene is present (when that set is non-empty) AND every `excludes` gene is absent, else 0.0 | `requires`, `requires_any` (any-of gate), `excludes`, floors defaulting to 90/90 |
 | `best_hit` | the gene's own evidence: `coverage_floor`/`identity_floor` gate the call, then the declared metric (`identity_coverage` = `pident/100 * coverage/100`, or `identity`/`coverage`) scores it in [0, 1] | `gene`, `identity_floor`, `coverage_floor`, `score`, `rank` |
-| `cluster_match` | weighted coverage + identity + key-genes components over the best covered locus, each component floored | `coverage{weight,floor}`, `identity{weight,floor}`, `key_genes{weight,genes}` |
+| `cluster_match` | weighted coverage + identity + key-genes components over the best covered locus, each component floored; optional `alignment` ranks by matched reference bases × key-gene fraction / `scale_bp` (Kaptive-style, longer loci win) | `coverage{weight,floor}`, `identity{weight,floor}`, `key_genes{weight,genes}`, `alignment{weight,scale_bp}` |
 | `learned_linear` | sigmoid over weighted named features + bias | `features` (`gene:<id>:<cov\|ident\|present>`, `cluster:<locus>:<coverage\|identity>`), `weights`, `bias`, `trained_on` |
 
 A gene "counts" as present for `weighted_genes`/`exact_set` when its best surviving hit (or
@@ -338,9 +338,11 @@ key-gene-less locus cannot steal the call.
 | `cutoff` | top rule must reach it to call at all, else the fallback |
 | `ambiguity_margin` | top − second must reach it, else the call is `ambiguous` (null phenotype, top two listed) |
 | `fallback` | low-confidence output string (`NT`, `NG`, `OUT`, `KUT`, …) |
+| `locus_prefix` | cluster schemes: score and fall-back only on loci whose id or source-note label starts with this prefix (`OL`/`KL` keep merged O+K panels in separate families) |
 | `control_gene` | gate: when this gene is absent, the scheme outputs its fallback with the note `control gene absent` |
 | `unique_group` + `mixed_phenotype` | when more than one gene of a group is present, call `mixed_phenotype` with the pair in `ambiguous` (mixed-infection signal) |
 | `compose` | `"{o_group}:{k_group}"`: a rule-less scheme rendered from sibling schemes' calls after they evaluate — fallback strings flow through, an ambiguous ingredient yields a null composition carrying that ingredient's variants |
+| `compose_source` | `"phenotype"` (default) or `"winner_locus"`: render compose placeholders from each sibling's called phenotype or, for a molecular-serotype column, its winning locus id (`-` when none) |
 | `notes` (rules) | free-text strings surfaced verbatim on the winning call — caveats, citations, flags |
 
 One tie exception: a 1.0 tie that involves a satisfied `exact_set` resolves by **declaration
@@ -497,6 +499,32 @@ single-scheme document keeps rendering byte-frozen `gspec.cluster/1`, and the sp
 is still what you want when the O and K calls belong to different pipelines. The
 test suite asserts the merged /2 goldens (`cluster2_vp_o3k6`, `cluster2_vp_none`)
 and the split /1 calls (`O3/O13`, `K6`) side by side.
+
+### Merged Kaptive O+K panels — `kpn_ok`, `kox_ok`, `aba_ok` (fetch-on-demand cluster dbs)
+
+`gspec db fetch -d kpn_ok` (and `kox_ok` / `aba_ok`) generates its two-scheme
+`typing.json` at fetch time from the downloaded Kaptive O/K GenBank files (no GPL-derived
+asset is committed). Family schemes are scoped by `locus_prefix`: `o_group` on `OL` and
+`k_group` on `KL` for Klebsiella, `oc_group` on `OC` and `k_group` on `KL` for
+`aba_ok`. Rules use the Kaptive-style `alignment` component (weight 1, `scale_bp` = the
+family's longest locus) over `cluster_match` with 50/90 coverage/identity floors and
+key-genes weight 0: every rule lists its locus's whole gene set (or alternative
+`groups` for same-type sibling loci such as O2α/K2/K3), so matched reference bases
+weighted by key-gene presence rank longer, better-aligned loci first and partial
+assemblies still resolve their best candidate; a 0.01 cutoff keeps no-evidence loci on
+the `OUT` / `KUT` fallback. Loci whose source type is literal `unknown` (no assigned
+Kaptive serotype, e.g. `KL106`) call the family fallback `KUT` / `OUT` with
+`locus_status: unknown_locus` and `locus_confidence: typeable` when the locus itself is
+fully detected; the molecular serotype still names the locus (`OL2α.2:KL106`). The
+`cluster.json` profile supplies `primary_secondary` coverage,
+`fallback_evidence`, `min_gene_cov: 50`, `min_gene_id: 85`,
+`secondary_alignments: 1000`, `secondary_ratio: 0.5`, and typeable 50/90 confidence.
+Locus ids are the Kaptive source-note locus names (`OL2α.2`, `KL24`, `OCL1`) and
+`Extra genes:` fragments are not loci, so one scan renders `gspec.cluster/2` with two
+leading compose columns like `vpa_ok`: `SEROTYPE` (`O2α:K24` / `OC1:K1`, from the called
+phenotypes) and `MOLECULAR_SEROTYPE` (`OL2α.1:KL24` / `OCL1:KL22`, from the winning locus
+ids via `compose_source: "winner_locus"`), followed by the family call and evidence
+columns.
 
 ### V. cholerae O1/O139 and Ogawa/Inaba (cluster db)
 

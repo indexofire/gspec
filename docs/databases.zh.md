@@ -491,9 +491,13 @@ table.tsv`。
 > cluster/2 的 `phenotypes` 条目同时给出 `locus_status` = `known` /
 > `unknown_locus` / `none`，以及可选的 `locus_confidence` = `typeable` /
 > `untypeable`（由 `locus_typeable_coverage` / `locus_typeable_identity` 定义）。
-> 可选阈值字段只在对应 CLI 仍是历史默认值时提供数据库默认值。`vpa_ok` 自带该
-> profile（Kaptive 风格 coverage + 50% gene-coverage floor + 50/90 typeable floors
-> + fallback evidence），其他 cluster 数据库没有 profile，保持历史行为逐字节不变。
+> 可选阈值字段只在对应 CLI 仍是历史默认值时提供数据库默认值；可选的
+> `secondary_alignments` / `secondary_ratio`（minimap2 `-N` / `-p`）提高次级比对上限并
+> 降低分数比，避免分歧大的 K/O 位点丢失片段。`vpa_ok` 自带该 profile（Kaptive 风格
+> coverage + 50% gene-coverage floor + 50/90 typeable floors + fallback evidence）；
+> 抓取的合并 Kaptive 数据库（`kpn_ok`、`kox_ok`、`aba_ok`）也在抓取时写入 profile
+> （基因一致性下限 85%、typeable 50/90、`secondary_alignments: 1000`、
+> `secondary_ratio: 0.5`），其他 cluster 数据库没有 profile，保持历史行为逐字节不变。
 
 ```console
 $ gspec screen RIMD.fna --db vpa_ok --format json
@@ -1020,14 +1024,17 @@ Kaptive 的 GPL-3.0）禁止随 MIT 许可的发行版再分发；即使是许�
 | `vfdb` | USTC (VFDB) | VFDB virulence factors (set A, nucleotide) | nucl |
 | `ecoli_vf` | PHAC-NML | E. coli virulence factors (phac-nml) | nucl |
 | `bacmet2` | University of Gothenburg | BacMet2 experimentally confirmed biocide/resistance genes (protein) | prot |
-| `victors` | University of Chicago | Victors virulence factors | nucl |
+| `victors` | University of Chicago | Victors virulence factors（默认核苷酸源；GitHub 蛋白备用源） | nucl |
 | `upec_expec_vf` | FordeGenomics | UPEC/ExPEC virulence genes (FordeGenomics) | nucl |
 | `aba_ok` | Kaptive (Kenyon lab) | A. baumannii OC + K loci，由两份 Kaptive GenBank 文件合并（cluster，GPL-3.0，抓取时下载） | nucl |
 | `kpn_ok` | Kaptive (klebgenomics) | K. pneumoniae species complex O+K loci，由两份 KpSC Kaptive GenBank 文件合并（cluster，GPL-3.0，抓取时下载） | nucl |
 | `kox_ok` | Kaptive (klebgenomics) | K. oxytoca species complex O+K loci，由两份 KoSC Kaptive GenBank 文件合并（cluster，GPL-3.0，抓取时下载） | nucl |
 | `ecoli_kps` | Kaptive (Gladstone lab) | E. coli group 2+3 capsular polysaccharide loci（Kaptive；cluster，GPL-3.0，抓取时下载） | nucl |
 
-蛋白质数据库（`bacmet2`）经 `blastx` 筛查；核苷酸数据库经 `blastn`。基因簇数据库
+默认 provider URL 始终优先尝试。`megares`、`bacmet2` 和 `victors` 声明了 GitHub 备用源，
+仅在主源下载失败时使用；manifest 记录实际使用的 URL（`victors` 的备用源构建的是
+蛋白库 `dbtype prot`，而非默认的核苷酸库）。蛋白质数据库（`bacmet2`，以及使用备用源时的
+`victors`）经 `blastx` 筛查；核苷酸数据库经 `blastn`。基因簇数据库
 经 minimap2 基因簇引擎筛查（[screen.md](./screen.md)）。
 
 ### Kaptive 提供商（GPL，抓取时下载）
@@ -1054,12 +1061,39 @@ Kaptive）。一个逐位点数据库名（NAME）就是 Kaptive v3 数据库文
 所有覆盖到的 O/K 位点（需要同时获得两者时用 `--format json`；TSV 的 `BEST_LOCUS`
 只显示整体排名第一的位点）。
 
+三个合并提供商（`kpn_ok`、`kox_ok`、`aba_ok`）都会在抓取时根据下载的 GenBank
+内容**生成 Kaptive 风格的 typing**（wheel 中不提交任何 Kaptive 派生内容）：按
+`locus_prefix` 限定家族的方案 —— `kpn_ok`/`kox_ok` 的 `OL` 位点为 `o_group`，
+`aba_ok` 的 `OC` 位点为 `oc_group`，`KL` 位点均为 `k_group` —— 每个 Kaptive 型一条
+规则（同型姐妹位点共用一条带备选 key-gene 组的规则；字面 `unknown` 型调用家族
+fallback `OUT`/`KUT`，给出 `locus_status: unknown_locus`，位点名保留在
+`molecular_serotype` 中），两个 compose 方案（`serotype` 组合表型判定，
+`molecular_serotype` 组合胜出位点），并随库写入 `cluster.json` profile
+（`primary_secondary` 覆盖、`fallback_evidence`、基因覆盖 50、基因一致性 85、
+`secondary_alignments: 1000`、`secondary_ratio: 0.5`、typeable 50/90）。规则用 Kaptive
+风格的 `alignment` 分量排序候选（按匹配参考碱基 × key-gene 比例，再按家族最长位点归一）。
+位点 id 使用源注释中的 Kaptive 位点名（`OL2α.2`、`KL24`、`OCL1`），上游 `Extra genes:`
+片段不作为候选位点。因此一次 `gspec screen --db kpn_ok`（或 `kox_ok` / `aba_ok`）
+渲染 `gspec.cluster/2`：先给预测血清型 `SEROTYPE` 列和分子血清型 `MOLECULAR_SEROTYPE`
+列，随后是彼此独立的 O/OC 与 K 判定/证据列，以及与 Kaptive best-match 语义一致的
+`typeable`/`untypeable` 置信度：
+
+```console
+$ gspec screen genome.fna --db kpn_ok
+FILE    SEROTYPE  MOLECULAR_SEROTYPE  O_GROUP  O_LOCUS  O_COVERAGE  O_IDENTITY  O_PRESENT  O_PARTIAL  O_MISSING  K_GROUP  K_LOCUS  K_COVERAGE  K_IDENTITY  K_PRESENT  K_PARTIAL  K_MISSING
+genome  O2α:K24   OL2α.1:KL24         O2α      OL2α.1   91.39       98.45       7          0          -          K24      KL24     63.91       100.00      12         0          KL24_05_wzb;...
+```
+
+`aba_ok` 的 O 家族列为 `OC_GROUP` / `OC_LOCUS` / ...，例如 `OC1:K3` 与
+`OCL1:KL22`。其余逐位点 `ecoli_kps` 抓取仍不带 typing（全局单个 `best` 判定，
+phenotype 为 null）。
+
 数据库内容是 **GPL-3.0**，而 gspec 是 MIT，所以任何 kaptive 内容都不内置：
 `gspec db fetch -d aba_ok`（或其余三个 Kaptive 提供商名）在抓取时下载 GenBank
 文件，并经基因簇流水线构建 `kind: cluster` 数据库。manifest 记录上游 URL、
-`GPL-3.0 (database content)` 许可证和引用说明。它们不带 typing 模型（表型判定保持
-null）；你得到 kaptive 风格的最佳位点以及全部位点结果，之后可以用
-`gspec db build --typing` 重建来安装自己的 `typing.json` 语义。
+`GPL-3.0 (database content)` 许可证和引用说明。未分型的提供商仍给出 kaptive 风格的
+最佳位点以及全部位点结果，之后可以用 `gspec db build --typing` 重建来安装自己的
+`typing.json` 语义。
 
 ## 抓取数据库
 
@@ -1526,7 +1560,7 @@ exact_set 参与的 1.0 平局按声明顺序裁决而非歧义边际）、`weig
 上的可选 `coverage_floor`、scheme 级 `control_gene`（prs/ipaH 式门控：缺席时整个
 scheme 输出 fallback 并附 "control gene absent" 注记）、`unique_group` +
 `mixed_phenotype`（同组多于一个基因存在时调用混合表型并把成对基因列入
-`ambiguous`）、`compose` scheme（`"{o_group}:{k_group}"` 由兄弟 scheme 的判定渲染 ——
+`ambiguous`）、`compose` scheme（`"{o_group}:{k_group}"` 由兄弟 scheme 的判定渲染；`compose_source: "winner_locus"` 改为渲染胜出位点 id，用于分子血清型列 ——
 fallback 字符串原样流入，歧义成分使组合结果为 null 并携带该成分的变体），以及逐规则
 `notes`（获胜时原样浮现到判定上）。
 

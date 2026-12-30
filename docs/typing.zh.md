@@ -252,7 +252,7 @@ cluster/2 的 `phenotypes` 中给出 `locus_status`（`known` / `unknown_locus` 
 |---|---|---|
 | `weighted_genes` | 基因存在计分求和，按正权重总和归一到 [0, 1] | `weights`、`negative`（存在时反向计分）、`identity_floor`（必填）、`coverage_floor`（可选）、`require_any`（任一不满足则整条规则归零） |
 | `exact_set` | 当且仅当每个 `requires` 基因都在、`requires_any` 非空时其中至少一个在、且每个 `excludes` 基因都不在时为 1.0，否则 0.0 | `requires`、`requires_any`（任一满足门控）、`excludes`、阈值默认 90/90 |
-| `cluster_match` | 对覆盖最佳的位点做加权 coverage + identity + key genes 组合分，各分量带阈值 | `coverage{weight,floor}`、`identity{weight,floor}`、`key_genes{weight,genes}` |
+| `cluster_match` | 对覆盖最佳的位点做加权 coverage + identity + key genes 组合分，各分量带阈值；可选的 `alignment` 按匹配参考碱基 × key-gene 比例 / `scale_bp` 排序（Kaptive 风格，较长的位点优先） | `coverage{weight,floor}`、`identity{weight,floor}`、`key_genes{weight,genes}`、`alignment{weight,scale_bp}` |
 | `learned_linear` | 命名特征的加权求和加 bias 过 sigmoid | `features`（`gene:<id>:<cov\|ident\|present>`、`cluster:<locus>:<coverage\|identity>`）、`weights`、`bias`、`trained_on` |
 
 基因对 `weighted_genes`/`exact_set` "算作存在"，要求其最佳存活命中（基因簇路径上则是
@@ -268,9 +268,11 @@ gene call）清过该规则的阈值。`cluster_match` 规则的 `coverage + ide
 | `cutoff` | 最高分规则必须达到才判定，否则走 fallback |
 | `ambiguity_margin` | 第一名与第二名的分差必须达到，否则判定为 `ambiguous`（表型为 null，列出前两名） |
 | `fallback` | 低置信度输出字符串（`NT`、`NG`、`OUT`、`KUT` 等） |
+| `locus_prefix` | 基因簇方案：只对 id 或源注释 label 以该前缀开头的位点打分并选择 fallback 证据（`OL`/`KL` 让合并的 O+K panel 保持家族独立） |
 | `control_gene` | 门控：该基因缺失时 scheme 输出 fallback 并附 `control gene absent` 注记 |
 | `unique_group` + `mixed_phenotype` | 组内多于一个基因存在时，调用 `mixed_phenotype` 并把这一对列入 `ambiguous`（混合感染信号） |
 | `compose` | `"{o_group}:{k_group}"`：无规则的 scheme，在兄弟 scheme 判定后由其结果渲染——fallback 字符串原样流入，ambiguous 成分则产生携带其变体的 null 组合 |
+| `compose_source` | `"phenotype"`（默认）或 `"winner_locus"`：compose 占位符取自兄弟 scheme 的表型判定，或（分子血清型列）取其胜出位点 id（无胜出位点时 `-`） |
 | `notes`（规则级） | 原样呈现在获胜判定上的自由文本——警示、引文、标记 |
 
 一个并列例外：涉及满足条件的 `exact_set` 的 1.0 并列按**声明顺序**裁决，而非
@@ -416,6 +418,29 @@ K_COVERAGE ...`）。历史 `/1` 安装——用同一 GBK
 数据库的方式——依然完全有效：单 scheme 文档保持渲染字节冻结的 `gspec.cluster/1`，
 当 O 与 K 判定分属不同流水线时拆分仍是首选。测试套件同时断言合并后的 /2 golden
 （`cluster2_vp_o3k6`、`cluster2_vp_none`）与拆分后的 /1 判定（`O3/O13`、`K6`）。
+
+### 合并的 Kaptive O+K panel —— `kpn_ok`、`kox_ok`、`aba_ok`（抓取时生成 typing 的基因簇库）
+
+`gspec db fetch -d kpn_ok`（以及 `kox_ok`、`aba_ok`）在抓取时从下载的 Kaptive O/K
+GenBank 文件生成双方案 `typing.json`（wheel 不提交 GPL 派生资产）。家族方案由
+`locus_prefix` 限定：克雷伯菌为 `OL` 上的 `o_group` 与 `KL` 上的 `k_group`，`aba_ok`
+为 `OC` 上的 `oc_group` 与 `KL` 上的 `k_group`。规则使用 Kaptive 风格的 `alignment`
+分量（权重 1，`scale_bp` 为家族最长位点），配合 `cluster_match` 的 50/90
+coverage/identity 下限和 0 权重的 key-genes：每条规则列出该位点的全部基因（同型姐妹
+位点如 O2α/K2/K3 通过备选 `groups` 覆盖），因此按匹配参考碱基 × key-gene 存在比例
+排序（等价于优先较长的、比对更强的位点），不完整组装仍能给出最佳候选；cutoff 0.01
+让无证据位点留在 `OUT` / `KUT` fallback。源型别为字面 `unknown` 的位点（如 `KL106`，
+Kaptive 未分配血清型）调用家族 fallback `KUT` / `OUT`，同时在位点完整检出时给出
+`locus_status: unknown_locus` 与 `locus_confidence: typeable`；分子血清型仍给出位点名
+（`OL2α.2:KL106`）。`cluster.json` profile 提供 `primary_secondary` 覆盖、
+`fallback_evidence`、`min_gene_cov: 50`、`min_gene_id: 85`、
+`secondary_alignments: 1000`、`secondary_ratio: 0.5` 以及 50/90 typeable 置信度。位点
+id 使用 Kaptive 源注释位点名（`OL2α.2`、`KL24`、`OCL1`），`Extra genes:` 片段不作为
+位点，因此一次筛查渲染 `gspec.cluster/2`：像 `vpa_ok` 一样先给两列 compose 结果——
+`SEROTYPE`（如 `O2α:K24` / `OC1:K1`，来自表型判定）与 `MOLECULAR_SEROTYPE`（如
+`OL2α.1:KL24` / `OCL1:KL22`，经 `compose_source: "winner_locus"` 取自胜出位点 id）——
+随后是家族判定和证据列，以及与 Kaptive best-match 判定一致的 typeable/untypeable
+置信度。
 
 ### 霍乱弧菌 O1/O139 与 Ogawa/Inaba（基因簇库）
 

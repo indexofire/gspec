@@ -494,16 +494,34 @@ class TestCompose:
         assert call.phenotype == "mixed:K13"
         assert call.confidence == "low"
 
+    def test_winner_locus_source_renders_molecular_serotype(self) -> None:
+        """Given compose_source winner_locus, When composed from two
+        cluster_match calls, Then placeholders render the winning locus ids
+        (and '-' where a sibling has no winning locus)."""
+        call = compose_call(
+            "{o_group}:{k_group}",
+            {
+                "o_group": _scheme_call("O2", 1.0, "high", winner_locus="OL2a.1"),
+                "k_group": _scheme_call("K24", 0.75, "high", winner_locus=None),
+            },
+            source="winner_locus",
+        )
+        assert call.phenotype == "OL2a.1:-"
+        assert call.confidence == "high"
+        assert call.score == 0.75
+
 
 def _scheme_call(
     phenotype: str | None,
     score: float,
     confidence: Literal["high", "medium", "ambiguous", "low"],
     variants: tuple[str, ...] = (),
+    winner_locus: str | None = None,
 ) -> SchemeCall:
     return SchemeCall(
         phenotype=phenotype,
         score=score,
         confidence=confidence,
         ambiguous=tuple(PhenotypeScore(phenotype=name, score=1.0) for name in variants),
+        winner_locus=winner_locus,
     )

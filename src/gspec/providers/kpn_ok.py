@@ -3,19 +3,47 @@ download-on-fetch).
 
 Merges the two Kaptive v3 KpSC locus GenBank files — the O locus and the K
 locus — from ``klebgenomics/KpSC_surface_antigen_loci`` into one kind-cluster
-database.
-A single ``gspec screen --db kpn_ok`` reports every covered O/K locus in
-the JSON ``loci`` array (the TSV's ``BEST_LOCUS`` is the overall best-ranked
-locus). The database content is GPL-3.0, so nothing is bundled with gspec
-(MIT). Cite Kaptive when you use results.
+database. At fetch time the provider exposes the Kaptive locus names as
+database ids (the ``O locus``/``K locus`` source-note names), drops
+``Extra genes:`` fragments, and generates the two-scheme ``typing.json``
+(``o_group`` / ``k_group`` plus ``serotype`` / ``molecular_serotype`` compose
+schemes) and a Kaptive-style ``cluster.json`` profile, so one
+``gspec screen --db kpn_ok`` renders ``gspec.cluster/2`` with independent O
+and K calls and evidence. The database content is GPL-3.0, so nothing is
+bundled with gspec (MIT). Cite Kaptive when you use results.
 """
 
+from collections.abc import Sequence
+from pathlib import Path
+
+from gspec.cluster.gbfeatures import LocusSequence
 from gspec.db.info_models import DbGuidance, DbReference
 from gspec.providers.cluster_common import ClusterProvider
+from gspec.providers.kaptive_merged import (
+    KaptiveFamily,
+    build_kaptive_typing,
+    rename_loci_to_labels,
+    write_kaptive_profile,
+)
+from gspec.typing.models import TypingDocument
 
 NAME = "kpn_ok"
 
 _REPO = "klebgenomics/KpSC_surface_antigen_loci"
+
+_FAMILIES = (
+    KaptiveFamily("o_group", "OL", "OUT"),
+    KaptiveFamily("k_group", "KL", "KUT"),
+)
+
+
+def _build_typing(loci: Sequence[LocusSequence]) -> TypingDocument:
+    return build_kaptive_typing(loci, _FAMILIES)
+
+
+def _finalize(_workdir: Path, build_dir: Path) -> None:
+    write_kaptive_profile(build_dir)
+
 
 PROVIDER = ClusterProvider(
     name=NAME,
@@ -29,6 +57,9 @@ PROVIDER = ClusterProvider(
         "KpSC_surface_antigen_loci/main/"
         "Klebsiella_pneumoniae_Species_Complex_K.gbk",
     ),
+    transform_loci=rename_loci_to_labels,
+    typing_builder=_build_typing,
+    finalize=_finalize,
     license="GPL-3.0 (database content)",
     note=(
         f"{_REPO} Klebsiella_pneumoniae_Species_Complex_O.gbk +"
@@ -54,15 +85,20 @@ PROVIDER = ClusterProvider(
             ),
         ),
         caveats=(
-            "One screen covers both locus sets: the JSON `loci` array lists every covered"
-            " O/K locus, while the TSV `BEST_LOCUS` reports only the overall best-ranked"
-            " locus (use --format json when both O and K calls are needed).",
+            "One screen covers both locus sets: the fetched database carries generated"
+            " O and K typing schemes and renders gspec.cluster/2 with leading"
+            " `serotype` (phenotype pair) and `molecular_serotype` (winning locus pair)"
+            " compose columns, independent `o_group` / `k_group` calls and evidence,"
+            " and Typeable/Untypeable confidence (Kaptive's `Best match type` /"
+            " `Best match locus` semantics).",
+            "Locus ids are the Kaptive locus names from the source O/K locus notes;"
+            " upstream `Extra genes:` records are gene fragments and are not treated"
+            " as candidate loci.",
             "Upstream GenBank files carry duplicate gene names within single loci"
             " (paralogous wzy/wza/wzb/wzc, repeated manC/gnd, generic"
             " 'hypothetical'); gspec auto-deduplicates them with an @start suffix"
             " (e.g. wzy@1234) at build time — the original names remain searchable"
-            " as prefixes. The O file also reuses accession LT174602 for two different"
-            " loci; the second builds as LT174602_2.",
+            " as prefixes.",
             "K locus types describe the capsule locus, and Kaptive deliberately merges"
             " some serotypes that share locus content; O locus types (lipopolysaccharide)"
             " are independent of K types — a complete serotype needs both.",

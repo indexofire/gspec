@@ -3,7 +3,10 @@
 One GenBank record = one locus: the ``LOCUS`` name is the locus id, ``CDS``
 features become genes (coordinates 1-based inclusive, strand from
 ``complement(...)``), and the ``ORIGIN`` block becomes the locus sequence
-(uppercased — the seqconvert contract). Two real-world styles are supported:
+(uppercased — the seqconvert contract). Kaptive ``Extra genes:`` records are
+gene fragments, not loci (Kaptive stores them in ``extra_genes``), so they
+are parsed for validity and then omitted from the locus list. Two real-world
+styles are supported:
 
 - Bakta/modern (the rightsholder's VP databases): the source feature carries
   at most a ``K locus`` note; the label falls back to that note's value (the
@@ -178,6 +181,11 @@ class _Record:
             merged = merged[:-1]
         self.quals[last_key][-1] = merged
 
+    def is_extra_genes(self) -> bool:
+        """Kaptive marks gene fragments with a source note starting
+        ``Extra genes``; they are extra genes, never candidate loci."""
+        return any(note.startswith("Extra genes") for note in self.notes)
+
     def _note_back(self, marker: str) -> str:
         """First source-note value whose key contains the marker, else the
         locus id (the Bakta fallback)."""
@@ -255,9 +263,17 @@ class _Record:
         )
 
 
+def _finish_record(record: _Record, path: Path) -> LocusSequence | None:
+    """Validate a closed record and return its locus, or None for a Kaptive
+    ``Extra genes`` fragment (validated, then not a candidate locus)."""
+    parsed = record.features(path)
+    return None if record.is_extra_genes() else parsed
+
+
 def parse_genbank_features(path: Path) -> list[LocusSequence]:
     """Parse a (plain/.gz/.bz2) GenBank file into one LocusSequence per
-    record; every documented malformation raises a typed InputError."""
+    locus record; Kaptive ``Extra genes`` records are validated then
+    omitted. Every documented malformation raises a typed InputError."""
     loci: list[LocusSequence] = []
     record: _Record | None = None
     in_origin = False
@@ -283,7 +299,9 @@ def parse_genbank_features(path: Path) -> list[LocusSequence]:
                     if payload:
                         record.sequence.append(payload)
                     if terminated:
-                        loci.append(record.features(path))
+                        parsed = _finish_record(record, path)
+                        if parsed is not None:
+                            loci.append(parsed)
                         record, in_origin = None, False
                     continue
                 if line.startswith("ORIGIN"):
@@ -294,7 +312,9 @@ def parse_genbank_features(path: Path) -> list[LocusSequence]:
                 if line.startswith("//"):
                     if record is not None:
                         record.close_feature()
-                        loci.append(record.features(path))
+                        parsed = _finish_record(record, path)
+                        if parsed is not None:
+                            loci.append(parsed)
                         record = None
                     continue
                 if line.startswith("LOCUS") and line[5:6] in (" ", "\t"):

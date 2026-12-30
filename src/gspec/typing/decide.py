@@ -23,6 +23,8 @@ Decision pipeline, in order:
    ambiguous-by-margin; declaration order decides (either side of the tie).
 """
 
+from typing import Literal
+
 from gspec.cluster.core import GeneCall
 from gspec.typing.models import TypingScheme, template_placeholders
 from gspec.typing.results import (
@@ -102,11 +104,18 @@ def decide_typing(
     )
 
 
-def compose_call(template: str, calls: dict[str, SchemeCall]) -> SchemeCall:
-    """Render a compose scheme from its sibling schemes' calls (pure):
-    every ``{name}`` placeholder substitutes that scheme's called
+def compose_call(
+    template: str,
+    calls: dict[str, SchemeCall],
+    *,
+    source: Literal["phenotype", "winner_locus"] = "phenotype",
+) -> SchemeCall:
+    """Render a compose scheme from its sibling schemes' calls (pure).
+
+    Every ``{name}`` placeholder substitutes that scheme's called
     phenotype — fallback strings flow through (a low-confidence ingredient
-    makes the composed call low too) — while the FIRST ambiguous
+    makes the composed call low too) — or, with ``source="winner_locus"``,
+    its winning locus id (``-`` when no locus won). The FIRST ambiguous
     ingredient (template order) yields a null phenotype carrying that
     ingredient's ambiguous variants and a note naming it. Score is the
     minimum ingredient score; one component per ingredient."""
@@ -127,7 +136,10 @@ def compose_call(template: str, calls: dict[str, SchemeCall]) -> SchemeCall:
                 ambiguous=ingredient.ambiguous,
                 notes=(f"ingredient scheme {name!r} is ambiguous",),
             )
-        values[name] = ingredient.phenotype
+        if source == "winner_locus":
+            values[name] = ingredient.winner_locus or "-"
+        else:
+            values[name] = ingredient.phenotype
     confidence = "low" if any(calls[name].confidence == "low" for name in names) else "high"
     return SchemeCall(
         phenotype=template.format_map(values),

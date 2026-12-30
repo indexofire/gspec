@@ -234,6 +234,15 @@ def score_cluster_match(
                 *components,
                 _component("key_kmers", rule.key_kmers.weight * kmer_fraction),
             )
+        if rule.alignment is not None:
+            matched_bp = locus.length_bp * coverage * identity
+            components = (
+                *components,
+                _component(
+                    "alignment",
+                    rule.alignment.weight * (matched_bp / rule.alignment.scale_bp) * key_fraction,
+                ),
+            )
         total = sum(component.score for component in components)
         if winner is None or total > winner[0]:
             winner = (total, components, locus_evidence(locus))
@@ -303,6 +312,13 @@ def _malformed_metric(kind: str, name: str, metric: str) -> DatabaseError:
     )
 
 
+def locus_in_scope(locus: LocusCall, prefix: str) -> bool:
+    """Whether a scheme's ``locus_prefix`` selects this locus: the prefix
+    matches either the locus id (the historical O/K convention) or its
+    source-note label (Kaptive panels whose record ids are accessions)."""
+    return locus.locus.startswith(prefix) or locus.label.startswith(prefix)
+
+
 def gene_calls(report: ClusterReport) -> dict[str, GeneCall]:
     """One call per gene id across all loci (the first locus wins — the
     fold score_rules scores against)."""
@@ -321,8 +337,17 @@ def score_rules(
     """Every rule of one scheme scored against one report (the shared
     dispatch behind evaluate_typing; the calibration harness consumes it to
     read the score of ANY phenotype's rule, not just the winner). ``genes``
-    may be a precomputed gene index from :func:`gene_calls`."""
-    if genes is None:
+    may be a precomputed gene index from :func:`gene_calls`. A scheme with
+    ``locus_prefix`` scores only loci in that family — the merged O+K
+    panels' family isolation."""
+    scoped_report = report
+    if scheme.locus_prefix is not None:
+        prefix = scheme.locus_prefix
+        scoped_report = report.model_copy(
+            update={"loci": tuple(locus for locus in report.loci if locus_in_scope(locus, prefix))}
+        )
+        genes = gene_calls(scoped_report)
+    elif genes is None:
         genes = gene_calls(report)
     locus_calls: tuple[dict[str, GeneCall], ...] | None = None
     scored: list[ScoredRule] = []
@@ -339,15 +364,15 @@ def score_rules(
             case ClusterMatchRule():
                 if locus_calls is None:
                     locus_calls = tuple(
-                        {call.gene_id: call for call in locus.genes} for locus in report.loci
+                        {call.gene_id: call for call in locus.genes} for locus in scoped_report.loci
                     )
                 score, components, winner = score_cluster_match(
-                    rule, report, locus_calls=locus_calls
+                    rule, scoped_report, locus_calls=locus_calls
                 )
             case BestHitRule():
                 score, components, rank = score_best_hit(rule, genes)
             case LearnedLinearRule():
-                score, components = score_learned_linear(rule, report, genes)
+                score, components = score_learned_linear(rule, scoped_report, genes)
         scored.append(
             ScoredRule(
                 rule.phenotype,

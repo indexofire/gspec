@@ -15,7 +15,7 @@ first, then ``validate_references`` gates drift against the downloaded
 content BEFORE any artifact is written.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -23,6 +23,7 @@ from typing import Literal
 
 from gspec.cluster.build import (
     build_cluster_database,
+    deduplicate_locus_genes,
     parse_cluster_input,
     resolve_gene_ids,
     validate_cluster_kmer_sidecar,
@@ -31,6 +32,7 @@ from gspec.cluster.gbfeatures import FeaturesDocument, LocusSequence
 from gspec.db.info_models import DbGuidance
 from gspec.db.txn import staged_database
 from gspec.errors import DatabaseError
+from gspec.jsonio import write_json
 from gspec.paths import manifest_path
 from gspec.proctools import note
 from gspec.providers.common import (
@@ -42,6 +44,7 @@ from gspec.providers.common import (
 )
 from gspec.records import Manifest
 from gspec.typing.models import (
+    TypingDocument,
     read_typing_document,
     typing_schema_of,
     uses_cluster_v2,
@@ -74,6 +77,17 @@ class ClusterProvider:
     dbtype: Dbtype = "nucl"
     kind: Literal["cluster"] = "cluster"
     typing: Path | None = None
+    # Optional parsed-locus transform: (loci) -> loci, applied after every
+    # downloaded source is parsed and before gene-id resolution/typing/build.
+    # Used by Kaptive providers that expose the source-note locus names as
+    # database ids (the provenance accessions differ from the K/O names).
+    transform_loci: Callable[[list[LocusSequence]], list[LocusSequence]] | None = None
+    # Optional fetch-time typing generator: (loci) -> TypingDocument. The
+    # document is built from the final (deduplicated, gene-id-resolved)
+    # loci, validated, written as typing.json and recorded in the manifest
+    # exactly like a committed provider typing asset. Mutually exclusive
+    # with ``typing``.
+    typing_builder: Callable[[Sequence[LocusSequence]], TypingDocument] | None = None
     # Literature references + interpretation caveats for `gspec db info`
     # (usage is synthesized from the kind).
     guidance: DbGuidance = field(default_factory=DbGuidance)
@@ -132,10 +146,30 @@ def fetch_cluster_provider(
                 gff3_path = provider.preprocess(workdir)
                 note(quiet, f"preprocessed -> {gff3_path.name}")
             loci = _merged_loci(provider, workdir)
+            if provider.transform_loci is not None:
+                loci = provider.transform_loci(loci)
             note(quiet, f"parsed {len(loci)} loci from {provider.name}")
             typing_schema = ""
             typing_document = None
-            if provider.typing is not None:
+            typing_source = provider.typing
+            if provider.typing_builder is not None:
+                if provider.typing is not None:
+                    raise DatabaseError(
+                        f"provider {provider.name} declares both typing and typing_builder",
+                        code="PROVIDER_INVALID",
+                        context={"db": provider.name},
+                    )
+                loci = deduplicate_locus_genes(loci)
+                loci = resolve_gene_ids(loci)
+                typing_document = provider.typing_builder(loci)
+                validate_references(
+                    typing_document,
+                    FeaturesDocument(loci=tuple(item.features for item in loci)),
+                )
+                typing_source = workdir / "typing.json"
+                write_json(typing_document, typing_source)
+                typing_schema = typing_document.schema_name
+            elif provider.typing is not None:
                 typing_document = read_typing_document(provider.typing)
                 if uses_cluster_v2(typing_document):
                     loci = resolve_gene_ids(loci)
@@ -154,7 +188,7 @@ def fetch_cluster_provider(
                 build_dir,
                 name=provider.name,
                 loci=loci,
-                typing=provider.typing,
+                typing=typing_source,
                 source_urls=provider.source_urls,
                 fetched_at=fetched_at,
                 typing_schema=typing_schema,

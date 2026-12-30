@@ -151,6 +151,18 @@ class KeyGenesComponent(BaseModel, frozen=True):
         return self
 
 
+class AlignmentComponent(BaseModel, frozen=True):
+    """``alignment`` — Kaptive-style alignment-strength component: matched
+    reference bases (reference length * coverage * identity) weighted by the
+    key-gene fraction, normalized by ``scale_bp``. Combined with zero-weight
+    coverage/identity floors it ranks loci by alignment strength (longer
+    loci win, as Kaptive's AS ranking does) while keeping scores on a fixed
+    per-panel scale."""
+
+    weight: float
+    scale_bp: float = Field(gt=0.0)
+
+
 class KeyKmersComponent(BaseModel, frozen=True):
     """``key_kmers`` — the k-mer granularity analogue of ``key_genes``:
     the fraction of a declared k-mer set (``gspec.kmerdb/1``) present in
@@ -172,6 +184,7 @@ class ClusterMatchRule(BaseModel, frozen=True):
     identity: IdentityComponent
     key_genes: KeyGenesComponent
     key_kmers: KeyKmersComponent | None = None
+    alignment: AlignmentComponent | None = None
     notes: list[str] = Field(default_factory=list)
 
 

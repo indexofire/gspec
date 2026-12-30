@@ -13,6 +13,26 @@
   available for compatibility, while the redundant per-locus providers (`ab_o`/`ab_k`,
   `kpsc_o`/`kpsc_k`, `kosc_o`/`kosc_k`) are removed in favor of the merged databases.
   GPL-3.0 content is still downloaded on fetch, never bundled.
+- **Typed merged Kaptive O+K panels (`kpn_ok`, `kox_ok`, `aba_ok`).** Each merged
+  provider now generates a two-scheme `gspec.typing/2` document plus a Kaptive-style
+  `cluster.json` profile at fetch time from the downloaded GenBank files (`o_group` /
+  `k_group` for `kpn_ok`/`kox_ok`, `oc_group` / `k_group` for `aba_ok`). Schemes are
+  scoped by the new optional `locus_prefix` field (`OL`/`OC`/`KL`), use one
+  `cluster_match` rule per Kaptive type (same-type sibling loci share one rule via
+  alternative key-gene groups; loci with literal `unknown` source types call the family
+  `OUT`/`KUT` fallback with `locus_status: unknown_locus` and keep their locus name in
+  `molecular_serotype`), and rank candidates with the new `alignment` component (matched reference bases × key-gene
+  fraction, normalized to the family's longest locus) under 50/90 coverage/identity floors.
+  Profiles set `min_gene_cov: 50`, `min_gene_id: 85`, `primary_secondary` coverage,
+  fallback evidence, 50/90 typeable thresholds, and the new `secondary_alignments: 1000` /
+  `secondary_ratio: 0.5` minimap2 tuning. Two compose schemes lead the output like
+  `vpa_ok`: `serotype` (predicted phenotype pair, e.g. `O2α:K24`) and
+  `molecular_serotype` (winning locus pair, e.g. `OL2α.1:KL24`, via the new
+  `compose_source: "winner_locus"` scheme field), followed by the family call and evidence
+  columns. Locus ids use the Kaptive source-note locus names, and GenBank records marked
+  `Extra genes:` are no longer treated as candidate loci. `gspec screen` against any of
+  the three renders `gspec.cluster/2` with independent family calls, evidence, and
+  `typeable`/`untypeable` confidence; `ecoli_kps` stays untyped.
 - **Typing scheme selection.** `gspec typing --scheme NAME` (`-s NAME`, repeatable) renders
   only the named schemes from a multi-scheme database (for example `eco_dec`:
   `gspec typing result.tsv --scheme risk_monitoring`). Every scheme is still evaluated
@@ -57,6 +77,16 @@
   `db outdated`/`db search` now ignore hidden transaction siblings and backup-looking
   directory names (`sen_sero.bak-20261202`, `foo.backup`). `gspec db list` and
   `db outdated` report only canonical database directories.
+- **Fallback downloads for `megares`, `bacmet2`, and `victors`.** Each provider keeps its
+  default upstream URL as the primary source and only switches to a GitHub repository
+  fallback when the primary download fails (`DOWNLOAD_FAILED`); the manifest records the
+  URLs actually used. MEGARes falls back from the stalled megab.org zip to the official
+  MEG Lab GitHub raw `megares_drugs_database_v3.00.fasta` (same v3.00 drugs subset);
+  BacMet2 falls back from the HTTP-403 `bacmet.biomedicine.gu.se` host to the 753-record
+  2018 v2 snapshot mirrored at `ZhihaoXie/BacMet`; VICTORS falls back from the offline
+  phidias.us nucleotide endpoints to upstream abricate's protein snapshot
+  `tseemann/abricate/db/victors/sequences` (4,063 records, `dbtype prot`, blastx, CC BY
+  4.0). All three `gspec db fetch` commands download and build successfully.
 - **`spy_emm` fetch failed typing validation on upstream sequence aliases.** The CDC
   `emm.fna` now lists several old/new allele names (for example `EMM3.50` and
   `EMM248.0`) with byte-identical sequences, and the generic provider pipeline dropped

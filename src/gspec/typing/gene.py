@@ -139,7 +139,7 @@ def evaluate_gene_calls(
         scheme.name: (
             evaluated[scheme.name]
             if scheme.compose is None
-            else compose_call(scheme.compose, evaluated)
+            else compose_call(scheme.compose, evaluated, source=scheme.compose_source)
         )
         for scheme in document.schemes
     }

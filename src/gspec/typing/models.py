@@ -74,8 +74,13 @@ class TypingScheme(BaseModel, frozen=True):
     ``unique_group`` + ``mixed_phenotype`` (when more than one gene of a
     group is present the scheme outputs ``mixed_phenotype`` with the pair
     in ``ambiguous`` and a mixed-infection note; both fields must be set
-    together), and ``compose`` (``"{o_group}:{k_group}"`` — a rule-less
-    scheme rendered from sibling schemes' calls after they evaluate).
+    together), ``locus_prefix`` (cluster schemes: restrict locus scoring
+    and fallback evidence to loci whose id or label starts with this
+    prefix, so merged O+K panels score their families independently),
+    ``compose`` (``"{o_group}:{k_group}"`` — a rule-less scheme rendered
+    from sibling schemes' calls after they evaluate), and ``compose_source``
+    (render each placeholder from the sibling's called phenotype, the
+    default, or from its winning locus id for molecular-serotype columns).
     """
 
     name: str = Field(pattern=_SCHEME_NAME_PATTERN)
@@ -83,10 +88,12 @@ class TypingScheme(BaseModel, frozen=True):
     cutoff: float = Field(ge=0.0, le=1.0)
     ambiguity_margin: float = Field(ge=0.0)
     fallback: str
+    locus_prefix: str | None = Field(default=None, min_length=1)
     control_gene: str | None = None
     unique_group: dict[str, list[str]] = Field(default_factory=dict)
     mixed_phenotype: str | None = None
     compose: str | None = None
+    compose_source: Literal["phenotype", "winner_locus"] = "phenotype"
 
     @model_validator(mode="after")
     def _rules_xor_compose(self) -> "TypingScheme":
@@ -99,6 +106,8 @@ class TypingScheme(BaseModel, frozen=True):
                 )
         elif not self.rules:
             raise ValueError(f"scheme {self.name!r}: declare rules or compose")
+        if self.compose is None and self.compose_source != "phenotype":
+            raise ValueError(f"scheme {self.name!r}: compose_source requires compose")
         if bool(self.unique_group) != (self.mixed_phenotype is not None):
             raise ValueError(
                 f"scheme {self.name!r}: unique_group and mixed_phenotype must be set together"
