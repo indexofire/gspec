@@ -33,6 +33,12 @@
   `Extra genes:` are no longer treated as candidate loci. `gspec screen` against any of
   the three renders `gspec.cluster/2` with independent family calls, evidence, and
   `typeable`/`untypeable` confidence; `ecoli_kps` stays untyped.
+- **Dedicated `cje_penner` protocol guide.** Added a bilingual tutorial page
+  (`docs/cje_penner.md` / `docs/cje_penner.zh.md`, linked from the composite and
+  database guides) explaining why *C. jejuni* molecular Penner typing is designed as a
+  composite (full CPS locus base, Poly 2015 amplicon sensitivity fallback, PCR bracket
+  refinement), the meaning of each stage and `TIER`/`STAGE`, the nine PCR bracket rules,
+  database contents/provenance, output interpretation, usage and limitations.
 - **Typing scheme selection.** `gspec typing --scheme NAME` (`-s NAME`, repeatable) renders
   only the named schemes from a multi-scheme database (for example `eco_dec`:
   `gspec typing result.tsv --scheme risk_monitoring`). Every scheme is still evaluated

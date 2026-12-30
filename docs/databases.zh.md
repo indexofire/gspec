@@ -406,7 +406,9 @@ manifest 一旦存在，重跑都是无操作。`db list` 在物化前显示 `bu
 为该引物组标明的 GenBank 收录中提取（`acc` 字段带收录号与切片坐标）。47 个 Penner
 血清型折叠为 35 个荚膜型，因此面板针对的是"型/复合型"，而不是单个血清型。
 `cje_penner` 把两个面板组合起来：全位点判定为基础，扩增子面板作为 assembly 的
-fallback（`TIER=AMP`），Poly 2015 引物再给复合型加括号；仅支持 assembly。
+fallback（`TIER=AMP`），Poly 2015 引物再给复合型加括号；仅支持 assembly。完整
+stage 规则、PCR 括号和输出解读见专门的
+[`cje_penner` 协议教程](./cje_penner.zh.md)。
 
 判定是基因数据库上的两阶段流程（`gspec.typing/2`，方案 `penner_cps`，`lpxA` 作为
 `control_gene`）：

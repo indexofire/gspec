@@ -216,6 +216,10 @@ k-mer 集合、PCR 产物与全基因组 sketch。
 
 ## 实战配方：*C. jejuni* Penner（`cje_penner`） {#cje-penner}
 
+> **专门协议教程：**[空肠弯曲菌 Penner 分型 —— `cje_penner`](./cje_penner.zh.md)
+> 详细说明复合设计的理由、各 stage 的含义与接受规则、Poly 2015 PCR 括号规则表、
+> 结果列解读、使用方法和限制。
+
 wheel 自带一个现成配方的复合数据库 `cje_penner`（`src/gspec/data/dbs/cje_penner/`）：
 `cje_cpsv2` 提供保守的全位点类别，`cje_cps` 是位点不可分型时的回退，Poly 2015 多重
 PCR 引物（CjejuniTyper 第 4 步使用的同一引物表）为成功位点判定加上括号。无需下载：

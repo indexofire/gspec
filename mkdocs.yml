@@ -55,6 +55,7 @@ plugins:
             Custom databases: 自定义数据库
             Typing schemes: 分型方案
             Composite databases (multi-panel fusion): 复合数据库（多面板融合）
+            C. jejuni Penner typing (cje_penner): 空肠弯曲菌 Penner 分型（cje_penner）
             Meningococcal serogroup typing (nme_sero): 脑膜炎奈瑟菌血清群分型（nme_sero）
             Databases: 数据库
             Database catalog: 数据库目录
@@ -98,6 +99,7 @@ nav:
       - Multi-backend architecture: backends.md
       - Typing schemes: typing.md
       - Composite databases (multi-panel fusion): composites.md
+      - C. jejuni Penner typing (cje_penner): cje_penner.md
       - Meningococcal serogroup typing (nme_sero): nme_sero.md
   - Databases:
       - db/index.md

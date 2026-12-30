@@ -237,6 +237,10 @@ Semantics worth knowing:
 
 ## Worked recipe: *C. jejuni* Penner (`cje_penner`) {#cje-penner}
 
+> **Dedicated protocol guide:** [*C. jejuni* Penner typing — `cje_penner`](./cje_penner.md)
+> covers the rationale for the composite design, each stage and its acceptance rule, the
+> Poly 2015 PCR bracket table, result-column interpretation, usage and limitations.
+
 The wheel ships a ready-made recipe as the bundled composite database
 `cje_penner` (`src/gspec/data/dbs/cje_penner/`): `cje_cpsv2` supplies the
 conservative full-locus category, `cje_cps` is a fallback for assemblies where

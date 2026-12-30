@@ -905,7 +905,9 @@ Poly multiplex PCR; `cje_cpsv2` matches the full capsule loci (31 categories) an
 production panel. Penner typing is the epidemiological tool and the basis of the
 serotype–GBS association studies. `cje_penner` composes the two: the full-locus
 call is the base, the amplicon panel is an assembly fallback (`TIER=AMP`), and
-the Poly 2015 primers bracket the complex types. It is assembly-only.
+the Poly 2015 primers bracket the complex types. It is assembly-only. See the
+dedicated [`cje_penner` protocol guide](./cje_penner.md) for the stage rules,
+PCR brackets and output interpretation.
 
 Reading a call: `cam_vf` genes are **phase-variable or partially carried** — a negative LOS
 gene does not exclude a mimicking LOS made by other alleles, and the panel neither
