@@ -396,6 +396,88 @@ def test_live_batch_write_stops_the_bar_for_stdout(
     assert capsys.readouterr().out == "row\n"
 
 
+def test_pinned_tty_bar_stays_on_bottom_row_without_chunk_redraws(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Given a real terminal-shaped stderr, When a live batch writes data
+    chunks, Then the bar reserves the bottom row with a scroll region and
+    save/restore cursor, chunk writes do not redraw the bar, and the region
+    and cursor are restored on exit."""
+
+    class FakeTTY(io.StringIO):
+        def isatty(self) -> bool:
+            return True
+
+    tty = FakeTTY()
+    sink = Console(file=tty, force_terminal=True, width=60, color_system="standard")
+    monkeypatch.setattr(gspec.progress, "STATUS_CONSOLE", sink)
+    monkeypatch.setattr(gspec.progress, "make_progress", lambda: make_progress())
+    monkeypatch.setattr(gspec.progress.shutil, "get_terminal_size", _fixed_terminal_size)
+    monkeypatch.setenv("TERM", "xterm-256color")
+
+    with screen_progress(["a.fa", "b.fa"], quiet=False) as (bar, task_id):
+        assert task_id is not None
+        started = tty.getvalue()
+        assert "\x1b[?25l" in started and "\x1b[1;19r" in started
+        assert "\x1b[19;1H\n" in started
+        assert "Screening" in started
+        assert tty.getvalue().count("\x1b[20;1H") >= 1
+
+        bar.write("row\n")
+        assert tty.getvalue() == started  # no bar redraw for a data chunk
+        assert capsys.readouterr().out == "row\n"
+
+        with bar.suspend():
+            bar.advance()
+        advanced = tty.getvalue()
+        assert advanced != started
+        frame = focused_frame(advanced)
+        assert "1/2" in frame and "50%" in frame
+        assert "\x1b7\x1b[20;1H\x1b[2K" in advanced
+        bar.notice("note")
+        assert "note" in capsys.readouterr().err
+
+    finished = tty.getvalue()
+    assert finished.count("\x1b[?25l") == 1
+    assert finished.endswith("\x1b7\x1b[20;1H\x1b[2K\x1b8\x1b[r\x1b[?25h")
+
+
+def test_pinned_bar_measures_stderr_fd_size(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Given a real stderr fd, When the pinned bar starts, Then it measures
+    that fd's rows/columns (not stdout's pipe fallback) for its scroll region."""
+
+    class FakeTTY(io.StringIO):
+        def isatty(self) -> bool:
+            return True
+
+        def fileno(self) -> int:
+            return 9
+
+    tty = FakeTTY()
+    sink = Console(file=tty, force_terminal=True, width=100, color_system="standard")
+    monkeypatch.setattr(gspec.progress, "STATUS_CONSOLE", sink)
+    monkeypatch.setattr(gspec.progress, "make_progress", lambda: make_progress())
+    monkeypatch.setenv("TERM", "xterm-256color")
+    measured: list[int] = []
+
+    def fake_terminal_size(fd: int) -> os.terminal_size:
+        measured.append(fd)
+        return os.terminal_size((100, 32))
+
+    monkeypatch.setattr(gspec.progress.os, "get_terminal_size", fake_terminal_size)
+    with screen_progress(["a.fa", "b.fa"], quiet=False) as (bar, task_id):
+        assert task_id is not None
+        bar.advance()
+    assert measured[0] == 9
+    text = tty.getvalue()
+    assert "\x1b[1;31r" in text and "\x1b[32;1H" in text
+
+
+def focused_frame(raw: str) -> str:
+    """The latest pinned status-row frame in a captured terminal stream."""
+    return raw.rsplit("\x1b[20;1H\x1b[2K", 1)[-1].split("\x1b8", 1)[0]
+
+
 def test_terminal_rule_is_tty_only(monkeypatch: pytest.MonkeyPatch) -> None:
     """Given a pipe, When terminal_rule is requested, Then it is empty; on a
     TTY it is one full-width line, so redirected output stays unchanged."""

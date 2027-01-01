@@ -7,8 +7,11 @@ composite configures its own stages) and emits the fused typing result.
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import random
+import time
 from pathlib import Path
 
 import pytest
@@ -282,6 +285,149 @@ def test_screen_composite_honors_nopath(tmp_path: Path, datadir: Path, scheme: s
     )
     assert result.exit_code == 0, result.stderr
     assert result.stdout.splitlines()[1].split("\t")[0] == sample.name
+
+
+def _sample_named(tmp_path: Path, name: str, sequence: str) -> Path:
+    path = tmp_path / name
+    path.write_text(f">ctg1\n{sequence}\n", encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("output_format", ["tsv", "csv"])
+def test_composite_screen_streams_one_chunk_per_file(
+    tmp_path: Path, datadir: Path, scheme: str, output_format: str
+) -> None:
+    """Given a multi-file composite run with emit, When streamed, Then the
+    header chunk leads and every file's fused row arrives as its own chunk in
+    input order, with byte-identical chunk concatenation and buffered text."""
+    from gspec.engines import OutputFormat
+    from gspec.screening.contigs import run_screen
+
+    files = [
+        _sample_named(tmp_path, "a.fna", SEQ_DEMO),
+        _sample_named(tmp_path, "b.fna", SEQ_OTHER),
+        _sample_named(tmp_path, "c.fna", SEQ_DEMO),
+    ]
+    fmt = OutputFormat.tsv if output_format == "tsv" else OutputFormat.csv
+    collected: list[str] = []
+    streamed = run_screen(
+        files,
+        scheme,
+        datadir,
+        80.0,
+        80.0,
+        1,
+        1,
+        None,
+        quiet=True,
+        noheader=False,
+        nopath=False,
+        debug=False,
+        output_format=fmt,
+        emit=collected.append,
+    )
+    buffered = run_screen(
+        files,
+        scheme,
+        datadir,
+        80.0,
+        80.0,
+        1,
+        1,
+        None,
+        quiet=True,
+        noheader=False,
+        nopath=False,
+        debug=False,
+        output_format=fmt,
+    )
+    assert streamed == buffered == "".join(collected)
+    assert len(collected) == len(files) + 1
+    delimiter = "," if output_format == "csv" else "\t"
+    assert next(csv.reader(io.StringIO(collected[0]), delimiter=delimiter))[0] == "FILE"
+    assert [
+        next(csv.reader(io.StringIO(chunk), delimiter=delimiter))[0] for chunk in collected[1:]
+    ] == [str(path) for path in files]
+
+
+def test_composite_json_emit_is_single_document(tmp_path: Path, datadir: Path, scheme: str) -> None:
+    """Given --format json, When streamed, Then emit receives exactly one
+    complete gspec.composite_result/1 document at the end."""
+    from gspec.engines import OutputFormat
+    from gspec.screening.contigs import run_screen
+
+    files = [
+        _sample_named(tmp_path, "a.fna", SEQ_DEMO),
+        _sample_named(tmp_path, "b.fna", SEQ_OTHER),
+    ]
+    collected: list[str] = []
+    streamed = run_screen(
+        files,
+        scheme,
+        datadir,
+        80.0,
+        80.0,
+        1,
+        1,
+        None,
+        quiet=True,
+        noheader=False,
+        nopath=False,
+        debug=False,
+        output_format=OutputFormat.json,
+        emit=collected.append,
+    )
+    assert len(collected) == 1 and collected[0] == streamed
+    document = json.loads(collected[0])
+    assert document["schema"] == "gspec.composite_result/1"
+    assert [entry["phenotype"] for entry in document["files"]] == ["TypeA", "untypeable"]
+
+
+def test_composite_file1_emits_before_slow_file2_completes(
+    tmp_path: Path, datadir: Path, scheme: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given --jobs 2 with file 2 delayed, When streaming a composite, Then
+    file 1's row is emitted while file 2 is still running."""
+    import gspec.composite.runner as runner
+    from gspec.composite.calls import FileCall
+    from gspec.engines import OutputFormat
+    from gspec.screening.contigs import run_screen
+
+    files = [
+        _sample_named(tmp_path, "a.fna", SEQ_DEMO),
+        _sample_named(tmp_path, "b.fna", SEQ_DEMO),
+    ]
+    real = runner.run_planned_file
+    slow_done: dict[str, float] = {}
+
+    def slow(plan: runner.CompositePlan, path: Path) -> FileCall:
+        result = real(plan, path)
+        if path.name == "b.fna":
+            time.sleep(0.4)
+            slow_done["at"] = time.monotonic()
+        return result
+
+    monkeypatch.setattr(runner, "run_planned_file", slow)
+    monkeypatch.setenv("GSPEC_JOBS_WORKERS", "threads")
+    stamps: list[tuple[str, float]] = []
+    run_screen(
+        files,
+        scheme,
+        datadir,
+        80.0,
+        80.0,
+        1,
+        2,
+        None,
+        quiet=True,
+        noheader=False,
+        nopath=False,
+        debug=False,
+        output_format=OutputFormat.tsv,
+        emit=lambda chunk: stamps.append((chunk, time.monotonic())),
+    )
+    first = next((at, chunk) for chunk, at in stamps if chunk.startswith(str(files[0])))
+    assert first[0] < slow_done["at"]
 
 
 def test_composite_rejects_invalid_threads_and_jobs(

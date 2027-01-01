@@ -26,6 +26,37 @@ def evidence_cell(value: Call | str | None) -> str:
     return f"{value.phenotype}({value.score:.4f})"
 
 
+_COMPOSITE_COLUMNS = ("FILE", "PIPELINE", "PHENOTYPE", "TIER", "STAGE", "SCORE", "EVIDENCE")
+
+
+def composite_tsv_preamble(*, noheader: bool = False, as_csv: bool = False) -> str:
+    """The composite table's header chunk, or "" under ``noheader``."""
+    return "" if noheader else delimited_line(_COMPOSITE_COLUMNS, as_csv=as_csv)
+
+
+def composite_tsv_file_chunk(
+    result: FileCall,
+    document: CompositeDocument,
+    *,
+    nopath: bool = False,
+    as_csv: bool = False,
+) -> str:
+    """One file's composite table row, the streaming unit."""
+    evidence = "|".join(f"{name}={evidence_cell(value)}" for name, value in result.evidence)
+    return delimited_line(
+        (
+            PurePath(result.file).name if nopath else result.file,
+            document.name,
+            result.phenotype,
+            result.tier,
+            result.stage,
+            f"{result.score:.4f}",
+            evidence,
+        ),
+        as_csv=as_csv,
+    )
+
+
 def render_composite_tsv(
     results: list[FileCall],
     document: CompositeDocument,
@@ -38,25 +69,10 @@ def render_composite_tsv(
 
     ``as_csv`` renders RFC 4180 CSV rows; the default remains raw TSV.
     """
-    columns = ("FILE", "PIPELINE", "PHENOTYPE", "TIER", "STAGE", "SCORE", "EVIDENCE")
-    lines = [] if noheader else [delimited_line(columns, as_csv=as_csv)]
-    for result in results:
-        evidence = "|".join(f"{name}={evidence_cell(value)}" for name, value in result.evidence)
-        lines.append(
-            delimited_line(
-                (
-                    PurePath(result.file).name if nopath else result.file,
-                    document.name,
-                    result.phenotype,
-                    result.tier,
-                    result.stage,
-                    f"{result.score:.4f}",
-                    evidence,
-                ),
-                as_csv=as_csv,
-            )
-        )
-    return "".join(lines)
+    return composite_tsv_preamble(noheader=noheader, as_csv=as_csv) + "".join(
+        composite_tsv_file_chunk(result, document, nopath=nopath, as_csv=as_csv)
+        for result in results
+    )
 
 
 def evidence_document(
@@ -116,6 +132,8 @@ def render_composite_json(
 
 __all__ = [
     "COMPOSITE_RESULT_SCHEMA",
+    "composite_tsv_file_chunk",
+    "composite_tsv_preamble",
     "evidence_cell",
     "evidence_document",
     "render_composite_json",

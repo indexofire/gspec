@@ -13,8 +13,16 @@ inactive, :func:`screen_progress` yields a no-op shim (task id ``None``)
 so call sites keep one code path and the legacy per-file stderr notes
 print byte-identically; when active the bar REPLACES those notes (its
 M/N + description carry them).
+
+On a real terminal the bar is pinned to the terminal's bottom row with an
+ANSI scroll region: ordinary stdout/stderr writes (including a downstream
+``gspec typing`` in a shell pipeline) scroll above it while the status row
+stays fixed, and result chunks do not stop/restart or redraw the bar. The
+real-terminal path renders frames on progress state changes only (no
+background auto-refresh); non-TTY consoles keep the Rich Live implementation.
 """
 
+import io
 import multiprocessing
 import os
 import shutil
@@ -22,7 +30,7 @@ import sys
 from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import AbstractContextManager, contextmanager, nullcontext
-from typing import Final, Literal, Protocol
+from typing import IO, Final, Literal, Protocol
 
 from rich.console import Console
 from rich.progress import (
@@ -127,6 +135,133 @@ class _LiveBatch:
         finally:
             sys.stdout.flush()
             self._progress.start()
+
+
+def _terminal_size(console: Console) -> os.terminal_size:
+    """The terminal's real size, measured on the stderr console's fd.
+
+    ``shutil.get_terminal_size`` measures stdout (a pipe in
+    ``gspec screen | gspec typing``) and would fall back to 80x24 while stderr
+    is a full-height TTY; querying the console's own descriptor keeps the
+    pinned row at the actual bottom.
+    """
+    try:
+        return os.get_terminal_size(console.file.fileno())
+    except (AttributeError, OSError, ValueError):
+        return shutil.get_terminal_size((80, 24))
+
+
+class _TerminalStatusLine:
+    """Pin one status row at the bottom of the terminal with a scroll region.
+
+    The scrolling region stays above the reserved bottom row, so ordinary
+    writes to stdout/stderr from this process or a downstream pipeline stage
+    scroll above the bar while the bar itself never scrolls or gets redrawn
+    among the result lines. Every bar frame is drawn with DEC save/restore
+    cursor around the absolute bottom-row update; auto-refresh is not used,
+    so frames appear only when progress state changes.
+    """
+
+    def __init__(self, console: Console) -> None:
+        self._console = console
+        self._file: IO[str] = console.file
+        size = _terminal_size(console)
+        self._rows = size.lines
+        self._columns = size.columns
+        self._active = self._rows > 1 and self._columns > 1
+
+    @property
+    def columns(self) -> int:
+        return self._columns
+
+    def _write(self, data: str) -> None:
+        self._file.write(data)
+        self._file.flush()
+
+    def start(self) -> None:
+        if not self._active:
+            return
+        # Reserve the bottom row: set the scroll region above it, then scroll
+        # that region once so the cursor rests on a fresh line just above the
+        # status row without overwriting existing terminal content.
+        self._write(f"\x1b[?25l\x1b[1;{self._rows - 1}r\x1b[{self._rows - 1};1H\n")
+
+    def draw(self, line: str) -> None:
+        if not self._active:
+            return
+        self._write(f"\x1b7\x1b[{self._rows};1H\x1b[2K{line}\x1b8")
+
+    def stop(self) -> None:
+        if not self._active:
+            return
+        self._write(f"\x1b7\x1b[{self._rows};1H\x1b[2K\x1b8\x1b[r\x1b[?25h")
+
+
+def _render_progress_line(progress: Progress, width: int, console: Console) -> str:
+    """Render the current progress state to one ANSI-styled terminal line."""
+    buffer = io.StringIO()
+    raw_color = console.color_system
+    color_system: Literal["standard", "256", "truecolor"] = "standard"
+    if raw_color == "256":
+        color_system = "256"
+    elif raw_color == "truecolor":
+        color_system = "truecolor"
+    render_console = Console(
+        file=buffer,
+        force_terminal=True,
+        width=width,
+        color_system=color_system,
+        no_color=bool(getattr(console, "no_color", False)),
+        legacy_windows=False,
+        highlight=False,
+        markup=False,
+        emoji=False,
+    )
+    render_console.print(progress.get_renderable(), end="")
+    return buffer.getvalue().rstrip("\n")
+
+
+class _PinnedBatch:
+    """Live-batch adapter that pins the bar to the terminal's bottom row."""
+
+    def __init__(
+        self,
+        progress: Progress,
+        task_id: TaskID,
+        prefix: str,
+        status_line: _TerminalStatusLine,
+    ) -> None:
+        self._progress = progress
+        self._task_id = task_id
+        self._prefix = prefix
+        self._status_line = status_line
+
+    def render(self) -> None:
+        line = _render_progress_line(
+            self._progress, self._status_line.columns, self._progress.console
+        )
+        self._status_line.draw(line)
+
+    def describe(self, text: str) -> None:
+        self._progress.update(self._task_id, description=f"{self._prefix} {text}")
+        self.render()
+
+    def advance(self) -> None:
+        self._progress.advance(self._task_id)
+        self.render()
+
+    def write(self, text: str) -> None:
+        # Stdout is data (a pipe or the terminal's scroll region); the pinned
+        # status row is outside that region, so no suspend/redraw is needed.
+        sys.stdout.write(text)
+        sys.stdout.flush()
+
+    def notice(self, text: str) -> None:
+        print(text, file=sys.stderr, flush=True)
+
+    @contextmanager
+    def suspend(self) -> Generator[None, None, None]:
+        yield
 
 
 _IDLE: Final = IdleBatch()
@@ -296,6 +431,21 @@ def screen_progress(
     """
     progress = None if quiet or len(items) <= 1 else make_progress()
     if progress is not None and progress.console.is_terminal:
+        try:
+            real_tty = bool(progress.console.file.isatty())
+        except (AttributeError, OSError, ValueError):
+            real_tty = False
+        if real_tty and not progress.console.is_dumb_terminal:
+            task_id = progress.add_task(description, total=len(items))
+            status_line = _TerminalStatusLine(progress.console)
+            batch = _PinnedBatch(progress, task_id, description, status_line)
+            status_line.start()
+            try:
+                batch.render()
+                yield batch, task_id
+            finally:
+                status_line.stop()
+            return
         with progress:
             task_id = progress.add_task(description, total=len(items))
             yield _LiveBatch(progress, task_id, description), task_id

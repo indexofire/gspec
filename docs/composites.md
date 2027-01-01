@@ -46,6 +46,12 @@ GCF_000163975.1.fna   cje_penner   HS37       B     locus_b   0.7042  marker=-|l
 `evidence` map (`phenotype`, `score`, `confidence`, `scheme`), so downstream consumers can
 audit or re-fuse without re-aligning.
 
+`--format tsv` (the default) and `--format csv` stream one fused row per input as soon as
+that genome finishes all its stages — the header prints once, rows arrive in input order, and
+`--output FILE` persists the streamed rows. `--format json` stays one document written at the
+end. With `--jobs N` independent genomes run in parallel workers; every genome still goes
+through all stages, so the final rows are byte-identical to a sequential run.
+
 ## Stage fields
 
 | Field | Meaning |

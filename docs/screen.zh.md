@@ -267,12 +267,14 @@ rich 进度条 —— 转轮、当前文件基名、进度条、M/N 计数、百
 期间取代逐文件的 `Processing:`/`Found N genes` 提示（`--jobs × --threads` 超订用提示
 仍然打印）。stderr 被管道或重定向、以及 `--quiet` 时，保持与今天逐字节相同的纯文本
 提示 —— 日志里的进度条只是噪音。进度条完全生存在 stderr 一侧：开与关的 stdout 字节
-完全一致。每次写 stdout 数据块前会暂停进度条，因此数据行从干净的新行开始，进度条在
-其下方重绘，而不是与数据混在同一行。当 **stdout** 是交互式终端时，TSV 流还会用整行
-`─` 作为视觉分隔：表头正下方一条、样本块之间各一条、最后一个样本结束后一条
-（`--noheader` 只抑制表头下方那条）。CSV、JSON、Markdown、管道输出以及
-`--output FILE` 永远不会包含分隔线，机器可读字节保持不变。位置参数 FASTQ 通配符批量
-（[./reads.zh.md](./reads.zh.md)）与 `gspec db fetch -d all` 使用同一条进度条。
+完全一致。在真实终端上它用 ANSI 滚动区域固定在终端最底行：本进程或 shell 管道下游
+`gspec typing` 输出的结果行都在其上方滚动，而进度条保持不动；写 stdout 数据块不会重绘
+或重启进度条。进度条只在进度状态变化时原地刷新一帧（没有后台转轮定时刷新）。当
+**stdout** 是交互式终端时，TSV 流还会用整行 `─` 作为视觉分隔：表头正下方一条、样本块
+之间各一条、最后一个样本结束后一条（`--noheader` 只抑制表头下方那条）。CSV、JSON、
+Markdown、管道输出以及 `--output FILE` 永远不会包含分隔线，机器可读字节保持不变。位置
+参数 FASTQ 通配符批量（[./reads.zh.md](./reads.zh.md)）与 `gspec db fetch -d all` 使用
+同一条进度条。
 
 ### typed 基因数据库：判定是第二条命令
 
@@ -325,7 +327,9 @@ $ gspec screen -d eco_dec *.fna --quiet | gspec summary
   才流出（线程池按输入顺序产出），因此 stdout 字节与串行运行完全一致。位置参数
   FASTQ 通配符路径（`screen -d db *.fastq.gz`，见 [./reads.md](./reads.md)）按样本遵
   循同一契约：`--jobs` 并行各样本，md 先流出静态 frontmatter、每完成一个样本即流
-  出其 `## <样本>` 小节，批量中途失败时 `--output` 保留已流出的前缀。
+  出其 `## <样本>` 小节，批量中途失败时 `--output` 保留已流出的前缀。复合数据库
+  （`--db <composite>`）遵循表格契约：每个输入在其全部阶段完成后立即流出融合行，
+  `--jobs` 并行各基因组；复合数据库不支持 `--format md`。
 - **管道 TSV/CSV 的逐文件边界。** 非 compat 的多文件运行中，每个已完成的非空文件分
   块之后会跟一行注释 `# gspec: file-end`（单文件运行、`--compat abricate` 以及
   FILE 标签冲突的运行从不写它）。表格消费方会跳过 `#` 开头的行，而这个边界让

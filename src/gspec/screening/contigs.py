@@ -165,55 +165,6 @@ def _resolve_inputs(files: list[Path] | None, fofn: Path | None) -> list[Path]:
     return inputs
 
 
-def run_composite_screen(
-    inputs: list[Path],
-    document_path: Path,
-    *,
-    datadir: Path | None,
-    threads: int,
-    jobs: int,
-    quiet: bool,
-    noheader: bool,
-    output_format: OutputFormat,
-    emit: Emit | None,
-    stdout_emit: bool,
-    nopath: bool = False,
-) -> str:
-    """Run a composite database and render its fused typing result.
-
-    A composite carries ``composite.json`` instead of a panel: `screen` runs its
-    stages (panels, k-mer sets, in-silico PCR) and renders the fused call — the
-    TSV table or ``gspec.composite_result/1`` JSON.
-    """
-    from gspec.composite.models import read_composite
-    from gspec.composite.render import render_composite_json, render_composite_tsv
-    from gspec.composite.run import run_composite
-
-    if output_format is OutputFormat.md:
-        usage_fail("--format md is not available for an analysis scheme (use tsv or json)")
-    if jobs < 1:
-        usage_fail(f"--jobs must be >= 1: got {jobs}")
-    if threads < 1:
-        usage_fail(f"--threads must be >= 1: got {threads}")
-    document = read_composite(document_path)
-    results = run_composite(
-        inputs, document, datadir=datadir, threads=threads, jobs=jobs, quiet=quiet
-    )
-    if output_format is OutputFormat.json:
-        text = render_composite_json(results, document)
-    else:
-        text = render_composite_tsv(
-            results,
-            document,
-            noheader=noheader,
-            nopath=nopath,
-            as_csv=output_format is OutputFormat.csv,
-        )
-    if emit is not None:
-        emit(text)
-    return "" if emit is not None and not stdout_emit else text
-
-
 def find_database(datadir: Path, name: str, *, quiet: bool = False) -> db.Database:
     """Look up a database by name under the datadir; unknown names list what
     exists.
@@ -408,6 +359,8 @@ def run_screen(
             blast_task=blast_task,
             blast_word_size=blast_word_size,
         )
+        from gspec.composite.screen import run_composite_screen
+
         return run_composite_screen(
             inputs,
             database.document_path or (database.path / DOCUMENT_FILENAME),

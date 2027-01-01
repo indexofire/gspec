@@ -111,7 +111,8 @@ $ gspec screen -d eco_dec *.gz
 条 —— 转轮、当前样本名、进度条、M/N 计数、百分比、已用时间 —— 并在其运行期间取代
 逐样本的 `Screening sample …`/`Detected N present genes` 提示。stderr 被管道或重定向、
 以及 `--quiet` 时，保持与今天逐字节相同的纯文本提示。进度条绝不触碰 stdout：开与关的
-流式字节完全一致，惰性的 `#SAMPLE` 表头依然最先发出。contig 路径
+流式字节完全一致，惰性的 `#SAMPLE` 表头依然最先发出。在真实终端上进度条用 ANSI 滚动
+区域固定在底行（结果行在上方滚动；写数据块不会重绘进度条）。contig 路径
 （[./screen.zh.md](./screen.zh.md)）与 `gspec db fetch -d all` 使用同一条进度条。
 
 单样本的 `--r1`/`--r2` 路径在两点上不同：不接受 `--jobs`，其 Markdown

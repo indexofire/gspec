@@ -223,14 +223,17 @@ progress bar on **stderr** — spinner, the current file's basename, bar, M/N co
 elapsed time — replacing the per-file `Processing:`/`Found N genes` notes while it runs (the
 `--jobs × --threads` oversubscription note still prints). Piped or redirected stderr and
 `--quiet` keep the plain notes byte-identically — progress bars in logs are noise. The bar
-lives entirely on stderr: stdout bytes are identical with it on or off. Before each
-stdout chunk the bar is suspended, so rows start on a clean line and the bar redraws below
-them instead of mixing with the data. On an interactive **stdout**, a TSV stream also uses
-full-width `─` rules as visual separators: one directly below the header, one between sample
-blocks, and one after the last sample (`--noheader` suppresses the header rule only). CSV,
-JSON, Markdown, piped output, and `--output FILE` never contain a rule: machine-readable
-bytes stay unchanged. The positional-FASTQ wildcard batch
-([./reads.md](./reads.md)) and `gspec db fetch -d all` carry the same bar.
+lives entirely on stderr: stdout bytes are identical with it on or off. On a real terminal
+it is pinned to the terminal's bottom row with an ANSI scroll region: result rows from this
+process or a downstream `gspec typing` in a shell pipeline scroll above it while the bar
+stays fixed, and writing a data chunk does not redraw or restart the bar. Frames update in
+place only when progress state changes (there is no background spinner refresh). On an
+interactive **stdout**, a TSV stream also uses full-width `─` rules as visual separators: one
+directly below the header, one between sample blocks, and one after the last sample
+(`--noheader` suppresses the header rule only). CSV, JSON, Markdown, piped output, and
+`--output FILE` never contain a rule: machine-readable bytes stay unchanged. The
+positional-FASTQ wildcard batch ([./reads.md](./reads.md)) and `gspec db fetch -d all` carry
+the same bar.
 
 ### Typed gene databases: designation is a second command
 
@@ -287,7 +290,10 @@ Long batch runs give feedback as they go, and the report can go to a file:
   the sequential run. The positional-FASTQ wildcard path (`screen -d db *.fastq.gz`,
   [./reads.md](./reads.md)) has the same contract sample-wise: `--jobs` parallelizes
   samples, md streams the static frontmatter plus one `## <sample>` section per completed
-  sample, and `--output` persists the streamed prefix on a mid-batch failure.
+  sample, and `--output` persists the streamed prefix on a mid-batch failure. Composite
+  databases (`--db <composite>`) follow the table contract: each input's fused row streams
+  after all its stages finish, with `--jobs` parallelizing genomes; `--format md` is not
+  available for composites.
 - **Per-file boundary in piped TSV/CSV.** In multi-file non-compat runs, each completed
   non-empty file's chunk is followed by the comment line `# gspec: file-end` (single-file
   runs, `--compat abricate`, and runs with colliding FILE labels never write it). Table

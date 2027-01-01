@@ -124,8 +124,9 @@ bar on **stderr** — spinner, the current sample's name, bar, M/N count, percen
 time — replacing the per-sample `Screening sample …`/`Detected N present genes` notes while
 it runs. Piped or redirected stderr and `--quiet` keep the plain notes byte-identically.
 The bar never touches stdout: streaming bytes are identical with it on or off, and the
-lazy `#SAMPLE` header still leads. The contig path ([./screen.md](./screen.md)) and
-`gspec db fetch -d all` carry the same bar.
+lazy `#SAMPLE` header still leads. On a real terminal it is pinned to the bottom row via
+an ANSI scroll region (result rows scroll above it; chunks do not redraw the bar). The
+contig path ([./screen.md](./screen.md)) and `gspec db fetch -d all` carry the same bar.
 
 The single-sample `--r1`/`--r2` path differs on two points: no `--jobs`, and its Markdown
 frontmatter keeps the `files:`/`genes_found:` totals (its tsv default renders the same

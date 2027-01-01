@@ -4,6 +4,11 @@
 
 ### Added
 
+- **Composite databases stream per genome.** `gspec screen -d <composite>` now runs each
+  input through all composite stages in parallel workers and emits its fused TSV/CSV row as
+  soon as that genome finishes (input order, `--output` flushes per row) instead of buffering
+  every genome until the end; JSON remains one document. Output is byte-identical and
+  throughput is preserved.
 - **Merged Kaptive O+K databases.** New fetch-on-demand cluster providers `aba_ok`
   (A. baumannii), `kpn_ok` (K. pneumoniae species complex), and `kox_ok` (K. oxytoca
   species complex) combine the two Kaptive GenBank files per organism into one
@@ -1894,6 +1899,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Piped `screen | typing` progress bar stays pinned at the terminal bottom.** On a real
+  terminal the batch progress bar now reserves the bottom row with an ANSI scroll region
+  and draws frames there with save/restore cursor; streamed result rows from the downstream
+  `gspec typing` scroll above it instead of colliding with or redrawing the bar per sample.
+  Data chunks no longer stop/restart the bar, and frames update in place only on progress
+  changes (no background refresh); non-TTY/recording consoles keep the existing path.
 - **Database literature corrected against Crossref.** Every DOI shipped by
   `db info` now resolves to the paper it claims: the Sozhamannan 1999 citation
   said `Infect Immun 67:6215` (actually 67(10):5033-5040), and the

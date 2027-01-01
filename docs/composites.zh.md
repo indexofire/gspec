@@ -43,6 +43,11 @@ GCF_000163975.1.fna   HS37       B     locus_b   0.7042   marker=-|locus_a=-|loc
 映射（`phenotype`、`score`、`confidence`、`scheme`），下游可以在不重新比对的情况下
 审计或重新融合。
 
+`--format tsv`（默认）和 `--format csv` 会在每个基因组完成所有阶段后立即流式输出一行
+融合结果 —— 表头只打印一次，行按输入顺序到达，`--output FILE` 会持久化已流出的行。
+`--format json` 仍是在结束时一次性写出的单一文档。使用 `--jobs N` 时独立基因组在并行
+worker 中运行；每个基因组仍经过全部阶段，因此最终行与串行运行逐字节一致。
+
 ## 阶段字段
 
 | 字段 | 含义 |

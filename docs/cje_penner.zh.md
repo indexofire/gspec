@@ -145,7 +145,8 @@ PCR 产物不匹配。
 ## 解读结果
 
 `gspec screen -d cje_penner ...` 输出 `gspec.composite_result/1` 表（`--format json`
-为 JSON）：
+为 JSON）。输入多个文件时，每个组装在所有三个阶段完成后立即流式输出其行（`--jobs`
+下保持输入顺序）；JSON 在结束时一次性写出：
 
 | 列 | 含义 |
 |---|---|

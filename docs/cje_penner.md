@@ -162,7 +162,8 @@ amplicon pattern was non-high-confidence, or the PCR products did not match.
 ## Reading the output
 
 `gspec screen -d cje_penner ...` emits the `gspec.composite_result/1` table (or JSON with
-`--format json`):
+`--format json`). With multiple inputs, each assembly's row is streamed as soon as all three
+stages finish for it (input order under `--jobs`); JSON is written once at the end:
 
 | Column | Meaning |
 |---|---|
