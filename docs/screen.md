@@ -14,7 +14,7 @@ walk-through lives in [./quickstart.md](./quickstart.md).
 
 ## Options
 
-Transcribed from `gspec screen --help` (gspec 0.12.0). Flags marked *reads mode* apply only when
+Transcribed from `gspec screen --help` (gspec 0.13.0). Flags marked *reads mode* apply only when
 you pass `--r1`/`--r2`; they are documented in [./reads.md](./reads.md).
 
 Every option also accepts the single-dash short form listed in the **Short** column (e.g.
@@ -121,7 +121,7 @@ $ gspec screen tests/data/contigs/full.fa --db tinyamr --format json
   "schema": "gspec.report/1",
   "tool": {
     "name": "gspec",
-    "version": "0.12.0"
+    "version": "0.13.0"
   },
   "created_at": "2026-09-19T01:12:04Z",
   "params": {

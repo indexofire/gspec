@@ -1,6 +1,6 @@
 ---
 schema: gspec.cluster/1
-tool: gspec 0.12.0
+tool: gspec 0.13.0
 created_at: 2026-09-30T12:00:00Z
 db: cps
 preset: asm20

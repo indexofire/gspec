@@ -140,7 +140,7 @@ non-DEC。零命中文件不产生筛查行，因此不会出现在判定输出�
   "schema": "gspec.report/1",
   "tool": {
     "name": "gspec",
-    "version": "0.12.0"
+    "version": "0.13.0"
   },
   "created_at": "2026-09-19T01:12:20Z",
   "params": {
@@ -231,7 +231,7 @@ scheme（保持声明顺序）；未声明的名字以 `TYPING_UNKNOWN_SCHEME` �
 ```json
 {
   "schema": "gspec.typing_result/1",
-  "tool": {"name": "gspec", "version": "0.12.0"},
+  "tool": {"name": "gspec", "version": "0.13.0"},
   "created_at": "2026-10-02T10:04:55Z",
   "source": ["dec.tsv"],
   "db": "eco_dec",
@@ -459,7 +459,7 @@ stdout 只有回执：
   "schema": "gspec.summary/1",
   "tool": {
     "name": "gspec",
-    "version": "0.12.0"
+    "version": "0.13.0"
   },
   "created_at": "2026-09-19T01:11:09Z",
   "params": {
@@ -582,7 +582,7 @@ agent 只凭二进制就能发现整个契约。
 
 ```console
 $ gspec --version --json
-{"schema":"gspec.version/1","name":"gspec","version":"0.12.0"}
+{"schema":"gspec.version/1","name":"gspec","version":"0.13.0"}
 ```
 
 `gspec schema <name>` 打印每个文档的 JSON Schema。二十一个名字：`report`、

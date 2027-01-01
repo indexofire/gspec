@@ -12,7 +12,7 @@ stdout 默认是 15 列 TSV；使用 `--output PATH` 时文件名后缀选择格
 
 ## 选项
 
-转写自 `gspec screen --help`（gspec 0.12.0）。标记为 *reads 模式* 的参数只在传入
+转写自 `gspec screen --help`（gspec 0.13.0）。标记为 *reads 模式* 的参数只在传入
 `--r1`/`--r2` 时生效，记录在 [./reads.md](./reads.md)。
 
 每个选项都接受 **短** 列给出的单横线短形式（例如 `--db` 的 `-d`）；长形式仍是规范写法，
@@ -168,7 +168,7 @@ $ gspec screen tests/data/contigs/full.fa --db tinyamr --format json
   "schema": "gspec.report/1",
   "tool": {
     "name": "gspec",
-    "version": "0.12.0"
+    "version": "0.13.0"
   },
   "created_at": "2026-09-19T01:12:04Z",
   "params": {

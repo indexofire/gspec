@@ -155,7 +155,7 @@ Real document, same run as the TSV above:
   "schema": "gspec.report/1",
   "tool": {
     "name": "gspec",
-    "version": "0.12.0"
+    "version": "0.13.0"
   },
   "created_at": "2026-09-19T01:12:20Z",
   "params": {
@@ -250,7 +250,7 @@ fail with `TYPING_UNKNOWN_SCHEME`. Real document (trimmed):
 ```json
 {
   "schema": "gspec.typing_result/1",
-  "tool": {"name": "gspec", "version": "0.12.0"},
+  "tool": {"name": "gspec", "version": "0.13.0"},
   "created_at": "2026-10-02T10:04:55Z",
   "source": ["dec.tsv"],
   "db": "eco_dec",
@@ -486,7 +486,7 @@ summarizing two report files, one with a `tetA` hit and one with none:
   "schema": "gspec.summary/1",
   "tool": {
     "name": "gspec",
-    "version": "0.12.0"
+    "version": "0.13.0"
   },
   "created_at": "2026-09-19T01:11:09Z",
   "params": {
@@ -610,7 +610,7 @@ An agent can discover the whole contract from the binary alone.
 
 ```console
 $ gspec --version --json
-{"schema":"gspec.version/1","name":"gspec","version":"0.12.0"}
+{"schema":"gspec.version/1","name":"gspec","version":"0.13.0"}
 ```
 
 `gspec schema <name>` prints the JSON Schema for each document. The twenty-one names:

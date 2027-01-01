@@ -1,6 +1,6 @@
 ---
 schema: gspec.typing_result/1
-tool: gspec 0.12.0
+tool: gspec 0.13.0
 created_at: 2026-10-02T12:00:00Z
 db: markers
 source:
